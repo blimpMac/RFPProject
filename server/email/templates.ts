@@ -24,6 +24,17 @@ export type EmailTemplateKey = (typeof emailTemplateKeys)[number];
 
 const money = (value: unknown) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(value || 0));
+const formatManilaDate = (value: unknown) => {
+  if (typeof value !== 'string' || !value.trim()) return 'To be confirmed';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'To be confirmed';
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date);
+};
 const escape = (value: unknown) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -168,7 +179,7 @@ export function renderEmail(
       subject: `${request.rfp_number} is processing`,
       html: brandedShell(
         `${rfp} is processing`,
-        `<p>Finance Member approval and original-document receipt verification are complete. The 3-day Finance processing clock has started, and this request is ready for Check Approval.</p>${digitalReceipt(request)}<div style="margin:20px 0;padding:14px 16px;background:#edf8f2;border-radius:8px"><strong>3-day processing deadline:</strong> ${escape(payload.processingDueAt || payload.plannedCheckDate || 'To be confirmed')}</div>${remarks}`,
+        `<p>Finance Member approval and original-document receipt verification are complete. The 3-day Finance processing clock has started, and this request is ready for Check Approval.</p>${digitalReceipt(request)}<div style="margin:20px 0;padding:14px 16px;background:#edf8f2;border-radius:8px"><strong>3-day processing deadline:</strong> ${escape(formatManilaDate(payload.processingDueAt || payload.plannedCheckDate))}</div>${remarks}`,
       ),
     };
   if (template === 'finance_returned')
