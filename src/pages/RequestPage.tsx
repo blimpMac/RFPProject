@@ -17,7 +17,7 @@ import { get, post } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import type { PublicOptions } from '../types';
 import { companies } from '../../shared/constants/companies';
-import { isAfterManilaCutoff, manilaReceiptSchedule } from '../../shared/utils/processing-sla';
+import { manilaReceiptSchedule } from '../../shared/utils/processing-sla';
 import {
   isValidSofNumber,
   normalizeSofNumber,
@@ -52,6 +52,13 @@ const initial: FormState = {
   requiredPaymentDate: '',
   approvingHead: '',
 };
+const formatWorkingDate = (day: string) =>
+  new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(`${day}T12:00:00+08:00`));
 type StartResult = {
   requestId: string;
   rfpNumber: string;
@@ -76,7 +83,6 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const [success, setSuccess] = useState<{ rfpNumber: string; trackingToken: string }>();
   const [copied, setCopied] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
-  const afterCutoff = isAfterManilaCutoff(clock);
   const slaSchedule = manilaReceiptSchedule(clock);
   const isRfLiquidation = form.rfpType === 'RF Liquidation';
   const rfLiquidation = normalizeRfDraft(rfDraft);
@@ -362,23 +368,43 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
             external document requirements for the selected type.
           </p>
         </div>
-        <div
-          className={`mb-5 rounded-xl border px-4 py-3 text-sm ${afterCutoff ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-blue-200 bg-blue-50 text-blue-900'}`}
-          role="status"
+        <section
+          className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-4 text-sm text-blue-950"
+          aria-labelledby="processing-timeline-title"
         >
-          <strong>
-            {afterCutoff
-              ? 'After 3:00 PM cutoff (Philippine time).'
-              : '3:00 PM processing cutoff (Philippine time).'}
-          </strong>{' '}
-          You can submit your request at any time, but requests received
-          {afterCutoff
-            ? ' at or after 3:00 PM begin Day 1 tomorrow.'
-            : ' before 3:00 PM begin Day 1 today.'}{' '}
-          Three-day processing schedule: Day 1 <strong>{slaSchedule.day1}</strong>, Day 3{' '}
-          <strong>{slaSchedule.day3}</strong>. Processing begins after the required approvals and
-          hard-copy receipt.
-        </div>
+          <h2 id="processing-timeline-title" className="font-semibold text-base">
+            Finance processing timeline
+          </h2>
+          <p className="mt-1 text-blue-900">
+            The daily cutoff is <strong>3:00 PM Philippine time</strong>. Requests received before
+            the cutoff on a working day are counted from that day. Requests received at or after
+            the cutoff, or on a non-working day, are counted from the next working day.
+          </p>
+          <div className="mt-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-blue-800">
+              Estimated dates for a request received now
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2">
+                <span className="block text-xs text-slate-600">Day 1</span>
+                <strong className="mt-0.5 block text-base text-slate-900">
+                  {formatWorkingDate(slaSchedule.day1)}
+                </strong>
+              </div>
+              <div className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2">
+                <span className="block text-xs text-slate-600">Day 3 target</span>
+                <strong className="mt-0.5 block text-base text-slate-900">
+                  {formatWorkingDate(slaSchedule.day3)}
+                </strong>
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-blue-900">
+            The 3-working-day Finance processing period starts only after all required approvals
+            are complete and the original hard-copy documents have been received and verified.
+            Weekends and Philippine holidays are excluded.
+          </p>
+        </section>
         <form onSubmit={submit} className="card p-5 shadow-sm sm:p-7">
           <div className="grid gap-5 md:grid-cols-2">
             <FormSection
