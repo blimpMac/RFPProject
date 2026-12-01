@@ -325,7 +325,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? 'w-full min-w-0' : 'flex min-h-screen flex-col bg-slate-50'}>
       {!embedded && (
         <header className="public-header border-b">
-          <div className="public-header-inner mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:gap-5">
+          <div className="public-header-inner mx-auto flex w-full flex-nowrap items-center gap-3 px-4 py-3 sm:gap-5">
             <div className="brand-lockup" aria-label={form.company || 'Company'}>
               <img
                 className="brand-logo"
