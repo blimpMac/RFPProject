@@ -17,7 +17,6 @@ import { get, post } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import type { PublicOptions } from '../types';
 import { companies } from '../../shared/constants/companies';
-import { manilaReceiptSchedule } from '../../shared/utils/processing-sla';
 import {
   isValidSofNumber,
   normalizeSofNumber,
@@ -52,13 +51,6 @@ const initial: FormState = {
   requiredPaymentDate: '',
   approvingHead: '',
 };
-const formatWorkingDate = (day: string) =>
-  new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'Asia/Manila',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(`${day}T12:00:00+08:00`));
 type StartResult = {
   requestId: string;
   rfpNumber: string;
@@ -82,8 +74,6 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<{ rfpNumber: string; trackingToken: string }>();
   const [copied, setCopied] = useState(false);
-  const [clock, setClock] = useState(() => Date.now());
-  const slaSchedule = manilaReceiptSchedule(clock);
   const isRfLiquidation = form.rfpType === 'RF Liquidation';
   const rfLiquidation = normalizeRfDraft(rfDraft);
   const rfExpenseTotal = rfTotals(rfLiquidation).expenses;
@@ -104,10 +94,6 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
       requestorEmail: current.requestorEmail || identityEmail,
     }));
   }, [embedded, identityEmail, identityFullName]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
   useEffect(() => {
     get<{
       options: PublicOptions;
@@ -383,13 +369,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
               at or after the cutoff, on weekends, or on holidays start on the next working day.
             </p>
             <p className="mt-1 text-blue-900">
-              Estimated schedule: <strong>Day 1 {formatWorkingDate(slaSchedule.day1)}</strong>
-              {' · '}
-              <strong>Day 3 {formatWorkingDate(slaSchedule.day3)}</strong>.
-              <span className="ml-1">
-                Finance’s 3-working-day period starts after all required approvals and receipt of
-                the original hard-copy documents.
-              </span>
+              Finance’s 3-working-day processing period starts once all required approvals are
+              complete and the original hard-copy documents have been received.
             </p>
           </div>
         </div>
