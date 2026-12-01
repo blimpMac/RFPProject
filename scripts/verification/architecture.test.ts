@@ -55,7 +55,10 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   // Token refresh updates the credential only; it must not re-fetch roles or
   // replace the authenticated page with a loading state.
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
-  assert.match(auth, /if \(event === 'TOKEN_REFRESHED' && nextSession\) \{[\s\S]*?setSession\(nextSession\);\s*return;/);
+  assert.match(
+    auth,
+    /if \(event === 'TOKEN_REFRESHED' && nextSession\) \{[\s\S]*?setSession\(nextSession\);\s*return;/,
+  );
   assert.ok(auth.includes('window.setTimeout(() => {'));
   assert.ok(auth.includes('version !== sessionVersion.current'));
   assert.match(auth, /if \(!nextSession\) \{[\s\S]*?clearSession\(\);/);
