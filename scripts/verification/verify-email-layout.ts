@@ -68,6 +68,10 @@ async function verifyReceipt(page: Page, viewportWidth: number) {
   await page.setViewportSize({ width: viewportWidth, height: 1100 });
   await page.setContent(email.html);
   await verifyCardWidth(page, viewportWidth);
+  await page.getByText('3-day processing deadline:', { exact: false }).waitFor();
+  const deadlineText = await page.locator('body').innerText();
+  assert.ok(deadlineText.includes('November 30, 2026'));
+  assert.equal(deadlineText.includes('2026-11-30T15:00:00+08:00'), false);
   const receiptTitle = await page
     .getByText('REQUEST FOR PAYMENT (RFP)', { exact: true })
     .boundingBox();
