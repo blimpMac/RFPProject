@@ -54,7 +54,7 @@ provider unless separately configured.
 2. Confirm the existing RFP workflow email queue can send mail through
    the approved SMTP account.
 3. Confirm `https://greenlight-rfp.vercel.app/admin/reset-password` is
-   allowlisted under [Supabase Authentication URL Configuration](https://supabase.com/dashboard/project/chchtjolsnlelgxbgkip/auth/url-configuration).
+   allowlisted under [Supabase Authentication URL Configuration](https://supabase.com/dashboard/project/nnvrmlokrhfjnvnvhysw/auth/url-configuration).
 4. Use a designated internal staff test account; do not trigger password
    resets for arbitrary real users.
 5. Verify the **From** display name, the approved sender address, the
