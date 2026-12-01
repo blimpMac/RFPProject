@@ -57,3 +57,19 @@ jobs:
               maxSizeMb: payload.limits?.maxSizeMb
             }, null, 2));
           '
+      - name: Verify browser bundle uses isolated Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          html="$(curl --fail --silent --show-error https://greenlight-rfp.vercel.app/)"
+          asset="$(printf '%s' "$html" | grep -oE '/assets/[^" ]+\.js' | head -n 1)"
+          if [ -z "$asset" ]; then
+            echo "Could not locate the Vite application bundle."
+            exit 1
+          fi
+          curl --fail --silent --show-error "https://greenlight-rfp.vercel.app$asset" -o /tmp/rfp-app.js
+          if ! grep -Fq 'https://nnvrmlokrhfjnvnvhysw.supabase.co' /tmp/rfp-app.js; then
+            echo "The browser bundle does not reference the isolated RFP Supabase URL."
+            exit 1
+          fi
+          echo "Browser bundle references the isolated Greenlight RFP Supabase project."
