@@ -56,4 +56,3 @@ test('request data routes accept only Finance and Department Head roles', () => 
   }
   assert.ok(monitoring.includes('specification.roles || requestReadRoles'));
 });
-

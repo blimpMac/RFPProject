@@ -3,8 +3,16 @@ import { Button, Modal, Spinner } from '../../components/ui';
 import { patch, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 
-type RequestEmailResponse = { sentTo?: string; expiresInSeconds?: number; financeNotified?: boolean };
-type VerifyEmailResponse = { email?: string; financeNotified?: boolean; verificationConsumed?: boolean };
+type RequestEmailResponse = {
+  sentTo?: string;
+  expiresInSeconds?: number;
+  financeNotified?: boolean;
+};
+type VerifyEmailResponse = {
+  email?: string;
+  financeNotified?: boolean;
+  verificationConsumed?: boolean;
+};
 
 function formatRemaining(seconds: number) {
   const minutes = Math.floor(seconds / 60);
@@ -38,7 +46,8 @@ export function EditNameModal({
 
   useEffect(() => {
     if (!expiresAt) return;
-    const update = () => setRemainingSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
+    const update = () =>
+      setRemainingSeconds(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
@@ -67,8 +76,12 @@ export function EditNameModal({
     setEmailError('');
     setEmailSuccess('');
     try {
-      const result = await post<RequestEmailResponse>('profile/email/request', { newEmail: address });
-      const deliveredTo = String(result.sentTo || address).trim().toLowerCase();
+      const result = await post<RequestEmailResponse>('profile/email/request', {
+        newEmail: address,
+      });
+      const deliveredTo = String(result.sentTo || address)
+        .trim()
+        .toLowerCase();
       const ttl = Math.max(1, Math.min(600, Number(result.expiresInSeconds || 600)));
       setNewEmail(deliveredTo);
       setOtp('');
@@ -97,11 +110,21 @@ export function EditNameModal({
       const result = await post<VerifyEmailResponse>('profile/email/verify', { otp });
       const refreshed = await supabase.auth.refreshSession();
       await onSaved();
-      if (refreshed.error || result.financeNotified === false || result.verificationConsumed === false) {
+      if (
+        refreshed.error ||
+        result.financeNotified === false ||
+        result.verificationConsumed === false
+      ) {
         const messages = [
-          refreshed.error ? 'Your email was updated. Please sign out and sign in again using your new email address.' : '',
-          result.financeNotified === false ? 'Finance could not be notified of the change. Please contact IT.' : '',
-          result.verificationConsumed === false ? 'Your email was updated, but verification cleanup needs IT review.' : '',
+          refreshed.error
+            ? 'Your email was updated. Please sign out and sign in again using your new email address.'
+            : '',
+          result.financeNotified === false
+            ? 'Finance could not be notified of the change. Please contact IT.'
+            : '',
+          result.verificationConsumed === false
+            ? 'Your email was updated, but verification cleanup needs IT review.'
+            : '',
         ].filter(Boolean);
         setEmailSuccess(messages.join(' '));
         setStage('email');
@@ -125,8 +148,12 @@ export function EditNameModal({
     setEmailError('');
     setEmailSuccess('');
     try {
-      const result = await post<RequestEmailResponse>('profile/email/request', { newEmail: address });
-      const deliveredTo = String(result.sentTo || address).trim().toLowerCase();
+      const result = await post<RequestEmailResponse>('profile/email/request', {
+        newEmail: address,
+      });
+      const deliveredTo = String(result.sentTo || address)
+        .trim()
+        .toLowerCase();
       const ttl = Math.max(1, Math.min(600, Number(result.expiresInSeconds || 600)));
       setNewEmail(deliveredTo);
       setOtp('');
@@ -138,7 +165,9 @@ export function EditNameModal({
           : `A new verification code was sent to the new mailbox: ${deliveredTo}.`,
       );
     } catch (cause) {
-      setEmailError(cause instanceof Error ? cause.message : 'Could not send a new verification code.');
+      setEmailError(
+        cause instanceof Error ? cause.message : 'Could not send a new verification code.',
+      );
     } finally {
       setBusy(false);
     }
@@ -266,7 +295,11 @@ export function EditNameModal({
                     {busy ? <Spinner label="Verifying" /> : 'Verify and update email'}
                   </Button>
                 ) : (
-                  <Button type="button" disabled={busy} onClick={() => void requestCodeFromOtpStage()}>
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void requestCodeFromOtpStage()}
+                  >
                     {busy ? <Spinner label="Sending" /> : 'Send a new code'}
                   </Button>
                 )}
@@ -277,5 +310,4 @@ export function EditNameModal({
       </div>
     </Modal>
   );
-
 }

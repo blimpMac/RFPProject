@@ -363,4 +363,3 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
 
   return undefined;
 };
-

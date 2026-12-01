@@ -37,7 +37,9 @@ export const processingOverdue = (request: RfpRequest, now: number) => {
   return Boolean(
     dueAt &&
     new Date(dueAt).getTime() < now &&
-    !/paid|check released|payment released|returned to requestor|department rejected|liquidation/i.test(request.final_status),
+    !/paid|check released|payment released|returned to requestor|department rejected|liquidation/i.test(
+      request.final_status,
+    ),
   );
 };
 
@@ -61,7 +63,9 @@ export function getSlaInfo(request: RfpRequest, now: number): SlaInfo {
   }
   if (
     processingDue &&
-    !/paid|check released|payment released|returned to requestor|department rejected|liquidation/i.test(status)
+    !/paid|check released|payment released|returned to requestor|department rejected|liquidation/i.test(
+      status,
+    )
   ) {
     const processingStart =
       financeWorkflow(request).processing_started_at || request.submitted_at || now;
@@ -242,4 +246,3 @@ export const financeActionOptions = (status: string): Action[] => {
   }
   return [];
 };
-

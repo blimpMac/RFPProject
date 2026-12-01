@@ -81,4 +81,3 @@ test('Unconfigured Finance Members default to no request alerts in the checklist
     migration.includes('if not is_finance_member or selected is null then return false; end if;'),
   );
 });
-

@@ -197,7 +197,12 @@ export function ApprovalsPage() {
   const [documentVerification, setDocumentVerification] = useState('');
   const [verificationRemarks, setVerificationRemarks] = useState('');
   const [financeNotes, setFinanceNotes] = useState('');
-  const [processingStatus, setProcessingStatus] = useState('');  const [lateDocuments, setLateDocuments] = useState('');  const [modalMode, setModalMode] = useState<ModalMode>('view');  const [updateBusy, setUpdateBusy] = useState(false);  const [notice, setNotice] = useState('');  const load = useCallback(
+  const [processingStatus, setProcessingStatus] = useState('');
+  const [lateDocuments, setLateDocuments] = useState('');
+  const [modalMode, setModalMode] = useState<ModalMode>('view');
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const load = useCallback(
     () =>
       get<Result>('monitoring/requests?page=1&pageSize=200')
         .then((result) => {
@@ -234,9 +239,13 @@ export function ApprovalsPage() {
         return request.final_status === 'Awaiting Hard Copy Verification';
       if (queueFocus === 'processing')
         return (
-          ['Processing', 'Check Preparation', 'Check Approval', 'Awaiting Signatory', 'Check Releasing'].includes(
-            request.final_status,
-          ) || processingOverdue(request, now)
+          [
+            'Processing',
+            'Check Preparation',
+            'Check Approval',
+            'Awaiting Signatory',
+            'Check Releasing',
+          ].includes(request.final_status) || processingOverdue(request, now)
         );
       return true;
     },
@@ -332,9 +341,13 @@ export function ApprovalsPage() {
         (request) => request.final_status === 'Awaiting Hard Copy Verification',
       ).length,
       processing: activeRows.filter((request) =>
-        ['Processing', 'Check Preparation', 'Check Approval', 'Awaiting Signatory', 'Check Releasing'].includes(
-          request.final_status,
-        ),
+        [
+          'Processing',
+          'Check Preparation',
+          'Check Approval',
+          'Awaiting Signatory',
+          'Check Releasing',
+        ].includes(request.final_status),
       ).length,
       overdue: activeRows.filter((request) => processingOverdue(request, now)).length,
     };
@@ -392,11 +405,16 @@ export function ApprovalsPage() {
   const departmentReturn = selected?.final_status === 'Returned to Department Approver';
   const departmentPending = selected?.final_status === 'Pending Department Approval';
   const departmentStage = departmentPending || departmentReturn;
-  const choices = selected    ? departmentStage && department
-      ? [          {
-            value: 'department_approve',            label: departmentReturn
-              ? 'Re-approve and return to Finance'              : 'Approve and send to Finance',
-          },          { value: 'department_reject', label: 'Return to Requestor for correction' },
+  const choices = selected
+    ? departmentStage && department
+      ? [
+          {
+            value: 'department_approve',
+            label: departmentReturn
+              ? 'Re-approve and return to Finance'
+              : 'Approve and send to Finance',
+          },
+          { value: 'department_reject', label: 'Return to Requestor for correction' },
         ]
       : financeMember
         ? financeActionOptions(selected.final_status)
@@ -418,11 +436,10 @@ export function ApprovalsPage() {
       setError('Remarks are required for return, decline, or document-request actions.');
       return;
     }
-    if (
-      action === 'member_approve' &&
-      (!originalsDate || documentVerification !== 'Complete')
-    ) {
-      setError('Record the original documents received date and mark verification Complete before approving.');
+    if (action === 'member_approve' && (!originalsDate || documentVerification !== 'Complete')) {
+      setError(
+        'Record the original documents received date and mark verification Complete before approving.',
+      );
       return;
     }
     if (
@@ -456,7 +473,10 @@ export function ApprovalsPage() {
           financeRemarks: action === 'member_approve' ? financeNotes : null,
           lateDocuments:
             action === 'member_approve'
-              ? lateDocuments.split('\n').map((item) => item.trim()).filter(Boolean)
+              ? lateDocuments
+                  .split('\n')
+                  .map((item) => item.trim())
+                  .filter(Boolean)
               : undefined,
         });
       setSelected(undefined);
@@ -593,9 +613,14 @@ export function ApprovalsPage() {
       <ApprovalQueueTable
         visibleRows={visibleRows}
         paginatedRows={paginatedRows}
-        view={view}        page={page}        pageSize={pageSize}        pageCount={pageCount}
+        view={view}
+        page={page}
+        pageSize={pageSize}
+        pageCount={pageCount}
         finance={finance}
-        financeMember={financeMember}        department={department}        now={now}
+        financeMember={financeMember}
+        department={department}
+        now={now}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
         onOpenRequest={openRequest}

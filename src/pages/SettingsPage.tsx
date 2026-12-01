@@ -84,7 +84,10 @@ export function SettingsPage() {
           <div>
             <p className="eyebrow">Administration / Access control</p>
             <h1>Account Management</h1>
-            <p>Manage staff access, department ownership, login emails and Finance notification rules.</p>
+            <p>
+              Manage staff access, department ownership, login emails and Finance notification
+              rules.
+            </p>
           </div>
           <Button onClick={() => setAccount('new')}>
             <UserPlus size={16} />
@@ -92,10 +95,26 @@ export function SettingsPage() {
           </Button>
         </div>
         <div className="account-summary-grid" aria-label="Account summary">
-          <article><span>Total accounts</span><strong>{users.length}</strong><small>Excluding your own login</small></article>
-          <article><span>Active accounts</span><strong>{users.filter((user) => user.active).length}</strong><small>Currently enabled</small></article>
-          <article><span>Finance Members</span><strong>{users.filter((user) => user.accessLevel === 'staff').length}</strong><small>Finance processing access</small></article>
-          <article><span>Department Heads</span><strong>{users.filter((user) => user.accessLevel === 'approver').length}</strong><small>Department approval access</small></article>
+          <article>
+            <span>Total accounts</span>
+            <strong>{users.length}</strong>
+            <small>Excluding your own login</small>
+          </article>
+          <article>
+            <span>Active accounts</span>
+            <strong>{users.filter((user) => user.active).length}</strong>
+            <small>Currently enabled</small>
+          </article>
+          <article>
+            <span>Finance Members</span>
+            <strong>{users.filter((user) => user.accessLevel === 'staff').length}</strong>
+            <small>Finance processing access</small>
+          </article>
+          <article>
+            <span>Department Heads</span>
+            <strong>{users.filter((user) => user.accessLevel === 'approver').length}</strong>
+            <small>Department approval access</small>
+          </article>
         </div>
       </section>
       {error && (

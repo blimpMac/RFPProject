@@ -43,7 +43,12 @@ export function ApprovalQueueTable({
         </div>
         <span>{visibleRows.length} matching requests</span>
       </div>
-      <div className="finance-table-wrap approval-queue-table-wrap" role="region" aria-label="Approval queue requests" tabIndex={0}>
+      <div
+        className="finance-table-wrap approval-queue-table-wrap"
+        role="region"
+        aria-label="Approval queue requests"
+        tabIndex={0}
+      >
         <table className="finance-request-table approval-queue-table">
           <thead>
             <tr>
@@ -186,4 +191,3 @@ export function ApprovalQueueTable({
     </div>
   );
 }
-

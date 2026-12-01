@@ -19,4 +19,3 @@ test('legacy administrator has no application authority', () => {
   assert.equal(administrativeRoles.includes('administrator'), false);
   assert.equal(departmentDecisionRoles.includes('administrator'), false);
 });
-

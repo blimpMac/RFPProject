@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  financeSchema,
-  financeUpdateSchema,
-  requestSchema,
-  resubmitSchema,
-} from './validation.ts';
+import { financeSchema, financeUpdateSchema, requestSchema, resubmitSchema } from './validation.ts';
 
 const validRequest = {
   requestorName: 'Demo Requestor',

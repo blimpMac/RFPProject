@@ -150,7 +150,9 @@ export function DashboardPage() {
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-8)
       .map(([key, counts]) => ({
-        month: new Intl.DateTimeFormat('en-PH', { month: 'short' }).format(new Date(`${key}-01T00:00:00`)),
+        month: new Intl.DateTimeFormat('en-PH', { month: 'short' }).format(
+          new Date(`${key}-01T00:00:00`),
+        ),
         ...counts,
       }));
   }, [requests]);
@@ -517,9 +519,21 @@ export function DashboardPage() {
             <XAxis dataKey="month" axisLine={false} tickLine={false} />
             <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
             <Tooltip />
-            <Bar dataKey="completed" name="Completed" stackId="status" fill="#0f9f6e" radius={[0, 0, 0, 0]} />
+            <Bar
+              dataKey="completed"
+              name="Completed"
+              stackId="status"
+              fill="#0f9f6e"
+              radius={[0, 0, 0, 0]}
+            />
             <Bar dataKey="returned" name="Returned" stackId="status" fill="#e45d59" />
-            <Bar dataKey="inProgress" name="In progress" stackId="status" fill="#f0a43c" radius={[5, 5, 0, 0]} />
+            <Bar
+              dataKey="inProgress"
+              name="In progress"
+              stackId="status"
+              fill="#f0a43c"
+              radius={[5, 5, 0, 0]}
+            />
           </BarChart>
         </ResponsiveContainer>
       </ChartCard>

@@ -37,4 +37,3 @@ export const canAccessDepartment = (
 ) =>
   Boolean(normalizeDepartment(staffDepartment)) &&
   normalizeDepartment(staffDepartment) === normalizeDepartment(requestDepartment);
-

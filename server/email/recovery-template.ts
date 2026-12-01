@@ -24,7 +24,6 @@ export function recoveryFromAddress(configuredFrom: string) {
   return { name: 'RFP Monitoring System', address: mailboxAddress(configuredFrom) };
 }
 
-
 export function renderRecoveryEmail(actionLink: string) {
   const link = new URL(actionLink);
   if (link.protocol !== 'https:') throw new Error('An HTTPS recovery URL is required.');

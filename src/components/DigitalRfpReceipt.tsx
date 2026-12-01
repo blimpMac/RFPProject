@@ -70,7 +70,10 @@ const value = (input: string | null | undefined, fallback = '—') => input?.tri
 
 const financeStages = [
   { label: 'Finance processing', statuses: ['Processing', 'Payment Processing'] },
-  { label: 'Check Approval', statuses: ['Check Approval', 'Awaiting Signatory', 'Check Preparation'] },
+  {
+    label: 'Check Approval',
+    statuses: ['Check Approval', 'Awaiting Signatory', 'Check Preparation'],
+  },
   { label: 'Check Releasing', statuses: ['Check Releasing'] },
   { label: 'Check Released', statuses: ['Check Released'] },
   { label: 'Paid', statuses: ['Paid', 'Payment Released'] },
@@ -416,4 +419,3 @@ function LineField({ label, value: detailValue }: { label: string; value: string
     </div>
   );
 }
-

@@ -45,16 +45,23 @@ export function renderProfileEmailChangeOtp(otp: string) {
 
 export function renderFinanceEmailChangeNotice(notice: FinanceNotice) {
   const eventLabel =
-    notice.event === 'email_changed' ? 'Email address successfully changed' : 'Email verification requested';
+    notice.event === 'email_changed'
+      ? 'Email address successfully changed'
+      : 'Email verification requested';
   const rows: [string, string][] = [
     ['Event', eventLabel],
     ['Account', notice.actorEmail],
     ['New address', notice.maskedAddress],
-    ...(notice.previousAddress ? [['Previous address', notice.previousAddress] as [string, string]] : []),
+    ...(notice.previousAddress
+      ? [['Previous address', notice.previousAddress] as [string, string]]
+      : []),
     ['Time', new Date().toISOString()],
   ];
   const safeRows = rows
-    .map(([label, value]) => `<tr><td style="padding:8px 10px;color:#64748b;font-size:13px">${escapeHtml(label)}</td><td style="padding:8px 10px;color:#1e293b;font-size:13px;font-weight:600">${escapeHtml(value)}</td></tr>`)
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:8px 10px;color:#64748b;font-size:13px">${escapeHtml(label)}</td><td style="padding:8px 10px;color:#1e293b;font-size:13px;font-weight:600">${escapeHtml(value)}</td></tr>`,
+    )
     .join('');
   return {
     subject: `RFP Monitoring System | ${eventLabel}`,
@@ -124,7 +131,8 @@ export async function sendProfileEmailChangeOtp(recipient: string, otp: string) 
       from,
       ...profileEmailChangeOtpMessage(recipient, otp),
     });
-    if (!wasAccepted(result, recipient)) throw new Error('SMTP did not accept the verification recipient.');
+    if (!wasAccepted(result, recipient))
+      throw new Error('SMTP did not accept the verification recipient.');
     return { messageId: result.messageId || '' };
   } finally {
     transport.close();
@@ -144,7 +152,8 @@ export async function sendFinanceEmailChangeNotice(notice: FinanceNotice) {
       text: rendered.text,
       html: rendered.html,
     });
-    if (!wasAccepted(result, recipient)) throw new Error('SMTP did not accept the Finance notification recipient.');
+    if (!wasAccepted(result, recipient))
+      throw new Error('SMTP did not accept the Finance notification recipient.');
     return { messageId: result.messageId || '' };
   } finally {
     transport.close();

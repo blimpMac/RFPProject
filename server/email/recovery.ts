@@ -1,10 +1,6 @@
 import nodemailer from 'nodemailer';
 import { config } from '../lib/config.js';
-import {
-  recoveryFromAddress,
-  recoverySubject,
-  renderRecoveryEmail,
-} from './recovery-template.js';
+import { recoveryFromAddress, recoverySubject, renderRecoveryEmail } from './recovery-template.js';
 
 export type RecoveryDeliveryResult = {
   messageId: string;

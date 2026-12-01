@@ -261,4 +261,3 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
 
   return undefined;
 };
-

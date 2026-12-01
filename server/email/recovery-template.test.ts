@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
-  recoveryFromAddress,
-  recoverySubject,
-  renderRecoveryEmail,
-} from './recovery-template.ts';
+import { recoveryFromAddress, recoverySubject, renderRecoveryEmail } from './recovery-template.ts';
 
 test('recovery email uses RFP Monitoring System identity and a secure link', () => {
   const tokenLink =
@@ -37,7 +33,6 @@ test('sender keeps the configured SMTP address but displays RFP branding', () =>
   });
   assert.throws(() => recoveryFromAddress('RFP Desk'), /From address is invalid/);
 });
-
 
 test('recovery template has no finance/source mailbox recipient helper', () => {
   const template = readFileSync('server/email/recovery-template.ts', 'utf8');

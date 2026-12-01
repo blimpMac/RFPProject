@@ -339,4 +339,3 @@ function SlaStatus({ status }: { status: FinanceSlaEntry['status'] }) {
     </span>
   );
 }
-

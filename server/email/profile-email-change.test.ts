@@ -13,7 +13,6 @@ test('OTP email contains the code and clearly states the 10-minute expiry', () =
   assert.match(rendered.text, /10 minutes/);
 });
 
-
 test('email-change OTP is addressed only to the proposed new mailbox', () => {
   const target = 'dricianfranciscordon@gmail.com';
   const message = profileEmailChangeOtpMessage(target, '381942');

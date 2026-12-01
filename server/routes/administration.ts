@@ -196,4 +196,3 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
   }
   throw new HttpError(405, 'Method not allowed.');
 };
-

@@ -37,7 +37,8 @@ async function ensureEmailAvailable(
     .ilike('email', email)
     .neq('id', userId)
     .limit(1);
-  if (profileMatch.error) throw new HttpError(503, 'Could not verify whether this email is available.');
+  if (profileMatch.error)
+    throw new HttpError(503, 'Could not verify whether this email is available.');
   if (profileMatch.data?.length) {
     throw new HttpError(409, 'That email address is already assigned to another staff profile.');
   }
@@ -51,7 +52,8 @@ async function ensureEmailAvailable(
     const duplicate = users.find(
       (user) => user.id !== userId && user.email?.trim().toLowerCase() === email,
     );
-    if (duplicate) throw new HttpError(409, 'That email address is already assigned to another login.');
+    if (duplicate)
+      throw new HttpError(409, 'That email address is already assigned to another login.');
     if (users.length < 1000) return;
   }
   throw new HttpError(503, 'The account directory is too large to verify safely. Contact IT.');
@@ -138,9 +140,7 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
 
   if (route === 'profile/email/request') {
     ensureMethod(event, 'POST');
-    const input = z
-      .object({ newEmail: z.string().trim().email().max(254) })
-      .parse(readJson(event));
+    const input = z.object({ newEmail: z.string().trim().email().max(254) }).parse(readJson(event));
     const newEmail = input.newEmail.trim().toLowerCase();
     const currentEmail = await currentAccountEmail(db, staff.user.id, staff.user.email);
 
@@ -158,9 +158,15 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
     });
     if (issued.error) {
       if (issued.error.message.includes('EMAIL_CHANGE_DAILY_LIMIT')) {
-        throw new HttpError(429, 'You have reached the limit of 3 email verification codes for today. Try again tomorrow.');
+        throw new HttpError(
+          429,
+          'You have reached the limit of 3 email verification codes for today. Try again tomorrow.',
+        );
       }
-      throw new HttpError(503, 'A verification code could not be created. Please try again or contact IT.');
+      throw new HttpError(
+        503,
+        'A verification code could not be created. Please try again or contact IT.',
+      );
     }
 
     try {
@@ -175,7 +181,10 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
         .eq('otp_hash', otpHash)
         .is('consumed_at', null);
       console.error('Profile email OTP delivery failed; the challenge was invalidated.');
-      throw new HttpError(503, 'The verification code could not be delivered to the new email address. Check the address or contact IT.');
+      throw new HttpError(
+        503,
+        'The verification code could not be delivered to the new email address. Check the address or contact IT.',
+      );
     }
 
     let financeNotified = true;
@@ -206,14 +215,21 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
     p_user_id: staff.user.id,
     p_otp_hash: otpHash,
   });
-  if (verified.error) throw new HttpError(503, 'The verification service could not validate this code. Try again.');
+  if (verified.error)
+    throw new HttpError(503, 'The verification service could not validate this code. Try again.');
 
   const challenge = Array.isArray(verified.data) ? verified.data[0] : verified.data;
   const status = challenge?.status as string | undefined;
   if (status === 'invalid') throw new HttpError(400, 'That verification code is incorrect.');
-  if (status === 'expired') throw new HttpError(410, 'That verification code has expired. Request a new one.');
-  if (status === 'locked') throw new HttpError(429, 'Too many incorrect codes were entered. Request a new verification code.');
-  if (status === 'used') throw new HttpError(409, 'That verification code has already been used. Request a new one.');
+  if (status === 'expired')
+    throw new HttpError(410, 'That verification code has expired. Request a new one.');
+  if (status === 'locked')
+    throw new HttpError(
+      429,
+      'Too many incorrect codes were entered. Request a new verification code.',
+    );
+  if (status === 'used')
+    throw new HttpError(409, 'That verification code has already been used. Request a new one.');
   if (status !== 'verified' || typeof challenge?.new_email !== 'string') {
     throw new HttpError(400, 'No active email verification was found. Request a new code.');
   }
@@ -233,7 +249,10 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
       email_confirm: true,
     });
     if (authUpdate.error || !authUpdate.data.user) {
-      throw new HttpError(409, 'The new email could not be applied to your login. Your existing email remains active. You can retry with the same code while it is valid.');
+      throw new HttpError(
+        409,
+        'The new email could not be applied to your login. Your existing email remains active. You can retry with the same code while it is valid.',
+      );
     }
   }
 
@@ -250,7 +269,10 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
       });
       if (rollback.error) {
         console.error('Auth email rollback failed; manual account reconciliation is required.');
-        throw new HttpError(500, 'The login email changed but the staff profile could not be synchronized. Contact IT immediately.');
+        throw new HttpError(
+          500,
+          'The login email changed but the staff profile could not be synchronized. Contact IT immediately.',
+        );
       }
     }
     throw profileError;

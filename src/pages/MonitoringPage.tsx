@@ -146,20 +146,20 @@ export function MonitoringPage() {
         />
       ) : (
         <div className={`monitoring-data-table monitoring-data-table-${tab}`}>
-        <DataTable
-          key={tab}
-          rows={data?.rows || []}
-          total={data?.count || 0}
-          page={page}
-          pageSize={pageSize}
-          onPage={setPage}
-          onPageSize={(n) => {
-            setPageSize(n);
-            setPage(1);
-          }}
-          defaultKeys={defaults[tab]}
-          title={tabs.find(([key]) => key === tab)?.[1] || tab}
-        />
+          <DataTable
+            key={tab}
+            rows={data?.rows || []}
+            total={data?.count || 0}
+            page={page}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            defaultKeys={defaults[tab]}
+            title={tabs.find(([key]) => key === tab)?.[1] || tab}
+          />
         </div>
       )}
     </div>

@@ -8,14 +8,7 @@ const sofNumberSchema = z
   .trim()
   .max(160)
   .transform((value) => value.toUpperCase().replace(/\s+/gu, ''))
-  .pipe(
-    z
-      .string()
-      .regex(
-        /^SOF[0-9]+$/u,
-        'Enter a valid SOF#.',
-      ),
-  );
+  .pipe(z.string().regex(/^SOF[0-9]+$/u, 'Enter a valid SOF#.'));
 
 export const allowedMimes = [
   'application/pdf',

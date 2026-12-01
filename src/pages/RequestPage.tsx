@@ -321,7 +321,11 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
             <div className="brand-lockup" aria-label={form.company || 'Company'}>
               <img
                 className="brand-logo"
-                src={/greenmetal|gemcor/i.test(form.company) ? '/brands/gemcor.png' : '/brands/greenlight-power.png'}
+                src={
+                  /greenmetal|gemcor/i.test(form.company)
+                    ? '/brands/gemcor.png'
+                    : '/brands/greenlight-power.png'
+                }
                 alt={form.company || 'Select a company'}
               />
             </div>
@@ -361,9 +365,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="font-semibold">
-              Reminder:
-            </p>
+            <p className="font-semibold">Reminder:</p>
             <p className="mt-0.5 text-blue-900">
               Submit before 3:00 PM on a working day for Day 1 to count that day. Requests received
               at or after the cutoff, on weekends, or on holidays start on the next working day.
@@ -414,7 +416,10 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
             />
             <div className="field">
               <label htmlFor="sof-number">
-                SOF # <span aria-hidden="true" className="text-red-600">*</span>
+                SOF #{' '}
+                <span aria-hidden="true" className="text-red-600">
+                  *
+                </span>
               </label>
               <input
                 id="sof-number"

@@ -129,4 +129,3 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
   if (signed.error) throw signed.error;
   return json(200, { ok: true, url: signed.data.signedUrl });
 };
-
