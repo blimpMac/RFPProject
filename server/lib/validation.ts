@@ -13,7 +13,7 @@ const sofNumberSchema = z
       .string()
       .regex(
         /^SOF[0-9]+$/u,
-        'Enter SOF followed by digits. The number of digits may vary (for example, SOF12, SOF123, or SOF12345678901234567).',
+        'Enter a valid SOF#.',
       ),
   );
 
