@@ -362,7 +362,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
           <div className="min-w-0">
             <p className="font-semibold">
-              3:00 PM cutoff · Philippine time
+              Reminder:
             </p>
             <p className="mt-0.5 text-blue-900">
               Submit before 3:00 PM on a working day for Day 1 to count that day. Requests received
