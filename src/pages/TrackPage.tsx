@@ -384,15 +384,12 @@ export function TrackPage() {
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="SOF12"
+                placeholder="SOF#"
                 value={corrections.projectClass}
                 onChange={(e) =>
                   updateCorrections('projectClass', normalizeSofNumber(e.target.value))
                 }
               />
-              <span className="mt-1 block text-xs font-normal text-slate-500">
-                Enter SOF followed by digits. The digit count may vary.
-              </span>
             </label>
             <label className="text-sm font-semibold">
               Supplier / Payee
