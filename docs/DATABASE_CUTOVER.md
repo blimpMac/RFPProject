@@ -1,60 +1,77 @@
 # Greenlight RFP isolated database connection
 
-## Isolated target
+## Target
 
-- Project ref: `nnvrmlokrhfjnvnvhysw`
-- API URL: `https://nnvrmlokrhfjnvnvhysw.supabase.co`
+- Supabase project ref: `nnvrmlokrhfjnvnvhysw`
+- Supabase API URL: `https://nnvrmlokrhfjnvnvhysw.supabase.co`
 - Region: `ap-northeast-2`
-- Repository CLI target: `supabase/config.toml`
+- Supabase CLI project ref: configured in `supabase/config.toml`
 
-## Migration and transfer status
+## Schema
 
-The isolated database has the 38 repository and follow-up migrations recorded with 38 unique versions. The source project was left intact for rollback.
+- 39 migration records are applied to the isolated database.
+- 39 distinct migration versions match the repository migration set.
+- The private `rfp-attachments` Storage bucket is present.
+- The missing `finance_head` app-role enum value has been restored for compatibility.
+- RLS remains enabled on the exposed RFP application tables.
 
-The following RFP-owned data was transferred and checked:
+## Data transfer
 
-| Data | Source/target count |
+The RFP-owned production data was transferred from the original project and checked against the source. Staff Auth user IDs, password hashes and email identities were preserved.
+
+| Record type | Transferred |
 |---|---:|
-| Active Auth users | 8 / 8 |
-| Auth identities | 8 / 8 |
-| Staff profiles | 8 / 8 |
-| Role assignments | 7 / 7 |
-| RFP requests | 52 / 52 |
-| Form responses | 63 / 63 |
-| Attachment metadata | 34 / 34 |
-| Approval logs | 118 / 118 |
-| Approval tokens | 44 / 44 |
-| Email notification history | 182 / 182 |
-| Department approvers | 5 / 5 |
-| Department approving heads | 4 / 4 |
-| Process-flow steps | 10 / 10 |
-| Process-flow reference rows | 256 / 256 |
-| Private attachment objects | 35 / 35 |
+| Active Auth users | 8 |
+| Auth email identities | 8 |
+| Staff profiles | 8 |
+| Staff role assignments | 7 |
+| Department approvers | 5 |
+| Department approving-head assignments | 4 |
+| RFP requests | 52 |
+| Form responses | 63 |
+| Request attachment records | 34 |
+| Approval history records | 118 |
+| Audit-trail records | 722 |
+| Approval tokens | 44 |
+| Email notification records | 182 |
+| Process-flow steps | 10 |
+| Process-flow reference rows | 256 |
+| Finance email preferences | 3 |
+| Private Storage objects | 35 |
 
-All 35 Storage object paths and their byte sizes match the source exactly (41,424,101 bytes). The bucket remains private. Financial Monitoring (`income_*`) and TakeNote tables were not copied.
+The staff profile, RFP request, form response, approval history, Auth identity, and role data were compared row-by-row or by stable content hashes. The Storage object paths, sizes, MIME types and ETags match the source; total object size is 41,424,101 bytes.
 
-Staff user UUIDs, Auth password hashes, email identities, profiles and role assignments were retained. Staff browser sessions are project-specific; staff should sign in again after the cutover.
+Transient staff-presence and rate-limit state are intentionally not carried over. The old database remains untouched. Financial Monitoring tables (`income_*`) and TakeNote tables were not copied.
 
-## Runtime connection
+## Runtime configuration
 
-The frontend uses the isolated project directly:
+The app's Vercel production and preview variables now reference the isolated Supabase project:
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_ANON_KEY` (legacy fallback)
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-The Vercel server uses the same target URL and public key together with a sensitive `SUPABASE_PROXY_TOKEN`. Server-side Supabase calls are routed through the isolated project's `rfp-database-proxy` Edge Function. That function obtains the target project's server secret from Supabase's managed Edge Function environment; the server secret is not placed in Vercel, GitHub, or the browser bundle.
+Server-side Supabase calls use the `rfp-database-proxy` Edge Function. The server-side Supabase service credential remains inside the isolated project's managed Edge Function environment. Vercel holds only the sensitive `SUPABASE_PROXY_TOKEN`; it is not exposed to the browser.
 
-The proxy is limited to PostgREST, Auth, and Storage endpoints. It uses the server credential for administrative/data operations and preserves the caller's staff JWT only for the Auth user-verification endpoint.
+Do not place `SUPABASE_PROXY_TOKEN` or any service/secret key in a `VITE_*` variable.
 
-Do not place the proxy token in any `VITE_*` variable.
+## Sign-in and recovery
 
-## Production handover checks
+Staff password hashes and identity records were transferred, so staff can use their existing account credentials after the cutover. Existing browser sessions are project-specific and must be re-established by signing in again.
 
-After a Vercel deployment built with the isolated-project variables is READY, verify:
-1. `/api/public-config` returns the configured request types and department approvers.
-2. Staff can sign in with the transferred account and current password.
-3. `/api/me` returns the user's transferred role and profile.
-4. New RFP submissions, private attachment uploads/downloads and tracking links work.
-5. Department approval, Finance review, email notifications, password recovery and email-change OTP work.
-6. Vercel runtime logs show no Supabase project mismatch or proxy errors.
+The Supabase CLI auth settings in `supabase/config.toml` specify the production site URL and redirect paths. Verify the hosted Auth URL configuration and branded recovery email behavior during post-cutover testing.
 
-Keep the old Supabase project intact until these checks are passed. It remains the rollback source; do not delete or pause it as part of this migration.
+## Post-cutover verification
+
+Run these checks against the production domain:
+1. Public request form loads its request types and department options.
+2. Each transferred staff user can sign in and receives the expected role from `/api/me`.
+3. New RFP submission and private attachment upload/download work.
+4. Tracking, department approval, Finance review and dashboard data work.
+5. Password recovery and profile email-change OTP send through the configured SMTP workflow.
+6. Vercel runtime logs contain no proxy, Auth, PostgREST or Storage failures.
+
+Keep the original Supabase project healthy and unchanged until the new production deployment passes these checks and the rollback window is closed.
