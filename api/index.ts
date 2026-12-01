@@ -1,4 +1,5 @@
 import { handler as applicationHandler } from '../server/api.js';
+import { handleOneTimeStorageMigration } from '../server/services/one-time-storage-migration.js';
 import type { ApplicationEvent, ApplicationResponse } from '../server/lib/http.js';
 import { GET as cleanupUploads } from './cron/cleanup-uploads.js';
 import { GET as processEmailQueue } from './cron/process-email-queue.js';
@@ -19,6 +20,7 @@ async function dispatch(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = routedPath(url);
 
+  if (path === 'internal/storage-migration') return handleOneTimeStorageMigration(request);
   if (path === 'cron/process-email-queue') return processEmailQueue(request);
   if (path === 'cron/cleanup-uploads') return cleanupUploads(request);
 
