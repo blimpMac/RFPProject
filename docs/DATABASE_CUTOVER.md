@@ -1,42 +1,60 @@
-# Greenlight RFP database cutover
+# Greenlight RFP isolated database connection
 
-## Current isolated target
+## Isolated target
 
-- Supabase project ref: `nnvrmlokrhfjnvnvhysw`
-- Project URL: `https://nnvrmlokrhfjnvnvhysw.supabase.co`
+- Project ref: `nnvrmlokrhfjnvnvhysw`
+- API URL: `https://nnvrmlokrhfjnvnvhysw.supabase.co`
 - Region: `ap-northeast-2`
-- Supabase CLI project reference is set in `supabase/config.toml`.
-- The repository contains 37 SQL migrations, including the private RFP attachment bucket migration.
+- Repository CLI target: `supabase/config.toml`
 
-## Runtime configuration
+## Migration and transfer status
 
-The application reads runtime configuration from environment variables; it does not hardcode a Supabase project URL in its client initialization.
+The isolated database has the 38 repository and follow-up migrations recorded with 38 unique versions. The source project was left intact for rollback.
 
-Frontend build-time variables:
+The following RFP-owned data was transferred and checked:
+
+| Data | Source/target count |
+|---|---:|
+| Active Auth users | 8 / 8 |
+| Auth identities | 8 / 8 |
+| Staff profiles | 8 / 8 |
+| Role assignments | 7 / 7 |
+| RFP requests | 52 / 52 |
+| Form responses | 63 / 63 |
+| Attachment metadata | 34 / 34 |
+| Approval logs | 118 / 118 |
+| Approval tokens | 44 / 44 |
+| Email notification history | 182 / 182 |
+| Department approvers | 5 / 5 |
+| Department approving heads | 4 / 4 |
+| Process-flow steps | 10 / 10 |
+| Process-flow reference rows | 256 / 256 |
+| Private attachment objects | 35 / 35 |
+
+All 35 Storage object paths and their byte sizes match the source exactly (41,424,101 bytes). The bucket remains private. Financial Monitoring (`income_*`) and TakeNote tables were not copied.
+
+Staff user UUIDs, Auth password hashes, email identities, profiles and role assignments were retained. Staff browser sessions are project-specific; staff should sign in again after the cutover.
+
+## Runtime connection
+
+The frontend uses the isolated project directly:
 - `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY` (or legacy `VITE_SUPABASE_ANON_KEY`)
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-Server-only variables:
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY` (preferred) or legacy `SUPABASE_SERVICE_ROLE_KEY`
+The Vercel server uses the same target URL and public key together with a sensitive `SUPABASE_PROXY_TOKEN`. Server-side Supabase calls are routed through the isolated project's `rfp-database-proxy` Edge Function. That function obtains the target project's server secret from Supabase's managed Edge Function environment; the server secret is not placed in Vercel, GitHub, or the browser bundle.
 
-Keep the frontend URL and server URL on the same Supabase project. Never expose the server secret key through a `VITE_` variable.
+The proxy is limited to PostgREST, Auth, and Storage endpoints. It uses the server credential for administrative/data operations and preserves the caller's staff JWT only for the Auth user-verification endpoint.
 
-Other required application settings such as `SITE_URL`, `APPROVAL_TOKEN_ENCRYPTION_KEY`, and SMTP credentials remain configured independently.
+Do not place the proxy token in any `VITE_*` variable.
 
-## Cutover gate
+## Production handover checks
 
-Do not point production traffic at the isolated project until all of the following are completed:
+After a Vercel deployment built with the isolated-project variables is READY, verify:
+1. `/api/public-config` returns the configured request types and department approvers.
+2. Staff can sign in with the transferred account and current password.
+3. `/api/me` returns the user's transferred role and profile.
+4. New RFP submissions, private attachment uploads/downloads and tracking links work.
+5. Department approval, Finance review, email notifications, password recovery and email-change OTP work.
+6. Vercel runtime logs show no Supabase project mismatch or proxy errors.
 
-1. Export/import the RFP-owned production data only. Exclude Financial Monitoring and TakeNote tables.
-2. Migrate Auth users using a supported Auth migration procedure and verify each account can sign in. The isolated project currently has no Auth users or profiles; the schema-only migration does not transfer credentials or identities.
-3. Reconcile profile, user-role, department approver, and super-administrator assignments against the intended active accounts. Account-specific historical role migrations only affect users that exist at migration time.
-4. Copy attachment objects from the old `rfp-attachments` bucket and verify object paths and access. The new bucket is private.
-5. Set both frontend variables and both server variables above to the new project for the intended Vercel environment. Obtain the new project's server secret key from Supabase Project Settings → API Keys; do not reuse the old project's key.
-6. Confirm the Supabase Auth Site URL and redirect allowlist include the production RFP domain and reset-password route.
-7. Run submission, attachment upload/download, department approval, Finance processing, email recovery, email change OTP, and dashboard UAT against the target.
-8. Keep the old production project intact until the new deployment is verified and rollback is no longer required.
-
-## Current deployment behavior
-
-The production Vercel environment is intentionally not switched by the schema rebuild. It still uses the existing production Supabase connection until the data/Auth/storage transfer and server secret configuration are complete. This avoids a login or API outage caused by switching to a schema-only database.
+Keep the old Supabase project intact until these checks are passed. It remains the rollback source; do not delete or pause it as part of this migration.
