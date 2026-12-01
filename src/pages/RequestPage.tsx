@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, Copy } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Info } from 'lucide-react';
 import { FileDropzone } from '../components/FileDropzone';
 import { CaLiquidationEditor, type CaLiquidationExpense } from '../components/CaLiquidationEditor';
 import {
@@ -368,43 +368,31 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
             external document requirements for the selected type.
           </p>
         </div>
-        <section
-          className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-4 text-sm text-blue-950"
-          aria-labelledby="processing-timeline-title"
+        <div
+          className="mb-4 flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950"
+          role="status"
+          aria-label="Finance processing notice"
         >
-          <h2 id="processing-timeline-title" className="font-semibold text-base">
-            Finance processing timeline
-          </h2>
-          <p className="mt-1 text-blue-900">
-            The daily cutoff is <strong>3:00 PM Philippine time</strong>. Requests received before
-            the cutoff on a working day are counted from that day. Requests received at or after
-            the cutoff, or on a non-working day, are counted from the next working day.
-          </p>
-          <div className="mt-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-blue-800">
-              Estimated dates for a request received now
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              3:00 PM cutoff · Philippine time
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2">
-                <span className="block text-xs text-slate-600">Day 1</span>
-                <strong className="mt-0.5 block text-base text-slate-900">
-                  {formatWorkingDate(slaSchedule.day1)}
-                </strong>
-              </div>
-              <div className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2">
-                <span className="block text-xs text-slate-600">Day 3 target</span>
-                <strong className="mt-0.5 block text-base text-slate-900">
-                  {formatWorkingDate(slaSchedule.day3)}
-                </strong>
-              </div>
-            </div>
+            <p className="mt-0.5 text-blue-900">
+              Submit before 3:00 PM on a working day for Day 1 to count that day. Requests received
+              at or after the cutoff, on weekends, or on holidays start on the next working day.
+            </p>
+            <p className="mt-1 text-blue-900">
+              Estimated schedule: <strong>Day 1 {formatWorkingDate(slaSchedule.day1)}</strong>
+              {' · '}
+              <strong>Day 3 {formatWorkingDate(slaSchedule.day3)}</strong>.
+              <span className="ml-1">
+                Finance’s 3-working-day period starts after all required approvals and receipt of
+                the original hard-copy documents.
+              </span>
+            </p>
           </div>
-          <p className="mt-3 text-xs leading-5 text-blue-900">
-            The 3-working-day Finance processing period starts only after all required approvals
-            are complete and the original hard-copy documents have been received and verified.
-            Weekends and Philippine holidays are excluded.
-          </p>
-        </section>
+        </div>
         <form onSubmit={submit} className="card p-5 shadow-sm sm:p-7">
           <div className="grid gap-5 md:grid-cols-2">
             <FormSection
