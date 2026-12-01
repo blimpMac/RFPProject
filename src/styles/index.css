@@ -1930,6 +1930,11 @@ body {
 /* Public request header: keep the brand and actions usable at every viewport width. */
 .public-header-inner {
   min-width: 0;
+  max-width: none !important;
+  padding-right: clamp(1rem, 4vw, 4rem);
+  padding-left: clamp(1rem, 4vw, 4rem);
+  min-height: 4.5rem;
+  flex-wrap: nowrap;
 }
 
 .public-header-inner .brand-lockup {
@@ -1939,9 +1944,13 @@ body {
 }
 
 .public-header-inner .brand-logo {
+  display: block;
+  width: auto;
+  height: clamp(2.1rem, 3.2vw, 2.8rem);
   min-width: 0;
-  max-width: min(11rem, 30vw);
+  max-width: min(14rem, 36vw);
   flex: 0 1 auto;
+  object-fit: contain;
 }
 
 .public-header-inner .brand-lockup > span {
