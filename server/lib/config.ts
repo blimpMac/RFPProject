@@ -13,6 +13,10 @@ const schema = z
     SUPABASE_URL: z.string().url(),
     SUPABASE_SECRET_KEY: optionalKey,
     SUPABASE_SERVICE_ROLE_KEY: optionalKey,
+    // The proxy mode keeps the Supabase secret key inside Supabase Edge Functions.
+    SUPABASE_PROXY_TOKEN: optionalKey,
+    SUPABASE_PUBLISHABLE_KEY: optionalKey,
+    SUPABASE_ANON_KEY: optionalKey,
     APPROVAL_TOKEN_ENCRYPTION_KEY: z.string().min(32),
     SMTP_HOST: optionalString,
     SMTP_PORT: z.coerce.number().int().positive().default(465),
@@ -31,9 +35,16 @@ const schema = z
     RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(60),
     RATE_LIMIT_MAX_SUBMISSIONS: z.coerce.number().int().positive().default(8),
   })
-  .refine((value) => Boolean(value.SUPABASE_SECRET_KEY || value.SUPABASE_SERVICE_ROLE_KEY), {
-    message: 'SUPABASE_SECRET_KEY is required (legacy SUPABASE_SERVICE_ROLE_KEY is also accepted).',
-  });
+  .refine(
+    (value) =>
+      value.SUPABASE_PROXY_TOKEN
+        ? Boolean(value.SUPABASE_PUBLISHABLE_KEY || value.SUPABASE_ANON_KEY)
+        : Boolean(value.SUPABASE_SECRET_KEY || value.SUPABASE_SERVICE_ROLE_KEY),
+    {
+      message:
+        'Configure SUPABASE_PROXY_TOKEN with SUPABASE_PUBLISHABLE_KEY, or configure SUPABASE_SECRET_KEY (legacy SUPABASE_SERVICE_ROLE_KEY is also accepted).',
+    },
+  );
 
 export type Config = z.infer<typeof schema>;
 let cached: Config | undefined;
