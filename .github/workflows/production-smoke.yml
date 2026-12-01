@@ -1,0 +1,59 @@
+name: Production smoke
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-api:
+    name: Verify production RFP API
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check production public configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://greenlight-rfp.vercel.app/api/public-config"
+          body=""
+          for attempt in $(seq 1 20); do
+            status="$(curl --silent --show-error --output /tmp/public-config.json --write-out '%{http_code}' "$url" || true)"
+            if [ "$status" = "200" ]; then
+              body="$(cat /tmp/public-config.json)"
+              break
+            fi
+            echo "Attempt $attempt returned HTTP ${status:-no response}; retrying."
+            sleep 15
+          done
+          if [ -z "$body" ]; then
+            echo "Production public-config endpoint did not return HTTP 200."
+            cat /tmp/public-config.json 2>/dev/null || true
+            exit 1
+          fi
+          node --input-type=module -e '
+            const fs = await import("node:fs");
+            const payload = JSON.parse(fs.readFileSync("/tmp/public-config.json", "utf8"));
+            if (payload.ok !== true) throw new Error("API did not return ok=true");
+            if (!Array.isArray(payload.options?.requestTypes) || payload.options.requestTypes.length === 0) {
+              throw new Error("Request types are missing");
+            }
+            if (!Array.isArray(payload.options?.departments) || payload.options.departments.length === 0) {
+              throw new Error("Departments are missing");
+            }
+            if (!Array.isArray(payload.approvers) || payload.approvers.length === 0) {
+              throw new Error("Approver list is missing");
+            }
+            console.log(JSON.stringify({
+              ok: payload.ok,
+              requestTypes: payload.options.requestTypes.length,
+              departments: payload.options.departments.length,
+              approvers: payload.approvers.length,
+              maxFiles: payload.limits?.maxFiles,
+              maxSizeMb: payload.limits?.maxSizeMb
+            }, null, 2));
+          '
