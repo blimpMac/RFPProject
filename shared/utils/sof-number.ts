@@ -1,5 +1,4 @@
-export const SOF_NUMBER_FORMAT_MESSAGE =
-  'Enter SOF followed by digits. The number of digits may vary (for example, SOF12, SOF123, or SOF12345678901234567).';
+export const SOF_NUMBER_FORMAT_MESSAGE = 'Enter a valid SOF#.';
 
 export const normalizeSofNumber = (value: string) =>
   value.trim().toUpperCase().replace(/\s+/gu, '');
