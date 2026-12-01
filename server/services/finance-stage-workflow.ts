@@ -51,20 +51,6 @@ export function isFinanceStageAction(action: string) {
   return stageActions.has(action);
 }
 
-async function emailsForRoles(db: DatabaseClient, roles: string[]) {
-  const roleRows = await db.from('user_roles').select('user_id').in('role', roles);
-  if (roleRows.error) throw roleRows.error;
-  const userIds = [...new Set((roleRows.data || []).map((row) => row.user_id))];
-  if (!userIds.length) return [];
-  const profiles = await db
-    .from('profiles')
-    .select('id,email,active')
-    .in('id', userIds)
-    .eq('active', true);
-  if (profiles.error) throw profiles.error;
-  return uniqueEmails((profiles.data || []).map((profile) => profile.email));
-}
-
 async function departmentHeadEmails(db: DatabaseClient, request: RequestRow) {
   const normalizedDepartment = asText(request.normalized_department);
   const assignments = normalizedDepartment
@@ -144,7 +130,7 @@ export async function performFinanceStageAction(
   let actionLabel: string;
 
   switch (input.action) {
-    case 'member_approve':
+    case 'member_approve': {
       requireStatus(
         currentStatus,
         ['Pending Finance Review', 'Documentation Required', 'Pending Finance Head Review'],
@@ -208,6 +194,7 @@ export async function performFinanceStageAction(
       updateFields.planned_check_date = input.plannedCheckDate || schedule.day3;
       raw.finance_operations = operations;
       break;
+    }
 
     case 'member_reject':
       requireStatus(
