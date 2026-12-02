@@ -84,6 +84,24 @@ test('reject and return notifications clearly describe different outcomes', () =
   assert.match(returned.html, /resubmit it using the same RFP number/i);
 });
 
+test('requestor return email includes the one-time resubmission invitation', () => {
+  const email = renderEmail(
+    'department_returned',
+    request,
+    { remarks: 'Correct the invoice details', resubmissionToken: 'secure-resubmission-token' },
+    url,
+    [],
+  );
+  assert.ok(
+    email.html.includes(
+      'https://greenlight-rfp.vercel.app/resubmit?access=secure-resubmission-token',
+    ),
+  );
+  assert.match(email.html, /separate resubmission page/i);
+  assert.match(email.html, /expires in 7 days and can be used once/i);
+  assert.match(email.html, /RFP number, CA number, or RF number/i);
+});
+
 test('every email template keeps table rows structurally valid', () => {
   for (const template of emailTemplateKeys) {
     const html = renderEmailPreview(template, url).html;
