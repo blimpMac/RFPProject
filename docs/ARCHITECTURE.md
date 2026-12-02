@@ -24,7 +24,8 @@ A route should not duplicate approval or permission rules already available from
 ## Workflow safety
 
 - Only `super_administrator` is Finance Head.
-- Finance actions are limited to Finance Members and Super Admin according to stage.
+- Finance Head is oversight-only: read request details, workflow history, queue health, and SLA reporting; no approve, reject, return, update, or release actions.
+- `finance_reviewer` is the only role permitted to perform Finance workflow actions.
 - Department Head changes must refresh/revoke pending review credentials.
 - Stored workflow states remain authoritative. Derived presentation such as SLA/overdue labels must not overwrite workflow state.
 - Protected operational accounts and the active Super Admin cannot be removed from Account Management.
@@ -46,8 +47,9 @@ Architecture regression tests enforce these boundaries and keep the largest disp
 
 ## Active access model
 
-- `gpigemcorqbbackup@gmail.com` is the sole Super Administrator / Finance Head identity.
+- `gpigemcorqbbackup@gmail.com` is the sole Super Administrator / Finance Head identity and is strictly oversight-only.
 - Finance Members use `finance_reviewer` and can monitor and operate Finance workflow stages.
+- Finance SLA reporting excludes Finance Head / Super Administrator actions; only Finance Member approvals count toward member performance.
 - Department Heads use `department_approver`.
 - The legacy `administrator` role is not part of the application access model and must not be granted.
 - Every signed-in staff user can edit their own display name without changing roles, email, or department.
