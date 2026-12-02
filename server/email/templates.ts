@@ -105,7 +105,7 @@ export function renderEmail(
     const reviewPath =
       !previewOnly && reviewToken ? `/review/${encodeURIComponent(reviewToken)}` : '';
     const reviewUrl = reviewPath
-      ? new URL(reviewPath, `${siteUrl.replace(/\/$/, '')}/`).toString()
+      ? `${siteUrl.replace(/\/$/, '')}/resubmit?access=${encodeURIComponent(resubmissionToken)}`
       : '';
     const actionUrl = (action: 'approve' | 'return') => `${reviewUrl}?action=${action}`;
     const documents = attachmentLinks.length
@@ -144,7 +144,7 @@ export function renderEmail(
     const resubmissionToken =
       typeof payload.resubmissionToken === 'string' ? payload.resubmissionToken : '';
     const resubmissionUrl = resubmissionToken
-      ? `${siteUrl.replace(/\\/$/, '')}/resubmit?access=${encodeURIComponent(resubmissionToken)}`
+      ? `${siteUrl.replace(/\/$/, '')}/resubmit?access=${encodeURIComponent(resubmissionToken)}`
       : '';
     return {
       subject: `${request.rfp_number} returned for correction`,
