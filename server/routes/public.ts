@@ -78,7 +78,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
     }
     const current = await db.from('rfp_requests')
-      .select('id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record')
+      .select('id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record,rfp_type')
       .eq('id', token.data.request_id).eq('rfp_number', input.rfpNumber).single();
     if (current.error || !current.data) throw new HttpError(404, 'Request not found for this resubmission link.');
     if (current.data.final_status !== 'Returned to Requestor') {
