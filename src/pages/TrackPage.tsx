@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Printer, Plus, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { get, post } from '../lib/api';
@@ -74,25 +74,13 @@ type Tracking = {
   attachments: { id: string; original_filename: string; status: string }[];
 };
 
-const emptyCorrections: Corrections = {
-  projectClass: '',
-  supplierPayee: '',
-  purposeDescription: '',
-  amount: '',
-  requiredPaymentDate: '',
-  requestType: 'Regular',
-};
-
 export function TrackPage() {
   const { token = '' } = useParams();
   const [data, setData] = useState<Tracking>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [note, setNote] = useState('');
-  const [corrections, setCorrections] = useState<Corrections>(emptyCorrections);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [busy, setBusy] = useState(false);
-  const initializedRequestId = useRef<string | undefined>(undefined);
   const load = useCallback(
     () =>
       get<Tracking>(`track/${encodeURIComponent(token)}`)
@@ -108,69 +96,6 @@ export function TrackPage() {
   }, [load]);
   useAutoRefresh(load);
 
-  // Initialize editable fields when opening a different RFP. Auto-refresh must
-  // not overwrite a requestor's unsaved corrections or expense lines.
-  useEffect(() => {
-    const r = data?.request;
-    if (!r || initializedRequestId.current === r.id) return;
-    initializedRequestId.current = r.id;
-    setCorrections({
-      projectClass: r.project_class,
-      supplierPayee: r.supplier_payee,
-      purposeDescription: r.purpose_description,
-      amount: String(r.amount),
-      requiredPaymentDate: r.required_payment_date,
-      requestType: r.request_type === 'Emergency' ? 'Emergency' : 'Regular',
-    });
-    setExpenses(
-      (data?.liquidationExpenses || []).map((expense) => ({
-        ...expense,
-        amount: String(expense.amount),
-      })),
-    );
-  }, [data]);
-
-  const updateCorrections = <K extends keyof Corrections>(key: K, value: Corrections[K]) =>
-    setCorrections((current) => ({ ...current, [key]: value }));
-
-  const resubmit = async () => {
-    if (!data || note.trim().length < 2) {
-      setError('Describe what you corrected before resubmitting.');
-      return;
-    }
-    if (
-      !corrections.projectClass.trim() ||
-      !corrections.supplierPayee.trim() ||
-      corrections.purposeDescription.trim().length < 5 ||
-      !(Number(corrections.amount) > 0) ||
-      !corrections.requiredPaymentDate
-    ) {
-      setError('Complete all corrected payment details before resubmitting.');
-      return;
-    }
-    if (!isValidSofNumber(corrections.projectClass)) {
-      setError(SOF_NUMBER_FORMAT_MESSAGE);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      await post('submissions/resubmit', {
-        requestId: data.request.id,
-        trackingToken: token,
-        correctionNote: note,
-        corrections: { ...corrections, amount: Number(corrections.amount) },
-      });
-      setNote('');
-      setNotice('Request corrected and resubmitted under the same reference number.');
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not resubmit this request.');
-    } finally {
-      setBusy(false);
-    }
-  };
   const submitExpenses = async () => {
     if (
       !data ||
@@ -364,102 +289,6 @@ export function TrackPage() {
         </section>
       )}
 
-      {r.final_status === 'Returned to Requestor' && (
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold">Correct and resubmit this RFP</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Only the holder of the original private requestor tracking link can edit and resubmit.
-            Your reference <strong>{r.rfp_number}</strong> will not change.
-          </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-semibold">
-              SOF #
-              <input
-                className="input mt-1 min-w-0 w-full"
-                type="text"
-                required
-                minLength={4}
-                maxLength={160}
-                pattern="SOF[0-9]+"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="SOF#"
-                value={corrections.projectClass}
-                onChange={(e) =>
-                  updateCorrections('projectClass', normalizeSofNumber(e.target.value))
-                }
-              />
-            </label>
-            <label className="text-sm font-semibold">
-              Supplier / Payee
-              <input
-                className="input mt-1 min-w-0 w-full"
-                value={corrections.supplierPayee}
-                onChange={(e) => updateCorrections('supplierPayee', e.target.value)}
-              />
-            </label>
-            <label className="text-sm font-semibold">
-              Amount (PHP)
-              <input
-                className="input mt-1 min-w-0 w-full"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={corrections.amount}
-                onChange={(e) => updateCorrections('amount', e.target.value)}
-              />
-            </label>
-            <label className="text-sm font-semibold">
-              Date Needed
-              <input
-                className="input mt-1 min-w-0 w-full"
-                type="date"
-                value={corrections.requiredPaymentDate}
-                onChange={(e) => updateCorrections('requiredPaymentDate', e.target.value)}
-              />
-            </label>
-            <label className="text-sm font-semibold">
-              Urgency
-              <select
-                className="input mt-1 min-w-0 w-full"
-                value={corrections.requestType}
-                onChange={(e) =>
-                  updateCorrections('requestType', e.target.value as 'Regular' | 'Emergency')
-                }
-              >
-                <option value="Regular">Regular</option>
-                <option value="Emergency">Emergency</option>
-              </select>
-            </label>
-            <label className="text-sm font-semibold sm:col-span-2">
-              Purpose / Description
-              <textarea
-                className="input mt-1 w-full min-h-24"
-                maxLength={3000}
-                value={corrections.purposeDescription}
-                onChange={(e) => updateCorrections('purposeDescription', e.target.value)}
-              />
-            </label>
-          </div>
-          <label className="mt-4 block text-sm font-semibold" htmlFor="correction-note">
-            Correction note
-          </label>
-          <textarea
-            id="correction-note"
-            className="input mt-2 min-h-24 w-full"
-            maxLength={1500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Describe the corrections or clarification provided."
-          />
-          <div className="mt-4 flex justify-end">
-            <Button disabled={busy || note.trim().length < 2} onClick={() => void resubmit()}>
-              {busy ? <Spinner label="Resubmitting" /> : 'Resubmit corrections for approval'}
-            </Button>
-          </div>
-        </section>
-      )}
 
       <section className="card">
         <h2 className="border-b p-4 font-semibold">Progress history</h2>
