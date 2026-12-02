@@ -126,13 +126,21 @@ export function LoginPage() {
           <Button className="mt-5 w-full" disabled={busy}>
             {busy ? <Spinner label="Signing in" /> : 'Sign in'}
           </Button>
-          <div className="mt-4 text-center">
+          <div className="mt-4 space-y-2 text-center">
             <Link
               to="/admin/forgot-password"
               className="focus-ring inline-block rounded-md text-sm font-bold text-[#23558a] hover:underline"
             >
               Forgot password?
             </Link>
+            <p>
+              <Link
+                to="/admin/recover-account"
+                className="focus-ring inline-block rounded-md text-sm font-semibold text-slate-600 hover:text-slate-900 hover:underline"
+              >
+                Can’t access your work email?
+              </Link>
+            </p>
           </div>
         </form>
       </section>

@@ -6,11 +6,11 @@ import { useAuth } from '../components/AuthProvider';
 import { Button, Spinner } from '../components/ui';
 import { AccountPagination } from '../features/accounts/AccountPagination';
 import { FinanceEmailChecklist } from '../features/accounts/FinanceEmailChecklist';
-import { AccountForm, AccountRow, EmailForm } from '../features/accounts/AccountManagementForms';
+import { AccountForm, AccountRow } from '../features/accounts/AccountManagementForms';
 import { useAccountDirectory } from '../features/accounts/useAccountDirectory';
 import { del } from '../lib/api';
 
-type AccessFilter = 'all' | 'approver' | 'staff';
+type AccessFilter = 'all' | 'approver' | 'staff' | 'unassigned';
 const PAGE_SIZE = 6;
 export function SettingsPage() {
   const { roles, session } = useAuth();
@@ -24,7 +24,6 @@ export function SettingsPage() {
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState('');
   const [account, setAccount] = useState<StaffUser | 'new'>();
-  const [emailAccount, setEmailAccount] = useState<StaffUser>();
   const [notificationAccount, setNotificationAccount] = useState<StaffUser>();
 
   useEffect(() => setPage(1), [accessFilter, search, statusFilter]);
@@ -39,7 +38,8 @@ export function SettingsPage() {
         const accessMatches =
           accessFilter === 'all' ||
           (accessFilter === 'approver' && user.accessLevel === 'approver') ||
-          (accessFilter === 'staff' && user.accessLevel === 'staff');
+          (accessFilter === 'staff' && user.accessLevel === 'staff') ||
+          (accessFilter === 'unassigned' && user.accessLevel === null);
         const searchMatches =
           !query ||
           [
@@ -85,8 +85,7 @@ export function SettingsPage() {
             <p className="eyebrow">Administration / Access control</p>
             <h1>Account Management</h1>
             <p>
-              Manage staff access, department ownership, login emails and Finance notification
-              rules.
+              Manage staff access, department ownership, and Finance notification rules.
             </p>
           </div>
           <Button onClick={() => setAccount('new')}>
@@ -156,6 +155,7 @@ export function SettingsPage() {
               <option value="all">All access</option>
               <option value="approver">Department Heads</option>
               <option value="staff">Finance Members</option>
+              <option value="unassigned">Access not assigned</option>
             </select>
           </div>
           <div className="field">
@@ -179,7 +179,6 @@ export function SettingsPage() {
               user={user}
               busy={busyId === user.id}
               onEdit={() => setAccount(user)}
-              onEmail={() => setEmailAccount(user)}
               onNotifications={() => setNotificationAccount(user)}
               onRemove={() => void removeUser(user)}
             />
@@ -208,17 +207,6 @@ export function SettingsPage() {
             const added = account === 'new';
             setAccount(undefined);
             setNotice(added ? 'Account invitation sent.' : 'Account updated.');
-            await load();
-          }}
-        />
-      )}
-      {emailAccount && (
-        <EmailForm
-          user={emailAccount}
-          onClose={() => setEmailAccount(undefined)}
-          onSaved={async () => {
-            setEmailAccount(undefined);
-            setNotice('Login email updated. The user must sign in with the new email address.');
             await load();
           }}
         />

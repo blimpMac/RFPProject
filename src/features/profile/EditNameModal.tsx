@@ -25,11 +25,13 @@ export function EditNameModal({
   currentEmail,
   onClose,
   onSaved,
+  canChangeEmail,
 }: {
   currentName: string;
   currentEmail: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  canChangeEmail: boolean;
 }) {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [fullName, setFullName] = useState(currentName);
@@ -90,8 +92,8 @@ export function EditNameModal({
       setStage('otp');
       setEmailSuccess(
         result.financeNotified === false
-          ? `A verification code was sent to the new mailbox: ${deliveredTo}. Finance notification could not be delivered; IT should be informed.`
-          : `A verification code was sent to the new mailbox: ${deliveredTo}. Check that inbox and its spam folder.`,
+          ? `A verification code was sent only to ${deliveredTo}. The Finance process notice could not be delivered; IT should be informed.`
+          : `A verification code was sent only to ${deliveredTo}. A separate event-only notice was sent to the Finance notification mailbox; it does not contain the code.`,
       );
     } catch (cause) {
       setEmailError(cause instanceof Error ? cause.message : 'Could not send a verification code.');
@@ -161,8 +163,8 @@ export function EditNameModal({
       setRemainingSeconds(ttl);
       setEmailSuccess(
         result.financeNotified === false
-          ? `A new code was sent to the new mailbox: ${deliveredTo}. Finance notification could not be delivered; IT should be informed.`
-          : `A new verification code was sent to the new mailbox: ${deliveredTo}.`,
+          ? `A new code was sent only to ${deliveredTo}. The Finance process notice could not be delivered; IT should be informed.`
+          : `A new code was sent only to ${deliveredTo}. The Finance notification mailbox received an event-only notice without the code.`,
       );
     } catch (cause) {
       setEmailError(
@@ -207,7 +209,7 @@ export function EditNameModal({
           </div>
         </form>
 
-        <div className="border-t border-slate-200 pt-4">
+        {canChangeEmail && <div className="border-t border-slate-200 pt-4">
           <div className="mb-3">
             <h3 className="text-sm font-semibold text-slate-900">Email address</h3>
             <p className="mt-1 text-xs text-slate-500">
@@ -306,7 +308,7 @@ export function EditNameModal({
               </div>
             </form>
           )}
-        </div>
+        </div>}
       </div>
     </Modal>
   );

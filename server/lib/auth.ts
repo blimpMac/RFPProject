@@ -7,7 +7,11 @@ export type Staff = {
   roles: string[];
   profile: { fullName: string | null; department: string | null; active: boolean };
 };
-export async function requireStaff(event: ApplicationEvent, allowed?: string[]): Promise<Staff> {
+export async function requireStaff(
+  event: ApplicationEvent,
+  allowed?: string[],
+  options: { allowUnassigned?: boolean } = {},
+): Promise<Staff> {
   const token = event.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (!token) throw new HttpError(401, 'Please sign in.');
   const db = adminClient();
@@ -33,8 +37,13 @@ export async function requireStaff(event: ApplicationEvent, allowed?: string[]):
   }
   const isIT = itAccess.data?.active === true;
   const roles = isIT ? ['it_administrator'] : (data || []).map((row) => row.role as string);
-  if (!roles.length || (isIT && !allowed) || (allowed && !roles.some((r) => allowed.includes(r))))
+  if (
+    (!roles.length && !options.allowUnassigned) ||
+    (isIT && !allowed) ||
+    (roles.length > 0 && allowed && !roles.some((r) => allowed.includes(r)))
+  ) {
     throw new HttpError(403, 'You do not have access to this action.');
+  }
   return {
     user,
     roles,

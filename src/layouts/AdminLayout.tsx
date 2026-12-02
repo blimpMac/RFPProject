@@ -601,6 +601,7 @@ export function AdminLayout() {
           currentEmail={identity.email}
           onClose={() => setEditingName(false)}
           onSaved={refresh}
+          canChangeEmail={roles.includes('department_approver')}
         />
       )}
     </>

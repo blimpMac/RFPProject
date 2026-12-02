@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BellRing, Mail, Trash2 } from 'lucide-react';
+import { BellRing, Trash2 } from 'lucide-react';
 import type { AccessLevel, StaffUser } from '../../../shared/contracts/accounts';
 import { Button, Modal, Spinner, StatusBadge } from '../../components/ui';
 import { patch, post } from '../../lib/api';
@@ -15,14 +15,12 @@ export function AccountRow({
   user,
   busy,
   onEdit,
-  onEmail,
   onNotifications,
   onRemove,
 }: {
   user: StaffUser;
   busy: boolean;
   onEdit: () => void;
-  onEmail: () => void;
   onNotifications: () => void;
   onRemove: () => void;
 }) {
@@ -31,7 +29,9 @@ export function AccountRow({
     ? 'Finance Head (Super Admin)'
     : user.accessLevel === 'approver'
       ? 'Department Head'
-      : 'Finance Member';
+      : user.accessLevel === 'staff'
+        ? 'Finance Member'
+        : 'Access not assigned';
   return (
     <article className="account-directory-row flex flex-col gap-3 p-4 xl:flex-row xl:items-center">
       <div className="account-directory-identity min-w-0 flex-1">
@@ -70,15 +70,13 @@ export function AccountRow({
             Email checklist
           </Button>
         )}
-        {!isSuperAdministrator && !user.protected && user.accessLevel && (
-          <Button variant="secondary" disabled={busy} onClick={onEmail}>
-            <Mail size={16} />
-            Change email
-          </Button>
-        )}
-        {!isSuperAdministrator && !user.protected && user.accessLevel && (
+        {!isSuperAdministrator && !user.protected && (
           <Button variant="secondary" disabled={busy} onClick={onEdit}>
-            {user.accessLevel === 'approver' ? 'Edit / Transfer' : 'Edit'}
+            {user.accessLevel === 'approver'
+              ? 'Edit / Transfer'
+              : user.accessLevel === 'staff'
+                ? 'Edit'
+                : 'Assign access'}
           </Button>
         )}
         {!user.protected && !user.roles.includes('super_administrator') && (
@@ -89,71 +87,6 @@ export function AccountRow({
         )}
       </div>
     </article>
-  );
-}
-
-export function EmailForm({
-  user,
-  onClose,
-  onSaved,
-}: {
-  user: StaffUser;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [email, setEmail] = useState(user.email);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const changed = email.trim().toLowerCase() !== user.email.toLowerCase();
-
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const nextEmail = email.trim().toLowerCase();
-    if (!changed) return;
-    if (
-      !window.confirm(
-        `Change the login email for ${user.fullName || 'this account'} from ${user.email} to ${nextEmail}?`,
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await patch('staff-users/email', { userId: user.id, email: nextEmail });
-      onSaved();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not change the login email.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal title="Change login email" onClose={onClose} size="compact">
-      <form onSubmit={submit} className="space-y-4">
-        <div className="rounded border bg-slate-50 p-3 text-sm text-slate-700">
-          Changing this address changes the user's sign-in email immediately. Their password and
-          account history remain unchanged.
-        </div>
-        <Text label="Current email" type="email" value={user.email} onChange={() => {}} disabled />
-        <Text label="New work email" type="email" value={email} onChange={setEmail} />
-        {user.accessLevel === 'approver' && (
-          <p className="text-xs text-slate-500">
-            Pending Department Head approval links will be revoked and reissued to the new email.
-          </p>
-        )}
-        {error && <p className="error">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={busy || !changed || !email.trim()}>
-            {busy ? <Spinner /> : 'Update email'}
-          </Button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 
@@ -174,8 +107,8 @@ export function AccountForm({
   const editingId = editing ? value.id : '';
   const [email, setEmail] = useState(editing ? value.email : '');
   const [fullName, setFullName] = useState(editing ? value.fullName || '' : '');
-  const [accessLevel, setAccessLevel] = useState<AccessLevel>(
-    editing ? value.accessLevel || 'staff' : 'staff',
+  const [accessLevel, setAccessLevel] = useState<AccessLevel | ''>(
+    editing ? value.accessLevel || '' : 'staff',
   );
   const [department, setDepartment] = useState(editing ? value.department || '' : '');
   const [active, setActive] = useState(editing ? value.active : true);
@@ -195,6 +128,10 @@ export function AccountForm({
   const headDepartments = departments.filter((item) => !isFinance(item));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!accessLevel) {
+      setError('Select the access role to assign to this account.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -230,17 +167,18 @@ export function AccountForm({
             className="input"
             value={accessLevel}
             onChange={(event) => {
-              const next = event.target.value as AccessLevel;
+              const next = event.target.value as AccessLevel | '';
               setAccessLevel(next);
               if (next === 'staff') setDepartment('Finance');
-              else if (isFinance(department)) setDepartment('');
+              else if (next === 'approver' && isFinance(department)) setDepartment('');
             }}
           >
+            <option value="">Select access to assign</option>
             <option value="staff">Finance Member</option>
             <option value="approver">Department Head</option>
           </select>
         </div>
-        {accessLevel !== 'staff' && (
+        {accessLevel === 'approver' && (
           <div className="field">
             <label htmlFor="account-department">Department</label>
             <select
@@ -283,7 +221,7 @@ export function AccountForm({
             Cancel
           </Button>
           <Button
-            disabled={busy || !fullName || !email || (accessLevel === 'approver' && !department)}
+            disabled={busy || !accessLevel || !fullName || !email || (accessLevel === 'approver' && !department)}
           >
             {busy ? <Spinner /> : editing ? 'Save changes' : 'Send invite'}
           </Button>

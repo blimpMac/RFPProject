@@ -10,6 +10,7 @@ import {
 } from './lib/http.js';
 import { adminClient } from './lib/supabase.js';
 import { handleAdministrationRoutes } from './routes/administration.js';
+import { handleAccountRecoveryRoutes } from './routes/account-recovery.js';
 import type { RouteHandler } from './routes/context.js';
 import { handlePublicRoutes } from './routes/public.js';
 import { handleRecoveryRoutes } from './routes/recovery.js';
@@ -18,6 +19,7 @@ import { handleITRoutes } from './routes/it.js';
 
 const routeHandlers: RouteHandler[] = [
   handleRecoveryRoutes,
+  handleAccountRecoveryRoutes,
   handlePublicRoutes,
   handleITRoutes,
   handleStaffRoutes,

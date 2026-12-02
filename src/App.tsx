@@ -23,6 +23,9 @@ const PasswordRecoveryPage = lazy(() =>
 const PasswordResetPage = lazy(() =>
   import('./pages/PasswordRecoveryPage').then((m) => ({ default: m.PasswordResetPage })),
 );
+const AccountRecoveryPage = lazy(() =>
+  import('./pages/AccountRecoveryPage').then((m) => ({ default: m.AccountRecoveryPage })),
+);
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
@@ -87,6 +90,7 @@ export default function App() {
             <Route path="/review/:token" element={<ReviewPage />} />
             <Route path="/admin/login" element={<LoginPage />} />
             <Route path="/admin/forgot-password" element={<PasswordRecoveryPage />} />
+            <Route path="/admin/recover-account" element={<AccountRecoveryPage />} />
             <Route path="/admin/reset-password" element={<PasswordResetPage />} />
             <Route path="/admin/rfp/:id/print" element={<DigitalRfpPrintPage />} />
             <Route path="/admin" element={<AdminLayout />}>
