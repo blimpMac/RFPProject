@@ -329,9 +329,11 @@ export function ApprovalsPage() {
       });
   }, [
     company,
+    department,
     finance,
     fromDate,
     matchesQueueFocus,
+    now,
     requestTypeFilter,
     rows,
     search,
