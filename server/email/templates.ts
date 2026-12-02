@@ -105,7 +105,7 @@ export function renderEmail(
     const reviewPath =
       !previewOnly && reviewToken ? `/review/${encodeURIComponent(reviewToken)}` : '';
     const reviewUrl = reviewPath
-      ? `${siteUrl.replace(/\/$/, '')}/resubmit?access=${encodeURIComponent(resubmissionToken)}`
+      ? `${siteUrl.replace(/\/$/, '')}${reviewPath}`
       : '';
     const actionUrl = (action: 'approve' | 'return') => `${reviewUrl}?action=${action}`;
     const documents = attachmentLinks.length
