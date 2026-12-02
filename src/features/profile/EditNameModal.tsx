@@ -209,106 +209,108 @@ export function EditNameModal({
           </div>
         </form>
 
-        {canChangeEmail && <div className="border-t border-slate-200 pt-4">
-          <div className="mb-3">
-            <h3 className="text-sm font-semibold text-slate-900">Email address</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Verify access to your new mailbox before changing your RFP login.
-            </p>
-          </div>
-          <div className="field">
-            <label htmlFor="profile-current-email">Current email</label>
-            <input id="profile-current-email" className="input" value={currentEmail} readOnly />
-          </div>
-
-          {stage === 'email' ? (
-            <form className="mt-3 space-y-3" onSubmit={requestCode}>
-              <div className="field">
-                <label htmlFor="profile-new-email">New email address</label>
-                <input
-                  id="profile-new-email"
-                  className="input"
-                  type="email"
-                  autoComplete="email"
-                  maxLength={254}
-                  required
-                  value={newEmail}
-                  onChange={(event) => setNewEmail(event.target.value)}
-                  placeholder="name@example.com"
-                />
-              </div>
-              {emailError && <p className="error">{emailError}</p>}
-              {emailSuccess && <p className="text-sm text-emerald-700">{emailSuccess}</p>}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-                  Close
-                </Button>
-                <Button type="submit" disabled={busy || !newEmail.trim()}>
-                  {busy ? <Spinner label="Sending" /> : 'Send verification code'}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <form className="mt-3 space-y-3" onSubmit={verifyCode}>
-              <p className="text-sm text-slate-600">
-                Enter the six-digit code sent to <strong>{newEmail}</strong>.
+        {canChangeEmail && (
+          <div className="border-t border-slate-200 pt-4">
+            <div className="mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">Email address</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Verify access to your new mailbox before changing your RFP login.
               </p>
-              <div className="field">
-                <label htmlFor="profile-email-otp">One-time verification code</label>
-                <input
-                  id="profile-email-otp"
-                  className="input text-center text-lg font-semibold tracking-[0.35em]"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  minLength={6}
-                  maxLength={6}
-                  required
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="000000"
-                  disabled={remainingSeconds <= 0}
-                />
-                <p className="mt-1 text-xs text-slate-500" aria-live="polite">
-                  {remainingSeconds > 0
-                    ? `Code expires in ${formatRemaining(remainingSeconds)}`
-                    : 'This code has expired. Request a new one.'}
-                </p>
-              </div>
-              {emailError && <p className="error">{emailError}</p>}
-              {emailSuccess && <p className="text-sm text-emerald-700">{emailSuccess}</p>}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setStage('email');
-                    setOtp('');
-                    setEmailError('');
-                    setEmailSuccess('');
-                    setExpiresAt(null);
-                  }}
-                >
-                  Change address
-                </Button>
-                {remainingSeconds > 0 ? (
-                  <Button type="submit" disabled={busy || otp.length !== 6}>
-                    {busy ? <Spinner label="Verifying" /> : 'Verify and update email'}
+            </div>
+            <div className="field">
+              <label htmlFor="profile-current-email">Current email</label>
+              <input id="profile-current-email" className="input" value={currentEmail} readOnly />
+            </div>
+
+            {stage === 'email' ? (
+              <form className="mt-3 space-y-3" onSubmit={requestCode}>
+                <div className="field">
+                  <label htmlFor="profile-new-email">New email address</label>
+                  <input
+                    id="profile-new-email"
+                    className="input"
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    required
+                    value={newEmail}
+                    onChange={(event) => setNewEmail(event.target.value)}
+                    placeholder="name@example.com"
+                  />
+                </div>
+                {emailError && <p className="error">{emailError}</p>}
+                {emailSuccess && <p className="text-sm text-emerald-700">{emailSuccess}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+                    Close
                   </Button>
-                ) : (
+                  <Button type="submit" disabled={busy || !newEmail.trim()}>
+                    {busy ? <Spinner label="Sending" /> : 'Send verification code'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form className="mt-3 space-y-3" onSubmit={verifyCode}>
+                <p className="text-sm text-slate-600">
+                  Enter the six-digit code sent to <strong>{newEmail}</strong>.
+                </p>
+                <div className="field">
+                  <label htmlFor="profile-email-otp">One-time verification code</label>
+                  <input
+                    id="profile-email-otp"
+                    className="input text-center text-lg font-semibold tracking-[0.35em]"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    minLength={6}
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    disabled={remainingSeconds <= 0}
+                  />
+                  <p className="mt-1 text-xs text-slate-500" aria-live="polite">
+                    {remainingSeconds > 0
+                      ? `Code expires in ${formatRemaining(remainingSeconds)}`
+                      : 'This code has expired. Request a new one.'}
+                  </p>
+                </div>
+                {emailError && <p className="error">{emailError}</p>}
+                {emailSuccess && <p className="text-sm text-emerald-700">{emailSuccess}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     type="button"
+                    variant="secondary"
                     disabled={busy}
-                    onClick={() => void requestCodeFromOtpStage()}
+                    onClick={() => {
+                      setStage('email');
+                      setOtp('');
+                      setEmailError('');
+                      setEmailSuccess('');
+                      setExpiresAt(null);
+                    }}
                   >
-                    {busy ? <Spinner label="Sending" /> : 'Send a new code'}
+                    Change address
                   </Button>
-                )}
-              </div>
-            </form>
-          )}
-        </div>}
+                  {remainingSeconds > 0 ? (
+                    <Button type="submit" disabled={busy || otp.length !== 6}>
+                      {busy ? <Spinner label="Verifying" /> : 'Verify and update email'}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void requestCodeFromOtpStage()}
+                    >
+                      {busy ? <Spinner label="Sending" /> : 'Send a new code'}
+                    </Button>
+                  )}
+                </div>
+              </form>
+            )}
+          </div>
+        )}
       </div>
     </Modal>
   );

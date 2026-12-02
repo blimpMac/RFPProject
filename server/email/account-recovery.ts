@@ -73,7 +73,9 @@ export async function sendBrandedAccountRecoveryLink(
     '<p style="margin:0 0 10px;color:#167b70;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase">Account recovery</p>' +
     '<h1 style="margin:0 0 14px;font-size:25px;color:#102a3a">Your new staff login link</h1>' +
     '<p style="font-size:15px;line-height:24px;color:#40596b">Use this one-time link to move your existing Greenlight RFP account to this email address.</p>' +
-    '<p style="margin:26px 0"><a href="' + link + '" style="display:inline-block;padding:14px 22px;border-radius:9px;background:#156b62;color:#fff;text-decoration:none;font-weight:700">Continue to Greenlight RFP</a></p>' +
+    '<p style="margin:26px 0"><a href="' +
+    link +
+    '" style="display:inline-block;padding:14px 22px;border-radius:9px;background:#156b62;color:#fff;text-decoration:none;font-weight:700">Continue to Greenlight RFP</a></p>' +
     '<p style="font-size:14px;line-height:22px;color:#40596b">Your existing account history will remain. Previous workflow roles and department access will be cleared after recovery until the Finance Head assigns access again.</p>' +
     '<p style="font-size:13px;line-height:21px;color:#637987">This link is single-use and expires. If you did not request this change, do not use it and contact the Finance Head.</p>' +
     '</td></tr><tr><td style="padding:20px 30px;background:#f8fafb;border-top:1px solid #e8edf0;font-size:12px;line-height:19px;color:#637987">Greenlight RFP — automated account-security message.</td></tr>' +
@@ -110,16 +112,24 @@ export async function sendAccountRecoveryNotice(input: {
   const { transport, from } = createTransport();
   const recipient = from.address.toLowerCase();
   const eventLabel =
-    input.event === 'completed' ? 'Staff account email replaced' : 'Staff account recovery requested';
+    input.event === 'completed'
+      ? 'Staff account email replaced'
+      : 'Staff account recovery requested';
   try {
     const result = await transport.sendMail({
       from: { ...from, name: 'Greenlight RFP' },
       to: recipient,
       subject: 'Greenlight RFP | ' + eventLabel,
       text:
-        'Greenlight RFP — ' + eventLabel + '\n\n' +
-        'Previous login email: ' + input.oldEmail + '\n' +
-        'Proposed/new login email: ' + input.newEmail + '\n' +
+        'Greenlight RFP — ' +
+        eventLabel +
+        '\n\n' +
+        'Previous login email: ' +
+        input.oldEmail +
+        '\n' +
+        'Proposed/new login email: ' +
+        input.newEmail +
+        '\n' +
         (input.event === 'completed'
           ? 'The existing account identity and request history were retained. Workflow roles and department assignments were cleared pending Finance Head reassignment.\n'
           : 'A one-time login link was sent only to the proposed new email address. This notice does not contain the link or any authentication credential.\n'),

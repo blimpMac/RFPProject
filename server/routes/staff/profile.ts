@@ -107,7 +107,10 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
 
   const staff = await requireStaff(event, staffRoles);
   if (route.startsWith('profile/email/') && !staff.roles.includes('department_approver')) {
-    throw new HttpError(403, 'Only Department Heads can change their work email from Edit Profile.');
+    throw new HttpError(
+      403,
+      'Only Department Heads can change their work email from Edit Profile.',
+    );
   }
 
   if (route === 'profile/name') {

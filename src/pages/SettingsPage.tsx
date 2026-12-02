@@ -84,9 +84,7 @@ export function SettingsPage() {
           <div>
             <p className="eyebrow">Administration / Access control</p>
             <h1>Account Management</h1>
-            <p>
-              Manage staff access, department ownership, and Finance notification rules.
-            </p>
+            <p>Manage staff access, department ownership, and Finance notification rules.</p>
           </div>
           <Button onClick={() => setAccount('new')}>
             <UserPlus size={16} />

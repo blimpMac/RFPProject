@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { recoveryFromAddress, recoverySubject, renderRecoveryEmail } from './recovery-template.ts';
 
-test('recovery email uses RFP Monitoring System identity and a secure link', () => {
+test('recovery email uses Greenlight RFP identity and a secure link', () => {
   const tokenLink =
     'https://chchtjolsnlelgxbgkip.supabase.co/auth/v1/verify?token=sample&type=recovery&redirect_to=https%3A%2F%2Fgreenlight-rfp.vercel.app';
   const html = renderRecoveryEmail(tokenLink);
 
-  assert.equal(recoverySubject, 'RFP Monitoring System | Reset your password');
-  assert.ok(html.includes('RFP Monitoring System'));
+  assert.equal(recoverySubject, 'Greenlight RFP | Reset your password');
+  assert.ok(html.includes('Greenlight RFP'));
   assert.ok(!html.includes('GPI &bull; GEMCOR'));
   assert.ok(html.includes('Reset my password'));
   assert.ok(html.includes('token=sample&amp;type=recovery'));
@@ -24,11 +24,11 @@ test('rejects unencrypted action links', () => {
 
 test('sender keeps the configured SMTP address but displays RFP branding', () => {
   assert.deepEqual(recoveryFromAddress('RFP Desk <notifications@example.com>'), {
-    name: 'RFP Monitoring System',
+    name: 'Greenlight RFP',
     address: 'notifications@example.com',
   });
   assert.deepEqual(recoveryFromAddress('notifications@example.com'), {
-    name: 'RFP Monitoring System',
+    name: 'Greenlight RFP',
     address: 'notifications@example.com',
   });
   assert.throws(() => recoveryFromAddress('RFP Desk'), /From address is invalid/);

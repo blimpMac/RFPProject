@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { isLegacyProtectedStaffEmail } from '../domain/access.js';
-import { sendAccountRecoveryNotice, sendBrandedAccountRecoveryLink } from '../email/account-recovery.js';
+import {
+  sendAccountRecoveryNotice,
+  sendBrandedAccountRecoveryLink,
+} from '../email/account-recovery.js';
 import { clientHash } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
 import { refreshPendingDepartmentReviews } from '../services/workflow-notifications.js';
@@ -26,24 +29,33 @@ async function assertNewEmailAvailable(db: DatabaseClient, userId: string, email
     .ilike('email', email)
     .neq('id', userId)
     .limit(1);
-  if (profileMatch.error) throw new HttpError(503, 'Could not verify whether the new email is available.');
+  if (profileMatch.error)
+    throw new HttpError(503, 'Could not verify whether the new email is available.');
   if (profileMatch.data?.length) {
     throw new HttpError(409, 'That email address is already assigned to another staff profile.');
   }
 
   for (let page = 1; page <= 100; page += 1) {
     const result = await db.auth.admin.listUsers({ page, perPage: 1000 });
-    if (result.error) throw new HttpError(503, 'Could not verify whether the new email is available.');
+    if (result.error)
+      throw new HttpError(503, 'Could not verify whether the new email is available.');
     const users = result.data.users as unknown as Array<{ id: string; email?: string | null }>;
     if (users.some((user) => user.id !== userId && user.email?.trim().toLowerCase() === email)) {
       throw new HttpError(409, 'That email address is already assigned to another login.');
     }
     if (users.length < 1000) return;
   }
-  throw new HttpError(503, 'The account directory is too large to verify safely. Contact the Finance Head.');
+  throw new HttpError(
+    503,
+    'The account directory is too large to verify safely. Contact the Finance Head.',
+  );
 }
 
-async function rateLimit(db: DatabaseClient, event: Parameters<RouteHandler>[0]['event'], email: string) {
+async function rateLimit(
+  db: DatabaseClient,
+  event: Parameters<RouteHandler>[0]['event'],
+  email: string,
+) {
   const ip =
     event.headers['x-vercel-forwarded-for']?.split(',')[0] ||
     event.headers['x-real-ip'] ||
@@ -63,7 +75,8 @@ async function rateLimit(db: DatabaseClient, event: Parameters<RouteHandler>[0][
     p_max_attempts: 6,
   });
   if (emailLimit.error) throw emailLimit.error;
-  if (!emailLimit.data) throw new HttpError(429, 'Too many recovery requests for this address. Try again later.');
+  if (!emailLimit.data)
+    throw new HttpError(429, 'Too many recovery requests for this address. Try again later.');
 }
 
 async function requestRecovery(
@@ -76,10 +89,14 @@ async function requestRecovery(
   const input = requestSchema.parse(readJson(event));
   const oldEmail = input.oldEmail.trim().toLowerCase();
   const newEmail = input.newEmail.trim().toLowerCase();
-  if (oldEmail === newEmail) throw new HttpError(400, 'Enter a new email address different from the existing work email.');
+  if (oldEmail === newEmail)
+    throw new HttpError(400, 'Enter a new email address different from the existing work email.');
 
   if (!config.SMTP_HOST || !config.SMTP_USER || !config.SMTP_PASSWORD || !config.SMTP_FROM_EMAIL) {
-    throw new HttpError(503, 'Account recovery email delivery is not configured. Contact the Finance Head.');
+    throw new HttpError(
+      503,
+      'Account recovery email delivery is not configured. Contact the Finance Head.',
+    );
   }
   await rateLimit(db, event, oldEmail);
   const profile = await db
@@ -133,7 +150,10 @@ async function requestRecovery(
     console.warn('Account recovery magic-link generation failed.', {
       code: generated.error?.code || 'missing_action_link',
     });
-    throw new HttpError(503, 'A one-time login link could not be generated. Please try again or contact the Finance Head.');
+    throw new HttpError(
+      503,
+      'A one-time login link could not be generated. Please try again or contact the Finance Head.',
+    );
   }
 
   try {
@@ -142,14 +162,23 @@ async function requestRecovery(
       generated.data.properties.action_link,
     );
     if (!delivery.acceptedRecipients.includes(newEmail)) {
-      await db.from('account_recovery_requests').update({ status: 'cancelled' }).eq('id', requestId);
-      throw new HttpError(502, 'The new email mailbox did not accept the login link. Check the address and try again.');
+      await db
+        .from('account_recovery_requests')
+        .update({ status: 'cancelled' })
+        .eq('id', requestId);
+      throw new HttpError(
+        502,
+        'The new email mailbox did not accept the login link. Check the address and try again.',
+      );
     }
   } catch (cause) {
     await db.from('account_recovery_requests').update({ status: 'cancelled' }).eq('id', requestId);
     if (cause instanceof HttpError) throw cause;
     console.warn('Account recovery magic-link email delivery failed.');
-    throw new HttpError(502, 'The new email mailbox could not accept the login link. Please try again or contact the Finance Head.');
+    throw new HttpError(
+      502,
+      'The new email mailbox could not accept the login link. Please try again or contact the Finance Head.',
+    );
   }
 
   try {
@@ -173,7 +202,8 @@ async function completeRecovery(
     data: { user },
     error: authError,
   } = await db.auth.getUser(token);
-  if (authError || !user) throw new HttpError(401, 'The one-time login link is invalid or has expired.');
+  if (authError || !user)
+    throw new HttpError(401, 'The one-time login link is invalid or has expired.');
 
   const pending = await db
     .from('account_recovery_requests')
@@ -185,7 +215,11 @@ async function completeRecovery(
     .limit(1)
     .maybeSingle();
   if (pending.error) throw pending.error;
-  if (!pending.data) throw new HttpError(409, 'There is no active recovery request for this account. Request a new link.');
+  if (!pending.data)
+    throw new HttpError(
+      409,
+      'There is no active recovery request for this account. Request a new link.',
+    );
 
   const profile = await db
     .from('profiles')
@@ -193,11 +227,22 @@ async function completeRecovery(
     .eq('id', user.id)
     .maybeSingle();
   if (profile.error) throw profile.error;
-  if (!profile.data || !profile.data.active || profile.data.protected_account === true || profile.data.email.trim().toLowerCase() !== pending.data.old_email) {
-    throw new HttpError(409, 'The existing staff account no longer matches this recovery request. Contact the Finance Head.');
+  if (
+    !profile.data ||
+    !profile.data.active ||
+    profile.data.protected_account === true ||
+    profile.data.email.trim().toLowerCase() !== pending.data.old_email
+  ) {
+    throw new HttpError(
+      409,
+      'The existing staff account no longer matches this recovery request. Contact the Finance Head.',
+    );
   }
   if ((user.email || '').trim().toLowerCase() !== pending.data.old_email) {
-    throw new HttpError(409, 'The account email changed after this recovery link was issued. Request a new link.');
+    throw new HttpError(
+      409,
+      'The account email changed after this recovery link was issued. Request a new link.',
+    );
   }
   await assertNewEmailAvailable(db, user.id, pending.data.new_email);
 
@@ -206,7 +251,10 @@ async function completeRecovery(
     email_confirm: true,
   });
   if (authUpdate.error || !authUpdate.data.user) {
-    throw new HttpError(409, 'The new login email could not be applied. The existing email remains unchanged.');
+    throw new HttpError(
+      409,
+      'The new login email could not be applied. The existing email remains unchanged.',
+    );
   }
 
   const completed = await db.rpc('complete_account_recovery_request', {
@@ -219,10 +267,18 @@ async function completeRecovery(
       email_confirm: true,
     });
     if (rollback.error) {
-      console.error('Account recovery Auth rollback failed; manual account reconciliation is required.');
-      throw new HttpError(500, 'The login email changed but account recovery could not finish. Contact the Finance Head immediately.');
+      console.error(
+        'Account recovery Auth rollback failed; manual account reconciliation is required.',
+      );
+      throw new HttpError(
+        500,
+        'The login email changed but account recovery could not finish. Contact the Finance Head immediately.',
+      );
     }
-    throw new HttpError(503, 'The account could not be finalized. Your previous login email remains active.');
+    throw new HttpError(
+      503,
+      'The account could not be finalized. Your previous login email remains active.',
+    );
   }
 
   const result = Array.isArray(completed.data) ? completed.data[0] : completed.data;

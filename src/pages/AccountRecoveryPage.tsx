@@ -47,7 +47,9 @@ export function AccountRecoveryPage() {
           });
           const payload = (await response.json().catch(() => ({}))) as RecoveryResponse;
           if (!response.ok || !payload.ok) {
-            throw new Error(payload.error || 'This one-time recovery link is invalid or has expired.');
+            throw new Error(
+              payload.error || 'This one-time recovery link is invalid or has expired.',
+            );
           }
           window.history.replaceState({}, document.title, '/admin/recover-account');
           setUpdatedEmail(payload.email || session.user.email || '');
@@ -55,7 +57,9 @@ export function AccountRecoveryPage() {
           if (active) setStage('complete');
         } catch (cause) {
           if (active) {
-            setError(cause instanceof Error ? cause.message : 'Account recovery could not be completed.');
+            setError(
+              cause instanceof Error ? cause.message : 'Account recovery could not be completed.',
+            );
             setStage('invalid');
           }
         }
@@ -68,27 +72,32 @@ export function AccountRecoveryPage() {
       }
     });
 
-    void supabase.auth.getSession().then(({ data: sessionData, error: sessionError }) => {
-      if (!active) return;
-      if (sessionError) {
-        setError(sessionError.message);
-        setStage('invalid');
-      } else if (sessionData.session) {
-        finish(sessionData.session);
-      } else {
-        expiryTimer = window.setTimeout(() => {
-          if (active && !attempted.current) {
-            setError('No valid one-time login session was found. Request a fresh recovery link and open it from the new email address.');
-            setStage('invalid');
-          }
-        }, 12_000);
-      }
-    }).catch(() => {
-      if (active) {
-        setError('The one-time login link could not be verified. Request a fresh recovery link.');
-        setStage('invalid');
-      }
-    });
+    void supabase.auth
+      .getSession()
+      .then(({ data: sessionData, error: sessionError }) => {
+        if (!active) return;
+        if (sessionError) {
+          setError(sessionError.message);
+          setStage('invalid');
+        } else if (sessionData.session) {
+          finish(sessionData.session);
+        } else {
+          expiryTimer = window.setTimeout(() => {
+            if (active && !attempted.current) {
+              setError(
+                'No valid one-time login session was found. Request a fresh recovery link and open it from the new email address.',
+              );
+              setStage('invalid');
+            }
+          }, 12_000);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setError('The one-time login link could not be verified. Request a fresh recovery link.');
+          setStage('invalid');
+        }
+      });
 
     return () => {
       active = false;
@@ -114,7 +123,9 @@ export function AccountRecoveryPage() {
       }
       setStage('sent');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The recovery request could not be submitted.');
+      setError(
+        cause instanceof Error ? cause.message : 'The recovery request could not be submitted.',
+      );
       setStage('request');
     }
   }
@@ -122,14 +133,23 @@ export function AccountRecoveryPage() {
   return (
     <main className="flex min-h-[100dvh] min-w-0 flex-col overflow-x-hidden bg-[#081824] px-3 py-6 text-slate-100 sm:px-6 sm:py-8">
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center">
-        <Link to="/admin/login" className="focus-ring mb-6 inline-flex w-fit items-center gap-2 rounded-lg text-sm font-semibold text-slate-300 transition-colors hover:text-white">
+        <Link
+          to="/admin/login"
+          className="focus-ring mb-6 inline-flex w-fit items-center gap-2 rounded-lg text-sm font-semibold text-slate-300 transition-colors hover:text-white"
+        >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Staff Login
         </Link>
         <section className="w-full min-w-0 rounded-2xl border border-[#294358] bg-[#102334] shadow-[0_25px_70px_rgba(0,0,0,0.28)]">
           <div className="min-w-0 px-5 pb-7 pt-7 sm:px-8 sm:pb-8 sm:pt-8">
             <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-white sm:text-[1.7rem]">
-              {stage === 'complete' ? 'Work email updated' : stage === 'processing' ? 'Verifying your recovery link' : stage === 'sent' ? 'Recovery request received' : 'Can’t access your work email?'}
+              {stage === 'complete'
+                ? 'Work email updated'
+                : stage === 'processing'
+                  ? 'Verifying your recovery link'
+                  : stage === 'sent'
+                    ? 'Recovery request received'
+                    : 'Can’t access your work email?'}
             </h1>
             <p className="mt-3 break-words text-sm leading-6 text-slate-300">
               {stage === 'complete'
@@ -143,42 +163,137 @@ export function AccountRecoveryPage() {
 
             {stage === 'complete' ? (
               <div className="mt-6 space-y-4">
-                <div className="flex items-start gap-3 rounded-xl border border-[#256e66] bg-[#12382f] p-4" role="status">
-                  <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-[#8af1d8]" aria-hidden="true" />
-                  <p className="text-sm leading-6 text-slate-200">The existing account remains intact. Only the login email changed. You must receive a new role and department assignment from the Finance Head before using the workspace.</p>
+                <div
+                  className="flex items-start gap-3 rounded-xl border border-[#256e66] bg-[#12382f] p-4"
+                  role="status"
+                >
+                  <CheckCircle2
+                    size={20}
+                    className="mt-0.5 shrink-0 text-[#8af1d8]"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm leading-6 text-slate-200">
+                    The existing account remains intact. Only the login email changed. You must
+                    receive a new role and department assignment from the Finance Head before using
+                    the workspace.
+                  </p>
                 </div>
-                <Link to="/admin/login" className="btn btn-primary flex w-full items-center justify-center">Continue to Staff Login</Link>
+                <Link
+                  to="/admin/login"
+                  className="btn btn-primary flex w-full items-center justify-center"
+                >
+                  Continue to Staff Login
+                </Link>
               </div>
             ) : stage === 'processing' ? (
-              <div className="mt-6"><Spinner label="Verifying one-time link" /></div>
+              <div className="mt-6">
+                <Spinner label="Verifying one-time link" />
+              </div>
             ) : stage === 'sent' ? (
               <div className="mt-6 space-y-4">
-                <div className="flex items-start gap-3 rounded-xl border border-[#256e66] bg-[#12382f] p-4" role="status">
+                <div
+                  className="flex items-start gap-3 rounded-xl border border-[#256e66] bg-[#12382f] p-4"
+                  role="status"
+                >
                   <Mail size={20} className="mt-0.5 shrink-0 text-[#8af1d8]" aria-hidden="true" />
-                  <p className="text-sm leading-6 text-slate-200">Check the new mailbox, including Spam and All Mail. The Finance notification mailbox receives only an event notice; it never receives the login link or authentication token.</p>
+                  <p className="text-sm leading-6 text-slate-200">
+                    Check the new mailbox, including Spam and All Mail. The Finance notification
+                    mailbox receives only an event notice; it never receives the login link or
+                    authentication token.
+                  </p>
                 </div>
-                <button type="button" className="focus-ring w-full rounded-md py-2 text-center text-sm font-semibold text-[#8af1d8] hover:underline" onClick={() => { setStage('request'); setError(''); }}>Submit another recovery request</button>
+                <button
+                  type="button"
+                  className="focus-ring w-full rounded-md py-2 text-center text-sm font-semibold text-[#8af1d8] hover:underline"
+                  onClick={() => {
+                    setStage('request');
+                    setError('');
+                  }}
+                >
+                  Submit another recovery request
+                </button>
               </div>
             ) : stage === 'invalid' ? (
               <div className="mt-6 space-y-4">
-                <p className="rounded-lg bg-red-900/40 p-3 text-sm text-red-100" role="alert">{error}</p>
-                <button type="button" className="focus-ring w-full rounded-md py-2 text-center text-sm font-semibold text-[#8af1d8] hover:underline" onClick={() => { attempted.current = false; setStage('request'); setError(''); }}>Request a fresh recovery link</button>
+                <p className="rounded-lg bg-red-900/40 p-3 text-sm text-red-100" role="alert">
+                  {error}
+                </p>
+                <button
+                  type="button"
+                  className="focus-ring w-full rounded-md py-2 text-center text-sm font-semibold text-[#8af1d8] hover:underline"
+                  onClick={() => {
+                    attempted.current = false;
+                    setStage('request');
+                    setError('');
+                  }}
+                >
+                  Request a fresh recovery link
+                </button>
               </div>
             ) : (
               <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-5">
                 <div className="field min-w-0">
-                  <label htmlFor="recovery-old-email" className="mb-2 block text-sm font-semibold text-slate-100">Current registered work email</label>
-                  <input className="input w-full min-w-0" id="recovery-old-email" type="email" autoComplete="email" placeholder="old@company.com" required disabled={stage === 'sending'} value={oldEmail} onChange={(event) => { setOldEmail(event.target.value); setError(''); }} />
+                  <label
+                    htmlFor="recovery-old-email"
+                    className="mb-2 block text-sm font-semibold text-slate-100"
+                  >
+                    Current registered work email
+                  </label>
+                  <input
+                    className="input w-full min-w-0"
+                    id="recovery-old-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="old@company.com"
+                    required
+                    disabled={stage === 'sending'}
+                    value={oldEmail}
+                    onChange={(event) => {
+                      setOldEmail(event.target.value);
+                      setError('');
+                    }}
+                  />
                 </div>
                 <div className="field min-w-0">
-                  <label htmlFor="recovery-new-email" className="mb-2 block text-sm font-semibold text-slate-100">New email address you can access</label>
-                  <input className="input w-full min-w-0" id="recovery-new-email" type="email" autoComplete="email" placeholder="new@company.com" required disabled={stage === 'sending'} value={newEmail} onChange={(event) => { setNewEmail(event.target.value); setError(''); }} />
+                  <label
+                    htmlFor="recovery-new-email"
+                    className="mb-2 block text-sm font-semibold text-slate-100"
+                  >
+                    New email address you can access
+                  </label>
+                  <input
+                    className="input w-full min-w-0"
+                    id="recovery-new-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="new@company.com"
+                    required
+                    disabled={stage === 'sending'}
+                    value={newEmail}
+                    onChange={(event) => {
+                      setNewEmail(event.target.value);
+                      setError('');
+                    }}
+                  />
                 </div>
-                {error && <p className="error rounded-lg p-3 text-sm" role="alert">{error}</p>}
-                <Button className="w-full min-w-0" disabled={stage === 'sending' || !oldEmail.trim() || !newEmail.trim()}>
-                  {stage === 'sending' ? <Spinner label="Submitting request" /> : 'Send one-time login link'}
+                {error && (
+                  <p className="error rounded-lg p-3 text-sm" role="alert">
+                    {error}
+                  </p>
+                )}
+                <Button
+                  className="w-full min-w-0"
+                  disabled={stage === 'sending' || !oldEmail.trim() || !newEmail.trim()}
+                >
+                  {stage === 'sending' ? (
+                    <Spinner label="Submitting request" />
+                  ) : (
+                    'Send one-time login link'
+                  )}
                 </Button>
-                <p className="text-center text-xs leading-5 text-slate-400">The link is single-use and expires. No OTP is required for this recovery route.</p>
+                <p className="text-center text-xs leading-5 text-slate-400">
+                  The link is single-use and expires. No OTP is required for this recovery route.
+                </p>
               </form>
             )}
           </div>

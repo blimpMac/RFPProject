@@ -221,7 +221,13 @@ export function AccountForm({
             Cancel
           </Button>
           <Button
-            disabled={busy || !accessLevel || !fullName || !email || (accessLevel === 'approver' && !department)}
+            disabled={
+              busy ||
+              !accessLevel ||
+              !fullName ||
+              !email ||
+              (accessLevel === 'approver' && !department)
+            }
           >
             {busy ? <Spinner /> : editing ? 'Save changes' : 'Send invite'}
           </Button>
