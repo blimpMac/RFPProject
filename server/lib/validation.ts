@@ -138,7 +138,7 @@ export const completeAttachmentSchema = z.object({
 export const finalizeSchema = z.object({ requestId: z.uuid(), trackingToken: z.string().min(20) });
 export const decisionSchema = z.object({
   token: z.string().min(20),
-  decision: z.enum(['approve', 'reject', 'return']),
+  decision: z.enum(['approve', 'return']),
   remarks: z.string().trim().max(1500).default(''),
 });
 export const financeSchema = z.object({
@@ -216,6 +216,25 @@ export const liquidationSubmissionSchema = z.object({
 });
 export const departmentRereviewSchema = z.object({
   requestId: z.uuid(),
-  decision: z.enum(['approve', 'reject']),
+  decision: z.enum(['approve', 'return']),
   remarks: z.string().trim().max(1500).default(''),
+});
+
+export const resubmissionLookupSchema = z.object({
+  accessToken: z.string().min(20).max(200),
+  rfpNumber: z.string().trim().min(5).max(40).transform((value) => value.toUpperCase()),
+});
+export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
+  correctionNote: z.string().trim().min(2).max(1500),
+  corrections: z.object({
+    requestorName: z.string().trim().min(3).max(120),
+    requestorEmail: z.string().trim().toLowerCase().email().max(160),
+    company: z.enum(companies),
+    projectClass: sofNumberSchema,
+    supplierPayee: z.string().trim().min(1).max(180),
+    purposeDescription: z.string().trim().min(5).max(3000),
+    amount: z.coerce.number().positive().max(999999999999.99),
+    requiredPaymentDate: z.iso.date(),
+    requestType: z.enum(['Regular', 'Emergency']),
+  }),
 });
