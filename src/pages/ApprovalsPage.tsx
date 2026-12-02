@@ -596,7 +596,11 @@ export function ApprovalsPage() {
             {financeMember ? 'Finance Dashboard' : finance ? 'Finance Oversight' : 'Approval Queue'}
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            {financeMember ? 'Work the prioritized queue, complete Finance steps, and keep each request moving.' : finance ? 'Oversee request progress, Finance Member activity, and SLA bottlenecks without changing workflow decisions.' : 'Review requests assigned to your department and move them to the next stage.'}
+            {financeMember
+              ? 'Work the prioritized queue, complete Finance steps, and keep each request moving.'
+              : finance
+                ? 'Oversee request progress, Finance Member activity, and SLA bottlenecks without changing workflow decisions.'
+                : 'Review requests assigned to your department and move them to the next stage.'}
           </p>
         </div>
         <div className="finance-refresh-group">
