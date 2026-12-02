@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  administrativeRoles,
-  financeOversightRoles,
-  financeRoles,
-} from '../../domain/access.js';
+import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
@@ -124,7 +120,10 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     if (oversightRoles.error) throw oversightRoles.error;
     const oversightIds = new Set((oversightRoles.data || []).map((row) => row.user_id));
     const oversightProfiles = oversightIds.size
-      ? await db.from('profiles').select('email').in('id', [...oversightIds])
+      ? await db
+          .from('profiles')
+          .select('email')
+          .in('id', [...oversightIds])
       : { data: [], error: null };
     if (oversightProfiles.error) throw oversightProfiles.error;
     const oversightEmails = new Set(
