@@ -139,7 +139,10 @@ test('Finance Head remains view-only and is excluded from Finance Member SLA', (
   const monitoring = read('server/routes/staff/monitoring.ts');
   const approvals = read('src/pages/ApprovalsPage.tsx');
   assert.match(access, /financeActionRoles: string\[\] = \['finance_reviewer'\]/);
-  assert.match(access, /financeOversightRoles: string\[\] = \['super_administrator', 'finance_head'\]/);
+  assert.match(
+    access,
+    /financeOversightRoles: string\[\] = \['super_administrator', 'finance_head'\]/,
+  );
   assert.ok(monitoring.includes('financeOversightRoles'));
   assert.ok(monitoring.includes('oversightIds.has(log.actor_user_id)'));
   assert.ok(monitoring.includes('oversightEmails.has(actorEmail)'));
