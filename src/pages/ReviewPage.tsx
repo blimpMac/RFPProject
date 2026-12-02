@@ -176,7 +176,8 @@ export function ReviewPage() {
                   label: 'Approve and send to Finance',
                   note: 'Forward to Finance Members',
                 },
-                { value: 'reject', label: 'Reject Request', note: 'Decline this request' },\n                { value: 'return', label: 'Return to Requestor', note: 'Request corrections' },
+                { value: 'reject', label: 'Reject Request', note: 'Decline this request' },
+                { value: 'return', label: 'Return to Requestor', note: 'Request corrections' },
               ] as const
             ).map((item) => (
               <button
