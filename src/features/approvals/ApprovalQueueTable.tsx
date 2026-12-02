@@ -39,7 +39,7 @@ export function ApprovalQueueTable({
       <div className="finance-table-heading approval-queue-heading">
         <div>
           <h2>RFP Requests</h2>
-          <p>Choose a request to review details and manage its Finance status.</p>
+          <p>{financeMember ? 'Review a request and complete the next Finance step.' : finance ? 'Inspect request details, workflow history, and SLA progress.' : 'Open a request to complete its Department review.'}</p>
         </div>
         <span>{visibleRows.length} matching requests</span>
       </div>
