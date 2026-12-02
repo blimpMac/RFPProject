@@ -150,7 +150,7 @@ export function renderEmail(
       subject: `${request.rfp_number} returned for correction`,
       html: brandedShell(
         `${rfp} returned for correction`,
-        `<p>Your request was returned for correction. Use the separate resubmission page below, enter your original reference number, review the pre-filled details, make the required changes, and submit it again. Your original RFP / CA / RF number will be retained.</p>${summary(request)}${remarks}${resubmissionUrl ? `<p style="margin-top:24px">${button('Open request resubmission page', resubmissionUrl, '#315c93')}</p><p style="font-size:12px;color:#667085;line-height:1.5">This secure resubmission invitation expires in 7 days and can be used once. You must enter the exact reference number shown above.</p>` : '<p style="color:#9b1c1c">The resubmission link could not be generated. Contact the RFP administrator.</p>'}`,
+        `<p>Your request was returned for correction. Use the separate resubmission page below, enter your original reference number, review the pre-filled details, make the required changes, and submit it again. When you resubmit it using the same RFP number, CA number, or RF number, it will return to Department Head approval and the original reference will be retained.</p>${summary(request)}${remarks}${resubmissionUrl ? `<p style="margin-top:24px">${button('Open request resubmission page', resubmissionUrl, '#315c93')}</p><p style="font-size:12px;color:#667085;line-height:1.5">This secure resubmission invitation expires in 7 days and can be used once. You must enter the exact reference number shown above.</p>` : '<p style="color:#9b1c1c">The resubmission link could not be generated. Contact the RFP administrator.</p>'}`,
       ),
     };
   }
