@@ -60,6 +60,8 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       },
       attachments: attachments.data || [],
       correctionHistory: raw.requestor_correction_history || [],
+      liquidationExpenses: Array.isArray(raw.liquidation_expenses) ? raw.liquidation_expenses : [],
+      rfLiquidation: raw.rf_liquidation || null,
     });
   }
 
@@ -88,9 +90,23 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     const raw = current.data.raw_record && typeof current.data.raw_record === 'object' && !Array.isArray(current.data.raw_record)
       ? current.data.raw_record as Record<string, unknown> : {};
     const c = input.corrections;
+    if (current.data.rfp_type === 'CA Liquidation' && !c.liquidationExpenses?.length) {
+      throw new HttpError(400, 'Add at least one complete CA liquidation expense before resubmitting.');
+    }
+    if (current.data.rfp_type === 'RF Liquidation' && !c.rfLiquidation) {
+      throw new HttpError(400, 'Complete the RF liquidation details before resubmitting.');
+    }
+    if (c.rfLiquidation) {
+      const expenseTotal = c.rfLiquidation.expenses.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+      if (Math.round(c.amount * 100) !== expenseTotal) {
+        throw new HttpError(400, 'The RF amount must match the total of its itemized expenses.');
+      }
+    }
     const nextRaw = {
       ...raw,
       request_type: c.requestType,
+      liquidation_expenses: c.liquidationExpenses ?? raw.liquidation_expenses ?? [],
+      rf_liquidation: c.rfLiquidation ?? raw.rf_liquidation ?? null,
       requestor_correction_history: [
         ...(Array.isArray(raw.requestor_correction_history) ? raw.requestor_correction_history : []),
         { note: input.correctionNote, submittedAt: new Date().toISOString(), version: Number(current.data.version || 1) + 1 },
