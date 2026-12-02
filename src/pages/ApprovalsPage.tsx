@@ -288,13 +288,35 @@ export function ApprovalsPage() {
     ).sort((left, right) => {
       const priority = (request: RfpRequest) => {
         if (processingOverdue(request, now)) return 0;
-        if (['Pending Finance Review', 'Documentation Required', 'Pending Finance Head Review'].includes(request.final_status)) return 1;
+        if (
+          [
+            'Pending Finance Review',
+            'Documentation Required',
+            'Pending Finance Head Review',
+          ].includes(request.final_status)
+        ) {
+          return 1;
+        }
         if (request.final_status === 'Awaiting Hard Copy Verification') return 2;
-        if (['Processing', 'Check Preparation', 'Check Approval', 'Awaiting Signatory', 'Check Releasing'].includes(request.final_status)) return 3;
+        if (
+          [
+            'Processing',
+            'Check Preparation',
+            'Check Approval',
+            'Awaiting Signatory',
+            'Check Releasing',
+          ].includes(request.final_status)
+        ) {
+          return 3;
+        }
         if (request.final_status === 'Pending Department Approval') return 4;
         return 5;
       };
-      return priority(left) - priority(right) || new Date(left.submitted_at || 0).getTime() - new Date(right.submitted_at || 0).getTime();
+      return (
+        priority(left) - priority(right) ||
+        new Date(left.submitted_at || 0).getTime() -
+          new Date(right.submitted_at || 0).getTime()
+      );
     });
   }, [
     company,
