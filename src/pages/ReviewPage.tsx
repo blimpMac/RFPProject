@@ -45,11 +45,9 @@ export function ReviewPage() {
   const [done, setDone] = useState('');
   useEffect(() => {
     setSelectedAction(
-      preferredAction === 'approve'
-        ? 'approve'
-        : preferredAction === 'return' || preferredAction === 'reject'
-          ? 'return'
-          : null,
+      preferredAction === 'approve' || preferredAction === 'reject' || preferredAction === 'return'
+        ? preferredAction
+        : null,
     );
     setError('');
     setDone('');
@@ -71,7 +69,7 @@ export function ReviewPage() {
       return;
     }
     if (selectedAction !== 'approve' && !remarks.trim()) {
-      setError('Remarks are required when returning a request for correction.');
+      setError('Remarks are required when rejecting or returning a request.');
       return;
     }
     const decision = selectedAction;
