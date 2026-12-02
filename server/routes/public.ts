@@ -7,7 +7,6 @@ import {
   decisionSchema,
   finalizeSchema,
   liquidationSubmissionSchema,
-  resubmitSchema,
   resubmissionLookupSchema,
   resubmissionSaveSchema,
   startSchema,
@@ -322,62 +321,6 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     );
     const delivery = await flushEmailQueueForRequest(input.requestId);
     return json(200, { ok: true, ...finalized.data, delivery });
-  }
-
-  if (route === 'submissions/resubmit') {
-    ensureMethod(event, 'POST');
-    const input = resubmitSchema.parse(readJson(event));
-    if (input.corrections) {
-      const current = await db
-        .from('rfp_requests')
-        .select('id,final_status,version,raw_record')
-        .eq('id', input.requestId)
-        .eq('public_tracking_hash', sha256(input.trackingToken))
-        .single();
-      if (current.error || !current.data)
-        throw new HttpError(403, 'Invalid requestor tracking credential.');
-      if (current.data.final_status !== 'Returned to Requestor')
-        throw new HttpError(409, 'Only a returned request can be edited and resubmitted.');
-      const raw =
-        current.data.raw_record &&
-        typeof current.data.raw_record === 'object' &&
-        !Array.isArray(current.data.raw_record)
-          ? (current.data.raw_record as Record<string, unknown>)
-          : {};
-      const c = input.corrections;
-      const updated = await db
-        .from('rfp_requests')
-        .update({
-          project_class: c.projectClass,
-          supplier_payee: c.supplierPayee,
-          purpose_description: c.purposeDescription,
-          amount: c.amount,
-          required_payment_date: c.requiredPaymentDate,
-          raw_record: { ...raw, request_type: c.requestType },
-          version: current.data.version + 1,
-        })
-        .eq('id', input.requestId)
-        .eq('public_tracking_hash', sha256(input.trackingToken))
-        .eq('final_status', 'Returned to Requestor')
-        .eq('version', current.data.version)
-        .select('id')
-        .maybeSingle();
-      if (updated.error || !updated.data)
-        throw new HttpError(409, 'Request changed during correction. Refresh and try again.');
-    }
-    const reviewToken = randomToken();
-    const expiresAt = new Date(Date.now() + config.REVIEW_TOKEN_HOURS * 60 * 60_000).toISOString();
-    const result = await db.rpc('resubmit_returned_request', {
-      p_request_id: input.requestId,
-      p_tracking_hash: sha256(input.trackingToken),
-      p_review_token_hash: sha256(reviewToken),
-      p_review_token_ciphertext: seal(reviewToken),
-      p_review_expires_at: expiresAt,
-      p_correction_note: input.correctionNote,
-    });
-    if (result.error) throw new HttpError(409, result.error.message);
-    const delivery = await flushEmailQueueForRequest(input.requestId);
-    return json(200, { ok: true, request: result.data, delivery });
   }
 
   if (route === 'submissions/liquidate') {
