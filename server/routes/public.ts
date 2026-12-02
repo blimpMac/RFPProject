@@ -7,6 +7,8 @@ import {
   decisionSchema,
   finalizeSchema,
   liquidationSubmissionSchema,
+  resubmissionAttachmentCompleteSchema,
+  resubmissionAttachmentStartSchema,
   resubmissionLookupSchema,
   resubmissionSaveSchema,
   startSchema,
@@ -77,6 +79,122 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       liquidationExpenses: Array.isArray(raw.liquidation_expenses) ? raw.liquidation_expenses : [],
       rfLiquidation: raw.rf_liquidation || null,
     });
+  }
+
+  if (route === 'resubmission/attachments/start') {
+    ensureMethod(event, 'POST');
+    const input = resubmissionAttachmentStartSchema.parse(readJson(event));
+    const token = await db
+      .from('requestor_resubmission_tokens')
+      .select('request_id,expires_at,used_at,revoked_at')
+      .eq('token_hash', sha256(input.accessToken))
+      .maybeSingle();
+    if (
+      token.error ||
+      !token.data ||
+      token.data.used_at ||
+      token.data.revoked_at ||
+      new Date(token.data.expires_at) < new Date()
+    ) {
+      throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
+    }
+    const request = await db
+      .from('rfp_requests')
+      .select('id,rfp_number,final_status')
+      .eq('id', token.data.request_id)
+      .eq('rfp_number', input.rfpNumber)
+      .single();
+    if (!request.data) throw new HttpError(404, 'Request not found for this resubmission link.');
+    if (request.data.final_status !== 'Returned to Requestor') {
+      throw new HttpError(409, 'This request is no longer awaiting requestor corrections.');
+    }
+    if (
+      input.attachments.length > config.MAX_UPLOAD_FILES ||
+      input.attachments.some((file) => file.size > config.MAX_UPLOAD_SIZE_MB * 1024 * 1024)
+    ) {
+      throw new HttpError(400, 'Attachment limit exceeded.');
+    }
+
+    const uploads = [];
+    for (const [index, file] of input.attachments.entries()) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 140);
+      const storagePath = `${request.data.id}/${randomToken()}-${safeName}`;
+      const inserted = await db
+        .from('request_attachments')
+        .insert({
+          request_id: request.data.id,
+          original_filename: file.name,
+          storage_bucket: 'rfp-attachments',
+          storage_path: storagePath,
+          mime_type: file.type,
+          size_bytes: file.size,
+          status: 'awaiting_upload',
+        })
+        .select('id')
+        .single();
+      if (inserted.error || !inserted.data) throw inserted.error || new Error('Could not create attachment record.');
+      const signed = await db.storage.from('rfp-attachments').createSignedUploadUrl(storagePath);
+      if (signed.error) throw signed.error;
+      uploads.push({
+        id: inserted.data.id,
+        index,
+        name: file.name,
+        path: storagePath,
+        token: signed.data.token,
+      });
+    }
+    return json(200, { ok: true, uploads });
+  }
+
+  if (route === 'resubmission/attachments/complete') {
+    ensureMethod(event, 'POST');
+    const input = resubmissionAttachmentCompleteSchema.parse(readJson(event));
+    const token = await db
+      .from('requestor_resubmission_tokens')
+      .select('request_id,expires_at,used_at,revoked_at')
+      .eq('token_hash', sha256(input.accessToken))
+      .maybeSingle();
+    if (
+      token.error ||
+      !token.data ||
+      token.data.used_at ||
+      token.data.revoked_at ||
+      new Date(token.data.expires_at) < new Date()
+    ) {
+      throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
+    }
+    const request = await db
+      .from('rfp_requests')
+      .select('id,final_status')
+      .eq('id', token.data.request_id)
+      .eq('rfp_number', input.rfpNumber)
+      .single();
+    if (!request.data || request.data.final_status !== 'Returned to Requestor') {
+      throw new HttpError(409, 'This request is no longer awaiting requestor corrections.');
+    }
+    const item = await db
+      .from('request_attachments')
+      .select('id,storage_path,status')
+      .eq('id', input.attachmentId)
+      .eq('request_id', request.data.id)
+      .single();
+    if (!item.data?.storage_path || item.data.status !== 'awaiting_upload') {
+      throw new HttpError(404, 'Attachment upload record not found.');
+    }
+    const folder = request.data.id;
+    const filename = item.data.storage_path.slice(folder.length + 1);
+    const listed = await db.storage
+      .from('rfp-attachments')
+      .list(folder, { search: filename, limit: 10 });
+    if (!listed.data?.some((file) => file.name === filename)) {
+      throw new HttpError(409, 'The upload was not found in private storage.');
+    }
+    const updated = await db
+      .from('request_attachments')
+      .update({ status: 'available', uploaded_at: new Date().toISOString() })
+      .eq('id', item.data.id);
+    if (updated.error) throw updated.error;
+    return json(200, { ok: true });
   }
 
   if (route === 'resubmission/save') {
