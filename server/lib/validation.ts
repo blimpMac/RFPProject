@@ -236,5 +236,11 @@ export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
     amount: z.coerce.number().positive().max(999999999999.99),
     requiredPaymentDate: z.iso.date(),
     requestType: z.enum(['Regular', 'Emergency']),
+    liquidationExpenses: z.array(z.object({
+      date: z.iso.date(),
+      description: z.string().trim().min(2).max(280),
+      amount: z.coerce.number().positive().max(999999999.99),
+    })).max(2000).optional(),
+    rfLiquidation: rfLiquidationSchema.optional(),
   }),
 });
