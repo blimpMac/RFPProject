@@ -116,3 +116,14 @@ test('allows review and return of submitted liquidation but not obsolete For Pro
     false,
   );
 });
+
+test('accepts Finance Member return directly to the requestor', () => {
+  assert.equal(
+    financeSchema.safeParse({
+      requestId: 'fe835b06-227f-4e9e-b4db-101833657814',
+      action: 'member_return_requestor',
+      remarks: 'Please replace the invoice and attach the signed quotation.',
+    }).success,
+    true,
+  );
+});

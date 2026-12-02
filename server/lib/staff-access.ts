@@ -21,6 +21,7 @@ export const canPerformFinanceStageAction = (action: string, roles: string[]) =>
   return [
     'member_approve',
     'member_reject',
+    'member_return_requestor',
     'request_documents',
     'hard_copy_approve',
     'send_check_approval',

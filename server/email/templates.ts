@@ -12,6 +12,7 @@ export const emailTemplateKeys = [
   'hard_copy_verification_required',
   'processing_started',
   'finance_returned',
+  'finance_returned_to_requestor',
   'documentation_required',
   'check_released',
   'payment_completed',
@@ -200,6 +201,20 @@ export function renderEmail(
         `<p>Finance returned this request to the Department Approver for correction or clarification.</p>${summary(request)}${remarks}<p style="margin-top:24px">${button('Open department re-review', `${siteUrl}/admin/approvals`, '#315c93')}</p>`,
       ),
     };
+  if (template === 'finance_returned_to_requestor') {
+    const resubmissionToken =
+      typeof payload.resubmissionToken === 'string' ? payload.resubmissionToken : '';
+    const resubmissionUrl = resubmissionToken
+      ? `${siteUrl.replace(/\/$/u, '')}/resubmit?access=${encodeURIComponent(resubmissionToken)}`
+      : '';
+    return {
+      subject: `${request.rfp_number} returned for your correction`,
+      html: brandedShell(
+        `${rfp} returned for correction`,
+        `<p>Finance returned this request directly to you for correction. Your previous answers are pre-filled. Review Finance's remarks and update the form and supporting files, then resubmit the same reference for Department Head approval.</p>${summary(request)}${remarks}${resubmissionUrl ? `<p style="margin-top:24px">${button('Open request resubmission page', resubmissionUrl, '#315c93')}</p><p style="font-size:12px;color:#667085;line-height:1.5">This secure resubmission invitation expires in 7 days and can be used once. You must enter the exact reference number shown above.</p>` : '<p style="color:#9b1c1c">The resubmission link could not be generated. Contact the RFP administrator.</p>'}`,
+      ),
+    };
+  }
   if (template === 'documentation_required')
     return {
       subject: `${request.rfp_number} needs documentation`,

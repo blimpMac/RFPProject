@@ -218,6 +218,7 @@ export const financeActionOptions = (status: string): Action[] => {
     return [
       { value: 'member_approve', label: 'Approve as Finance member' },
       { value: 'member_reject', label: 'Return to Department Head' },
+      { value: 'member_return_requestor', label: 'Return to Requestor for correction' },
       { value: 'request_documents', label: 'Request documents / clarification' },
     ];
   }

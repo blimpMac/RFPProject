@@ -102,6 +102,24 @@ test('requestor return email includes the one-time resubmission invitation', () 
   assert.match(email.html, /RFP number, CA number, or RF number/i);
 });
 
+test('Finance return to the requestor includes remarks and the resubmission invitation', () => {
+  const email = renderEmail(
+    'finance_returned_to_requestor',
+    request,
+    {
+      remarks: 'Replace the invoice and attach the signed quotation.',
+      resubmissionToken: 'finance-resubmission-token',
+    },
+    url,
+    [],
+  );
+  assert.match(email.html, /Finance returned this request directly to you/i);
+  assert.match(email.html, /pre[- ]filled/i);
+  assert.match(email.html, /Replace the invoice and attach the signed quotation/);
+  assert.match(email.html, /resubmit the same reference for Department Head approval/i);
+  assert.ok(email.html.includes(`${url}resubmit?access=finance-resubmission-token`));
+});
+
 test('every email template keeps table rows structurally valid', () => {
   for (const template of emailTemplateKeys) {
     const html = renderEmailPreview(template, url).html;

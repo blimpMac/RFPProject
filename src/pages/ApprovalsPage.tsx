@@ -5,7 +5,6 @@ import { useAuth } from '../components/AuthProvider';
 import { get, post } from '../lib/api';
 import { manilaDate, php } from '../lib/format';
 import type { RfpRequest } from '../types';
-import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ApprovalQueueFilters } from '../features/approvals/ApprovalQueueFilters';
 import { ApprovalQueueTable } from '../features/approvals/ApprovalQueueTable';
 import { FinanceQueueHealth } from '../features/approvals/FinanceQueueHealth';
@@ -221,7 +220,6 @@ export function ApprovalsPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useAutoRefresh(load);
   const finance = roles.some((role) => ['super_administrator', 'finance_reviewer'].includes(role));
   const financeMember =
     roles.includes('finance_reviewer') && !roles.includes('super_administrator');
@@ -458,7 +456,8 @@ export function ApprovalsPage() {
               ? 'Re-approve and return to Finance'
               : 'Approve and send to Finance',
           },
-          { value: 'department_reject', label: 'Return to Requestor for correction' },
+          { value: 'department_return', label: 'Return to Requestor for correction' },
+          { value: 'department_reject', label: 'Reject request' },
         ]
       : financeMember
         ? financeActionOptions(selected.final_status)
@@ -474,7 +473,13 @@ export function ApprovalsPage() {
       return;
     }
     if (
-      ['department_reject', 'member_reject', 'request_documents'].includes(action) &&
+      [
+        'department_reject',
+        'department_return',
+        'member_reject',
+        'member_return_requestor',
+        'request_documents',
+      ].includes(action) &&
       !remarks.trim()
     ) {
       setError('Remarks are required for return, decline, or document-request actions.');
@@ -501,7 +506,12 @@ export function ApprovalsPage() {
       if (departmentAction)
         await post('department/action', {
           requestId: selected.id,
-          decision: action === 'department_approve' ? 'approve' : 'reject',
+          decision:
+            action === 'department_approve'
+              ? 'approve'
+              : action === 'department_return'
+                ? 'return'
+                : 'reject',
           remarks,
         });
       else

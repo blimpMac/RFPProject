@@ -244,3 +244,39 @@ export async function issueRequestorResubmissionAccess(
     .eq('id', notification.data.id);
   if (updated.error) throw updated.error;
 }
+
+export async function issueFinanceRequestorResubmissionAccess(
+  db: DatabaseClient,
+  requestId: string,
+  remarks: string,
+) {
+  const request = await db
+    .from('rfp_requests')
+    .select('id,rfp_number,requestor_email,final_status,version')
+    .eq('id', requestId)
+    .single();
+  if (request.error || !request.data)
+    throw request.error || new HttpError(404, 'Request not found.');
+  if (request.data.final_status !== 'Returned to Requestor') {
+    throw new HttpError(409, 'The request is not awaiting requestor corrections.');
+  }
+  const token = randomToken();
+  const insertedToken = await db.from('requestor_resubmission_tokens').insert({
+    request_id: requestId,
+    token_hash: sha256(token),
+    expires_at: new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString(),
+  });
+  if (insertedToken.error) throw insertedToken.error;
+  const notification = await db.from('email_notifications').upsert(
+    {
+      request_id: requestId,
+      template_key: 'finance_returned_to_requestor',
+      recipient_email: request.data.requestor_email,
+      subject: `${request.data.rfp_number} returned for your correction`,
+      payload: { remarks, resubmissionTokenCiphertext: seal(token) },
+      deduplication_key: `${requestId}:finance_returned_to_requestor:${request.data.version}:${request.data.requestor_email.toLowerCase()}`,
+    },
+    { onConflict: 'deduplication_key', ignoreDuplicates: true },
+  );
+  if (notification.error) throw notification.error;
+}

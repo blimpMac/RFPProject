@@ -118,8 +118,6 @@ export function ITDashboardPage() {
   useEffect(() => {
     if (!isIT) return;
     void reload();
-    const timer = window.setInterval(() => void reload(), 60_000);
-    return () => window.clearInterval(timer);
   }, [isIT, reload]);
   useEffect(() => {
     if (!isIT || tab !== 'smtp') return;

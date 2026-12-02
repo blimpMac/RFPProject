@@ -222,11 +222,32 @@ export function AdminLayout() {
   useEffect(() => {
     if (!session || !roles.length) return;
     const heartbeat = () => {
+      if (document.visibilityState !== 'visible') return;
       void post('presence', { action: 'heartbeat', path: location.pathname }).catch(() => {});
     };
     heartbeat();
-    const timer = window.setInterval(heartbeat, 60_000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const startHeartbeat = () => {
+      if (document.visibilityState === 'visible' && timer === undefined) {
+        timer = window.setInterval(heartbeat, 60_000);
+      }
+    };
+    const stopHeartbeat = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') startHeartbeat();
+      else stopHeartbeat();
+    };
+    startHeartbeat();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stopHeartbeat();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [session, roles, location.pathname]);
 
   const signOut = async () => {

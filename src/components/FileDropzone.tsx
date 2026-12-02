@@ -52,6 +52,7 @@ export function FileDropzone({
           type="button"
           variant="secondary"
           className="mt-3"
+          disabled={maxFiles <= 0}
           onClick={() => input.current?.click()}
         >
           Choose files
@@ -63,7 +64,10 @@ export function FileDropzone({
           multiple
           accept={accepted.join(',')}
           hidden
-          onChange={(e) => add([...(e.target.files || [])])}
+          onChange={(e) => {
+            add([...(e.target.files || [])]);
+            e.currentTarget.value = '';
+          }}
         />
       </div>
       {error && <p className="error">{error}</p>}
@@ -80,6 +84,7 @@ export function FileDropzone({
             </div>
             <button
               type="button"
+              className="grid min-h-11 min-w-11 place-items-center rounded-md text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
               onClick={() => onChange(files.filter((_, n) => n !== i))}
               aria-label={`Remove ${file.name}`}
             >

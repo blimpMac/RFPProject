@@ -148,6 +148,7 @@ export const financeSchema = z.object({
     'reject',
     'member_approve',
     'member_reject',
+    'member_return_requestor',
     'head_approve',
     'head_reject',
     'hard_copy_approve',
@@ -258,5 +259,8 @@ export const resubmissionAttachmentStartSchema = resubmissionLookupSchema.extend
   attachments: z.array(attachmentSchema).min(1).max(20),
 });
 export const resubmissionAttachmentCompleteSchema = resubmissionLookupSchema.extend({
+  attachmentId: z.uuid(),
+});
+export const resubmissionAttachmentRemoveSchema = resubmissionLookupSchema.extend({
   attachmentId: z.uuid(),
 });

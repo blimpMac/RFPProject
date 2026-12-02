@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, FileText, Search } from 'lucide-react';
-import { post } from '../lib/api';
+import { CheckCircle2, FileText, Search, X } from 'lucide-react';
+import { FileDropzone } from '../components/FileDropzone';
+import { get, post } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { Button, Spinner } from '../components/ui';
 import { CaLiquidationEditor, type CaLiquidationExpense } from '../components/CaLiquidationEditor';
@@ -33,6 +34,7 @@ type Resubmission = {
 type LookupResult = {
   request: Resubmission;
   attachments: { id: string; original_filename: string; status: string }[];
+  returnDetails?: { action: string; remarks: string | null } | null;
   liquidationExpenses?: { date: string; description: string; amount: number }[];
   rfLiquidation?: {
     custodianName?: string;
@@ -99,6 +101,9 @@ export function ResubmissionPage() {
   const [request, setRequest] = useState<Resubmission>();
   const [attachments, setAttachments] = useState<LookupResult['attachments']>([]);
   const [newFiles, setNewFiles] = useState<File[]>([]);
+  const [returnDetails, setReturnDetails] = useState<LookupResult['returnDetails']>(null);
+  const [limits, setLimits] = useState({ maxFiles: 10, maxSizeMb: 10 });
+  const [removingAttachment, setRemovingAttachment] = useState('');
   const [form, setForm] = useState<Corrections>();
   const [liquidationExpenses, setLiquidationExpenses] = useState<CaLiquidationExpense[]>([]);
   const [rfDraft, setRfDraft] = useState<RfLiquidationDraft>(emptyRfLiquidationDraft());
@@ -106,6 +111,12 @@ export function ResubmissionPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    get<{ limits: { maxFiles: number; maxSizeMb: number } }>('public-config')
+      .then((result) => setLimits(result.limits))
+      .catch(() => undefined);
+  }, []);
 
   const update = (key: keyof Corrections, value: string) =>
     setForm((current) => (current ? { ...current, [key]: value } : current));
@@ -123,6 +134,8 @@ export function ResubmissionPage() {
       });
       setRequest(result.request);
       setAttachments(result.attachments || []);
+      setReturnDetails(result.returnDetails || null);
+      setNewFiles([]);
       setForm({
         requestorName: result.request.requestor_name,
         requestorEmail: result.request.requestor_email,
@@ -146,6 +159,24 @@ export function ResubmissionPage() {
       setError(e instanceof Error ? e.message : 'The request could not be found.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const removeAttachment = async (attachmentId: string) => {
+    if (!request) return;
+    setRemovingAttachment(attachmentId);
+    setError('');
+    try {
+      await post('resubmission/attachments/remove', {
+        accessToken,
+        rfpNumber: request.rfp_number,
+        attachmentId,
+      });
+      setAttachments((current) => current.filter((file) => file.id !== attachmentId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not remove this supporting file.');
+    } finally {
+      setRemovingAttachment('');
     }
   };
 
@@ -314,6 +345,15 @@ export function ResubmissionPage() {
                 Returned for correction
               </span>
             </div>
+            {returnDetails && (
+              <section className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                <h3 className="font-semibold">Returned for correction</h3>
+                <p className="mt-1">{returnDetails.action.replaceAll('_', ' ')}</p>
+                {returnDetails.remarks && (
+                  <p className="mt-2 whitespace-pre-wrap">{returnDetails.remarks}</p>
+                )}
+              </section>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">
                 <span>Requestor name</span>
@@ -447,45 +487,53 @@ export function ResubmissionPage() {
 
             <section className="mt-6 rounded-lg border border-slate-200 p-4">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
-                <FileText size={17} /> Existing supporting documents
+                <FileText size={17} /> Supporting documents
               </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Existing attachments remain linked to this original request and will be available to
-                the Department Head during re-review.
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                Remove files Finance or the Department Head asked you to replace, then add corrected
+                or missing files. The remaining files and new uploads will be sent for Department
+                Head re-review.
               </p>
               {attachments.length ? (
                 <ul className="mt-3 space-y-1 text-sm">
                   {attachments.map((file) => (
-                    <li key={file.id}>
-                      {file.original_filename}{' '}
-                      <span className="text-xs text-slate-500">({file.status})</span>
+                    <li
+                      key={file.id}
+                      className="flex min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-white p-2"
+                    >
+                      <span className="min-w-0 flex-1 break-all">{file.original_filename}</span>
+                      <span className="shrink-0 text-xs text-slate-500">{file.status}</span>
+                      <button
+                        type="button"
+                        className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                        aria-label={`Remove ${file.original_filename}`}
+                        disabled={busy || removingAttachment === file.id}
+                        onClick={() => void removeAttachment(file.id)}
+                      >
+                        {removingAttachment === file.id ? (
+                          <Spinner label="Removing file" />
+                        ) : (
+                          <X size={17} />
+                        )}
+                      </button>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="mt-2 text-sm text-slate-500">No attachments recorded.</p>
               )}
-              <label className="mt-4 block text-sm font-medium text-slate-700">
-                Add corrected supporting documents (optional)
-                <input
-                  className="mt-2 block w-full text-sm"
-                  type="file"
-                  multiple
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
-                  onChange={(event) => setNewFiles(Array.from(event.target.files || []))}
+              <div className="mt-4">
+                <FileDropzone
+                  files={newFiles}
+                  onChange={setNewFiles}
+                  maxFiles={Math.max(0, limits.maxFiles - attachments.length)}
+                  maxSizeMb={limits.maxSizeMb}
                 />
-              </label>
-              {newFiles.length > 0 && (
-                <ul className="mt-2 space-y-1 text-xs text-slate-600">
-                  {newFiles.map((file, index) => (
-                    <li key={`${file.name}-${index}`}>{file.name}</li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-2 text-xs text-slate-500">
-                Original attachments remain on the request for history. New files are added to the
-                same reference and included in Department Head review.
-              </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  {attachments.length + newFiles.length} of {limits.maxFiles} files selected.
+                  Removed files are retained in the audit history and excluded from review.
+                </p>
+              </div>
             </section>
             <label className="field mt-5">
               <span>Correction summary (required)</span>

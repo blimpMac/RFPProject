@@ -37,6 +37,29 @@ test('approval workspace composes dedicated feature modules', () => {
   assert.ok(page.includes('WorkflowActionPanel'));
 });
 
+test('return destinations stay distinct and requestors can manage resubmission files', () => {
+  const actionOptions = read('src/features/approvals/workflow.ts');
+  const approvalsPage = read('src/pages/ApprovalsPage.tsx');
+  const financeFlow = read('server/services/finance-stage-workflow.ts');
+  const financeRoute = read('server/routes/staff/finance.ts');
+  const validation = read('server/lib/validation.ts');
+  const publicRoutes = read('server/routes/public.ts');
+  const resubmissionPage = read('src/pages/ResubmissionPage.tsx');
+
+  assert.match(actionOptions, /member_reject', label: 'Return to Department Head'/);
+  assert.match(
+    actionOptions,
+    /member_return_requestor', label: 'Return to Requestor for correction'/,
+  );
+  assert.match(approvalsPage, /action === 'department_return'[\s\S]*?'return'/);
+  assert.match(financeFlow, /member_return_requestor[\s\S]*?Returned to Requestor/);
+  assert.match(validation, /'member_return_requestor'/);
+  assert.match(financeRoute, /action: normalizedAction/);
+  assert.ok(publicRoutes.includes("route === 'resubmission/attachments/remove'"));
+  assert.ok(resubmissionPage.includes('resubmission/attachments/remove'));
+  assert.ok(resubmissionPage.includes('<FileDropzone'));
+});
+
 test('staff self-service profile updates are scoped to the authenticated user', () => {
   const profile = read('server/routes/staff/profile.ts');
   assert.match(profile, /const staffRoles = \[/);
@@ -68,6 +91,34 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   assert.ok(layout.includes("supabase.auth.signOut({ scope: 'local' })"));
   assert.ok(layout.includes("navigate('/admin/login', { replace: true })"));
   assert.ok(layout.includes("void post('presence', { action: 'heartbeat'"));
+});
+
+test('staff pages do not poll workflow data while idle or in a background tab', () => {
+  const approvals = read('src/pages/ApprovalsPage.tsx');
+  const tracking = read('src/pages/TrackPage.tsx');
+  const itDashboard = read('src/pages/ITDashboardPage.tsx');
+  const layout = read('src/layouts/AdminLayout.tsx');
+
+  assert.equal(approvals.includes('useAutoRefresh'), false);
+  assert.equal(tracking.includes('useAutoRefresh'), false);
+  assert.equal(itDashboard.includes('setInterval'), false);
+  assert.match(layout, /document\.visibilityState !== 'visible'/);
+  assert.match(layout, /document\.addEventListener\('visibilitychange', onVisibilityChange\)/);
+  assert.ok(approvals.includes('onClick={() => void load()}'));
+  assert.ok(itDashboard.includes('onClick={() => void reload()}'));
+});
+
+test('controlled UAT records stay out of operational dashboards and reports', () => {
+  const dashboard = read('server/routes/staff/dashboard.ts');
+  const monitoring = read('server/routes/staff/monitoring.ts');
+  const uatReporting = read('server/domain/uat-reporting.ts');
+
+  assert.ok(dashboard.includes('controlledUatRfpFilter'));
+  assert.ok(monitoring.includes('controlledUatRfpFilter'));
+  assert.ok(monitoring.includes("query.not('rfp_number', 'in', controlledUatRfpFilter)"));
+  assert.ok(uatReporting.includes("'RFP-2026-0062'"));
+  assert.ok(uatReporting.includes("'RFP-2026-0070'"));
+  assert.ok(uatReporting.includes("'RF-2026-0019'"));
 });
 
 test('password recovery uses RFP branding and retains secure Supabase reset links', () => {

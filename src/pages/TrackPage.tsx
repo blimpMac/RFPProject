@@ -5,7 +5,6 @@ import { get, post } from '../lib/api';
 import { manilaDate, php } from '../lib/format';
 import { Button, Spinner, StatusBadge } from '../components/ui';
 import { RequestTrackingReceipt } from '../components/RequestTrackingReceipt';
-import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { displayRequestStatus } from '../features/requests/sla';
 import type { FinanceReceipt } from '../../shared/contracts/digital-rfp';
 import type { RfLiquidation } from '../../shared/utils/rf-liquidation';
@@ -80,7 +79,6 @@ export function TrackPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useAutoRefresh(load);
 
   const submitExpenses = async () => {
     if (

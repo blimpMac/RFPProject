@@ -8,6 +8,7 @@ import {
   finalizeSchema,
   liquidationSubmissionSchema,
   resubmissionAttachmentCompleteSchema,
+  resubmissionAttachmentRemoveSchema,
   resubmissionAttachmentStartSchema,
   resubmissionLookupSchema,
   resubmissionSaveSchema,
@@ -62,11 +63,22 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       !Array.isArray(request.data.raw_record)
         ? (request.data.raw_record as Record<string, unknown>)
         : {};
-    const attachments = await db
-      .from('request_attachments')
-      .select('id,original_filename,mime_type,status')
-      .eq('request_id', request.data.id);
-    if (attachments.error) throw attachments.error;
+    const [attachments, returnLog] = await Promise.all([
+      db
+        .from('request_attachments')
+        .select('id,original_filename,mime_type,status')
+        .eq('request_id', request.data.id)
+        .neq('status', 'deleted'),
+      db
+        .from('approval_logs')
+        .select('action,remarks,occurred_at')
+        .eq('request_id', request.data.id)
+        .eq('new_status', 'Returned to Requestor')
+        .order('occurred_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (attachments.error || returnLog.error) throw attachments.error || returnLog.error;
     return json(200, {
       ok: true,
       request: {
@@ -75,6 +87,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         raw_record: undefined,
       },
       attachments: attachments.data || [],
+      returnDetails: returnLog.data || null,
       correctionHistory: raw.requestor_correction_history || [],
       liquidationExpenses: Array.isArray(raw.liquidation_expenses) ? raw.liquidation_expenses : [],
       rfLiquidation: raw.rf_liquidation || null,
@@ -113,6 +126,19 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       input.attachments.some((file) => file.size > config.MAX_UPLOAD_SIZE_MB * 1024 * 1024)
     ) {
       throw new HttpError(400, 'Attachment limit exceeded.');
+    }
+
+    const existingAttachments = await db
+      .from('request_attachments')
+      .select('id', { count: 'exact', head: true })
+      .eq('request_id', request.data.id)
+      .neq('status', 'deleted');
+    if (existingAttachments.error) throw existingAttachments.error;
+    if ((existingAttachments.count || 0) + input.attachments.length > config.MAX_UPLOAD_FILES) {
+      throw new HttpError(
+        400,
+        `A maximum of ${config.MAX_UPLOAD_FILES} supporting files is allowed. Remove a file before adding another.`,
+      );
     }
 
     const uploads = [];
@@ -198,6 +224,66 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     return json(200, { ok: true });
   }
 
+  if (route === 'resubmission/attachments/remove') {
+    ensureMethod(event, 'POST');
+    const input = resubmissionAttachmentRemoveSchema.parse(readJson(event));
+    const token = await db
+      .from('requestor_resubmission_tokens')
+      .select('request_id,expires_at,used_at,revoked_at')
+      .eq('token_hash', sha256(input.accessToken))
+      .maybeSingle();
+    if (
+      token.error ||
+      !token.data ||
+      token.data.used_at ||
+      token.data.revoked_at ||
+      new Date(token.data.expires_at) < new Date()
+    ) {
+      throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
+    }
+    const request = await db
+      .from('rfp_requests')
+      .select('id,rfp_number,requestor_email,final_status')
+      .eq('id', token.data.request_id)
+      .eq('rfp_number', input.rfpNumber)
+      .single();
+    if (request.error || !request.data)
+      throw new HttpError(404, 'Request not found for this resubmission link.');
+    if (request.data.final_status !== 'Returned to Requestor') {
+      throw new HttpError(409, 'This request is no longer awaiting requestor corrections.');
+    }
+    const item = await db
+      .from('request_attachments')
+      .select('id,original_filename,status')
+      .eq('id', input.attachmentId)
+      .eq('request_id', request.data.id)
+      .neq('status', 'deleted')
+      .single();
+    if (item.error || !item.data) throw new HttpError(404, 'Supporting document not found.');
+    const removed = await db
+      .from('request_attachments')
+      .update({ status: 'deleted' })
+      .eq('id', item.data.id)
+      .eq('request_id', request.data.id)
+      .neq('status', 'deleted')
+      .select('id')
+      .maybeSingle();
+    if (removed.error || !removed.data) {
+      throw new HttpError(409, 'This supporting document changed. Reload and try again.');
+    }
+    const audit = await db.from('approval_logs').insert({
+      request_id: request.data.id,
+      rfp_number: request.data.rfp_number,
+      action: 'Requestor Removed Supporting Document',
+      actor_email: request.data.requestor_email,
+      remarks: `Removed ${item.data.original_filename}`,
+      previous_status: 'Returned to Requestor',
+      new_status: 'Returned to Requestor',
+    });
+    if (audit.error) throw audit.error;
+    return json(200, { ok: true, attachmentId: item.data.id });
+  }
+
   if (route === 'resubmission/save') {
     ensureMethod(event, 'POST');
     const input = resubmissionSaveSchema.parse(readJson(event));
@@ -242,6 +328,19 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       !Array.isArray(current.data.raw_record)
         ? (current.data.raw_record as Record<string, unknown>)
         : {};
+    const pendingAttachments = await db
+      .from('request_attachments')
+      .select('id')
+      .eq('request_id', current.data.id)
+      .eq('status', 'awaiting_upload')
+      .limit(1);
+    if (pendingAttachments.error) throw pendingAttachments.error;
+    if (pendingAttachments.data?.length) {
+      throw new HttpError(
+        409,
+        'Finish uploading or remove the pending supporting file before resubmitting.',
+      );
+    }
     const c = input.corrections;
     if (current.data.rfp_type === 'CA Liquidation' && !c.liquidationExpenses?.length) {
       throw new HttpError(

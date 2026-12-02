@@ -62,7 +62,7 @@ const sections: Section[] = [
       {
         title: '9. Track or resubmit',
         description:
-          'Use your saved private tracking link to see the latest status and action history. For Returned to Requestor records, provide a correction note and resubmit without changing the existing reference.',
+          'Use your saved private tracking link to see the latest status and action history. A Department Head or Finance Member can return a request for correction. Open the secure resubmission link to review the pre-filled answers and remarks, remove or add supporting files, then resubmit using the existing reference.',
       },
       {
         title: '10. Export and reconcile',
@@ -84,12 +84,12 @@ const sections: Section[] = [
       {
         title: 'Can a submitted request be edited?',
         description:
-          'Only a request returned for correction can be corrected and resubmitted through its original tracking link, subject to the workflow.',
+          'Only a request returned for correction can be edited. Its previous answers are pre-filled; the requestor can update the form, remove or add supporting files, and resubmit against the same reference for Department Head approval.',
       },
       {
         title: 'What is the difference between Reject and Return?',
         description:
-          'Reject ends the Department review without resubmission. Return for Correction allows the requestor to edit and resubmit the same reference.',
+          'Reject ends the review. A Department Head can return a request to the requestor for correction, and Finance can either return it to the Department Head or return it directly to the requestor. Requestor corrections use the same reference and go back to Department Head approval.',
       },
       {
         title: 'Why can I not submit a request?',

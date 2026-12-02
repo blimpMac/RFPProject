@@ -4,6 +4,11 @@ import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
 import { getAssignedDepartments } from '../../services/approving-heads.js';
+import {
+  controlledUatRfpFilter,
+  controlledUatRfpNumbers,
+  isControlledUatRfp,
+} from '../../domain/uat-reporting.js';
 import { auditTrailRow } from '../../services/audit-trail.js';
 import {
   addManilaBusinessDays,
@@ -104,6 +109,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         .from('approval_logs')
         .select('id,request_id,rfp_number,occurred_at,action,actor_email,actor_user_id')
         .in('action', ['Department Approved', 'Department Re-approved', 'Finance Member Approved'])
+        .not('rfp_number', 'in', controlledUatRfpFilter)
         .order('occurred_at', { ascending: true })
         .order('id', { ascending: true })
         .range(offset, offset + batchSize - 1);
@@ -130,6 +136,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       (oversightProfiles.data || []).map((profile) => profile.email.toLowerCase()),
     );
     const approvalLogs = logs.filter((log) => {
+      if (isControlledUatRfp(log.rfp_number)) return false;
       if (log.action !== 'Finance Member Approved') return false;
       if (log.actor_user_id && oversightIds.has(log.actor_user_id)) return false;
       const actorEmail = log.actor_email?.toLowerCase();
@@ -254,6 +261,9 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       .select('*', { count: 'exact' })
       .order(specification.order, { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (key === 'requests' || key === 'logs') {
+      query = query.not('rfp_number', 'in', controlledUatRfpFilter);
+    }
     if (key === 'requests' && isDepartmentOnly(staff.roles)) {
       const departments = await getAssignedDepartments(db, staff.user.id);
       if (!departments.length) {
@@ -289,7 +299,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
   if (route === 'documents') {
     ensureMethod(event, 'GET');
     await requireStaff(event, financeRoles);
-    const [attachments, requests, submissionOptions] = await Promise.all([
+    const [attachments, requests, submissionOptions, uatRequests] = await Promise.all([
       db
         .from('request_attachments')
         .select('id,request_id,original_filename,mime_type,size_bytes,status,created_at')
@@ -301,32 +311,40 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
           'id,rfp_number,requestor_name,requestor_email,company,department,supplier_payee,amount,required_payment_date,final_status,last_action,submitted_at',
         )
         .not('submitted_at', 'is', null)
+        .not('rfp_number', 'in', controlledUatRfpFilter)
         .order('submitted_at', { ascending: false })
         .limit(5000),
       db.from('system_settings').select('value').eq('key', 'submission_options').maybeSingle(),
+      db
+        .from('rfp_requests')
+        .select('id')
+        .in('rfp_number', [...controlledUatRfpNumbers]),
     ]);
     if (attachments.error) throw attachments.error;
     if (requests.error) throw requests.error;
     if (submissionOptions.error) throw submissionOptions.error;
 
+    const uatRequestIds = new Set((uatRequests.data || []).map((request) => request.id));
     const requestMap = new Map((requests.data || []).map((request) => [request.id, request]));
-    const rows = (attachments.data || []).map((attachment) => {
-      const request = requestMap.get(attachment.request_id);
-      return {
-        ...attachment,
-        rfp_number: request?.rfp_number || 'Unknown RFP',
-        requestor_name: request?.requestor_name || 'Unknown requestor',
-        requestor_email: request?.requestor_email || '',
-        company: request?.company || '',
-        department: request?.department || '',
-        supplier_payee: request?.supplier_payee || '',
-        amount: request?.amount || 0,
-        required_payment_date: request?.required_payment_date || null,
-        final_status: request?.final_status || 'Unknown',
-        last_action: request?.last_action || '',
-        request_date: request?.submitted_at || attachment.created_at,
-      };
-    });
+    const rows = (attachments.data || [])
+      .filter((attachment) => !uatRequestIds.has(attachment.request_id))
+      .map((attachment) => {
+        const request = requestMap.get(attachment.request_id);
+        return {
+          ...attachment,
+          rfp_number: request?.rfp_number || 'Unknown RFP',
+          requestor_name: request?.requestor_name || 'Unknown requestor',
+          requestor_email: request?.requestor_email || '',
+          company: request?.company || '',
+          department: request?.department || '',
+          supplier_payee: request?.supplier_payee || '',
+          amount: request?.amount || 0,
+          required_payment_date: request?.required_payment_date || null,
+          final_status: request?.final_status || 'Unknown',
+          last_action: request?.last_action || '',
+          request_date: request?.submitted_at || attachment.created_at,
+        };
+      });
 
     const configuredDepartments = Array.isArray(
       (submissionOptions.data?.value as { departments?: unknown } | null)?.departments,

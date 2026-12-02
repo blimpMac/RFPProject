@@ -28,7 +28,8 @@ const publicRoutes = [
 const staffRoutes = [
   { path: '/admin', heading: 'Payment requests at a glance', name: 'dashboard' },
   { path: '/admin/monitoring', heading: 'RFP monitor', name: 'monitoring' },
-  { path: '/admin/approvals', heading: 'Finance Dashboard', name: 'approvals' },
+  // The production browser session is created for the Finance Head, whose view is oversight.
+  { path: '/admin/approvals', heading: 'Finance Oversight', name: 'approvals' },
   { path: '/admin/documents', heading: 'Document Management', name: 'documents' },
   { path: '/admin/account-management', heading: 'Account Management', name: 'account-management' },
   { path: '/admin/audit-trail', heading: 'Audit Trail', name: 'audit-trail' },
@@ -174,10 +175,10 @@ try {
 
     if (viewport.name === 'phone-320') {
       await staffPage.goto(`${liveUrl}/admin`, { waitUntil: 'networkidle' });
-      await staffPage.getByRole('button', { name: 'Open navigation' }).click();
-      await staffPage.getByRole('navigation', { name: 'Staff navigation' }).waitFor();
+      await staffPage.getByRole('button', { name: 'Navigation menu' }).click();
+      await staffPage.getByRole('navigation', { name: 'Staff navigation menu' }).waitFor();
       await assertResponsiveLayout(staffPage, 'mobile navigation');
-      await staffPage.getByRole('button', { name: 'Close navigation', exact: true }).click();
+      await staffPage.getByRole('button', { name: 'Navigation menu' }).click();
 
       await staffPage.goto(`${liveUrl}/admin/monitoring`, { waitUntil: 'networkidle' });
       const columnsButton = staffPage.getByRole('button', { name: 'Columns' });

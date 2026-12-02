@@ -2,6 +2,7 @@ import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
 import { getAssignedDepartments } from '../../services/approving-heads.js';
+import { controlledUatRfpFilter } from '../../domain/uat-reporting.js';
 import type { RouteHandler } from '../context.js';
 
 export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) => {
@@ -18,6 +19,7 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
         'id,rfp_number,submitted_at,company,department,amount,final_status,department_approval_at,finance_review_at,required_payment_date,planned_check_date,updated_at',
       )
       .not('submitted_at', 'is', null)
+      .not('rfp_number', 'in', controlledUatRfpFilter)
       .order('submitted_at', { ascending: false })
       .limit(5000);
     const departmentOnly = isDepartmentOnly(staff.roles);
@@ -37,6 +39,7 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
         .from('approval_logs')
         .select('request_id,occurred_at')
         .eq('action', 'Payment Completed')
+        .not('rfp_number', 'in', controlledUatRfpFilter)
         .order('occurred_at', { ascending: false })
         .limit(5000),
     ]);
@@ -62,11 +65,18 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
         completedAtByRequest.get(request.id) ||
         (/paid/i.test(request.final_status) ? request.updated_at : null),
     }));
+    const turnaroundHours = dashboardRequests.flatMap((request) => {
+      const reviewedAt = request.finance_review_at || request.department_approval_at;
+      return reviewedAt
+        ? [(new Date(reviewedAt).getTime() - new Date(request.submitted_at).getTime()) / 36e5]
+        : [];
+    });
     let logsQuery = db
       .from('approval_logs')
       .select('*')
+      .not('rfp_number', 'in', controlledUatRfpFilter)
       .order('occurred_at', { ascending: false })
-      .limit(8);
+      .limit(500);
     if (departmentOnly) {
       logsQuery = requestIds.length
         ? logsQuery.in('request_id', requestIds)
@@ -97,10 +107,36 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
     ).sort((a, b) => a.localeCompare(b));
     return json(200, {
       ok: true,
-      metrics: metrics.data,
+      metrics: {
+        ...metrics.data,
+        total_requests: dashboardRequests.length,
+        approved_requests: dashboardRequests.filter((request) =>
+          ['Paid', 'Check Released'].includes(request.final_status),
+        ).length,
+        rejected_requests: dashboardRequests.filter((request) =>
+          [
+            'Department Rejected',
+            'Returned to Requestor',
+            'Returned to Department Approver',
+          ].includes(request.final_status),
+        ).length,
+        pending_requests: dashboardRequests.filter(
+          (request) =>
+            ![
+              'Paid',
+              'Check Released',
+              'Department Rejected',
+              'Returned to Requestor',
+              'Returned to Department Approver',
+            ].includes(request.final_status),
+        ).length,
+        average_turnaround_hours: turnaroundHours.length
+          ? turnaroundHours.reduce((total, value) => total + value, 0) / turnaroundHours.length
+          : 0,
+      },
       departments,
       requests: dashboardRequests,
-      recentActivity: logs.data || [],
+      recentActivity: (logs.data || []).slice(0, 8),
     });
   }
 

@@ -70,6 +70,24 @@ async function emailForRole(role: string) {
   return profiles.data.email;
 }
 
+async function emailForDepartmentHead(department: string) {
+  const assignment = await db
+    .from('department_approving_heads')
+    .select('user_id')
+    .eq('normalized_department', department.trim().toLowerCase())
+    .single();
+  if (assignment.error) throw assignment.error;
+  const profile = await db
+    .from('profiles')
+    .select('email')
+    .eq('id', assignment.data.user_id)
+    .eq('active', true)
+    .single();
+  if (profile.error || !profile.data?.email)
+    throw profile.error || new Error(`No active ${department} Department Head exists.`);
+  return profile.data.email;
+}
+
 type Created = { requestId: string; trackingToken: string; rfpNumber: string };
 
 async function createRequest(scenario: string): Promise<Created> {
@@ -97,7 +115,7 @@ async function createRequest(scenario: string): Promise<Created> {
       requestorEmail,
       company: 'Greenlight Power Inc.',
       department: 'Sales',
-      projectClass: 'LIVE-UAT',
+      projectClass: `SOF${Date.now().toString().slice(-8)}`,
       rfpType,
       requestType: 'Regular',
       supplierPayee: `LIVE UAT ${scenario}`,
@@ -190,7 +208,7 @@ async function decide(
     trackingToken,
     correctionNote: 'Live UAT correction completed',
     corrections: {
-      projectClass: 'LIVE-UAT-CORRECTED',
+      projectClass: 'SOF87654321',
       supplierPayee: 'LIVE UAT RETURN RESUBMITTED',
       purposeDescription: 'Automated production UAT corrected and resubmitted',
       amount: 123.45,
@@ -205,7 +223,7 @@ async function decide(
 
 async function finance(requestId: string, trackingToken: string) {
   const [departmentSession, memberSession, headSession] = await Promise.all([
-    sessionFor(requestorEmail),
+    sessionFor(await emailForDepartmentHead('Sales')),
     sessionFor(await emailForRole('finance_reviewer')),
     sessionFor(await emailForRole('super_administrator')),
   ]);
@@ -219,18 +237,6 @@ async function finance(requestId: string, trackingToken: string) {
   });
   assert.equal(unauthorized.status, 403);
 
-  const member = await post<{ request: { final_status: string } }>(
-    'finance/action',
-    { requestId, action: 'member_approve', remarks: 'Live UAT Finance member approval' },
-    memberSession,
-  );
-  assert.equal(member.request.final_status, 'Pending Finance Head Review');
-  const head = await post<{ request: { final_status: string } }>(
-    'finance/action',
-    { requestId, action: 'head_approve', remarks: 'Live UAT Finance Head approval' },
-    headSession,
-  );
-  assert.equal(head.request.final_status, 'Awaiting Hard Copy Verification');
   const receivedDate = new Date().toISOString().slice(0, 10);
   const receipt = await post<{
     request: { final_status: string; raw_record: Record<string, unknown> };
@@ -249,17 +255,41 @@ async function finance(requestId: string, trackingToken: string) {
   const operations = receipt.request.raw_record.finance_operations as Record<string, unknown>;
   assert.equal(operations.originals_received_date, receivedDate);
   assert.equal(operations.document_verification, 'Complete');
-  const processed = await post<{ request: { final_status: string } }>(
+  const member = await post<{ request: { final_status: string } }>(
     'finance/action',
-    { requestId, action: 'hard_copy_approve', remarks: 'Live UAT processing start' },
+    {
+      requestId,
+      action: 'member_approve',
+      remarks: 'Live UAT Finance member approval',
+      originalsReceivedDate: receivedDate,
+      documentVerification: 'Complete',
+      verificationRemarks: 'Live UAT hard-copy verification',
+    },
     memberSession,
   );
-  assert.equal(processed.request.final_status, 'Processing');
+  assert.equal(member.request.final_status, 'Check Approval');
+  const financeHeadAction = await fetch(`${liveUrl}/api/finance/action`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${headSession.access_token}`,
+    },
+    body: JSON.stringify({
+      requestId,
+      action: 'head_approve',
+      remarks: 'UAT authorization boundary check',
+    }),
+  });
+  assert.equal(financeHeadAction.status, 403);
   const tracked = await api<{ request: { final_status: string } }>(
     `track/${encodeURIComponent(trackingToken)}`,
   );
-  assert.equal(tracked.request.final_status, 'Processing');
-  return { unauthorizedStatus: unauthorized.status, status: tracked.request.final_status };
+  assert.equal(tracked.request.final_status, 'Check Approval');
+  return {
+    unauthorizedStatus: unauthorized.status,
+    financeHeadActionStatus: financeHeadAction.status,
+    status: tracked.request.final_status,
+  };
 }
 
 const [mode, ...args] = process.argv.slice(2);

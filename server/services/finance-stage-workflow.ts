@@ -2,6 +2,7 @@ import { HttpError } from '../lib/http.js';
 import { manilaReceiptSchedule } from '../../shared/utils/processing-sla.js';
 import { adminClient } from '../lib/supabase.js';
 import { canPerformFinanceStageAction } from '../lib/staff-access.js';
+import { issueFinanceRequestorResubmissionAccess } from './workflow-notifications.js';
 
 type DatabaseClient = ReturnType<typeof adminClient>;
 type RequestRow = Record<string, unknown>;
@@ -27,6 +28,7 @@ type FinanceActor = {
 const stageActions = new Set([
   'member_approve',
   'member_reject',
+  'member_return_requestor',
   'request_documents',
   'hard_copy_approve',
   'send_check_approval',
@@ -214,6 +216,24 @@ export async function performFinanceStageAction(
       updateFields.finance_remarks = input.remarks.trim();
       break;
 
+    case 'member_return_requestor':
+      requireStatus(
+        currentStatus,
+        ['Pending Finance Review', 'Documentation Required', 'Pending Finance Head Review'],
+        'Finance return to requestor',
+      );
+      requireRemarks(input.remarks, 'Returning a request to the requestor');
+      nextStatus = 'Returned to Requestor';
+      actionLabel = 'Finance Member Returned to Requestor';
+      nextWorkflow.member_status = 'Returned';
+      nextWorkflow.member_reviewed_at = nowIso;
+      nextWorkflow.member_reviewed_by = actor.email;
+      updateFields.finance_review = 'Returned';
+      updateFields.finance_review_at = nowIso;
+      updateFields.finance_reviewed_by = actor.userId;
+      updateFields.finance_remarks = input.remarks.trim();
+      break;
+
     case 'request_documents':
       requireStatus(
         currentStatus,
@@ -371,6 +391,8 @@ export async function performFinanceStageAction(
       { remarks: input.remarks.trim() },
       nextVersion,
     );
+  } else if (input.action === 'member_return_requestor') {
+    await issueFinanceRequestorResubmissionAccess(db, input.requestId, input.remarks.trim());
   } else if (input.action === 'request_documents') {
     const recipients = [
       ...(await departmentHeadEmails(db, request)),
