@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { administrativeRoles, financeRoles } from '../../domain/access.js';
+import {
+  administrativeRoles,
+  financeOversightRoles,
+  financeRoles,
+} from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
@@ -113,7 +117,25 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       if (batch.length < batchSize) break;
     }
 
-    const approvalLogs = logs.filter((log) => log.action === 'Finance Member Approved');
+    const oversightRoles = await db
+      .from('user_roles')
+      .select('user_id')
+      .in('role', financeOversightRoles);
+    if (oversightRoles.error) throw oversightRoles.error;
+    const oversightIds = new Set((oversightRoles.data || []).map((row) => row.user_id));
+    const oversightProfiles = oversightIds.size
+      ? await db.from('profiles').select('email').in('id', [...oversightIds])
+      : { data: [], error: null };
+    if (oversightProfiles.error) throw oversightProfiles.error;
+    const oversightEmails = new Set(
+      (oversightProfiles.data || []).map((profile) => profile.email.toLowerCase()),
+    );
+    const approvalLogs = logs.filter((log) => {
+      if (log.action !== 'Finance Member Approved') return false;
+      if (log.actor_user_id && oversightIds.has(log.actor_user_id)) return false;
+      const actorEmail = log.actor_email?.toLowerCase();
+      return !actorEmail || !oversightEmails.has(actorEmail);
+    });
     const requestIds = [
       ...new Set(approvalLogs.map((log) => log.request_id).filter(Boolean) as string[]),
     ];
