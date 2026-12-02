@@ -275,7 +275,6 @@ export function TrackPage() {
         </section>
       )}
 
-
       <section className="card">
         <h2 className="border-b p-4 font-semibold">Progress history</h2>
         <ol className="divide-y">

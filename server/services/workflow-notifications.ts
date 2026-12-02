@@ -232,7 +232,8 @@ export async function issueRequestorResubmissionAccess(
     .limit(1)
     .maybeSingle();
   if (notification.error) throw notification.error;
-  if (!notification.data) throw new HttpError(409, 'The requestor return notification was not queued.');
+  if (!notification.data)
+    throw new HttpError(409, 'The requestor return notification was not queued.');
   const updated = await db
     .from('email_notifications')
     .update({

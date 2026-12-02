@@ -32,24 +32,38 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       .select('id,request_id,expires_at,used_at,revoked_at')
       .eq('token_hash', sha256(input.accessToken))
       .maybeSingle();
-    if (token.error || !token.data || token.data.used_at || token.data.revoked_at ||
-        new Date(token.data.expires_at) < new Date()) {
+    if (
+      token.error ||
+      !token.data ||
+      token.data.used_at ||
+      token.data.revoked_at ||
+      new Date(token.data.expires_at) < new Date()
+    ) {
       throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
     }
     const request = await db
       .from('rfp_requests')
-      .select('id,rfp_number,requestor_name,requestor_email,company,department,project_class,rfp_type,supplier_payee,purpose_description,amount,required_payment_date,final_status,version,raw_record')
+      .select(
+        'id,rfp_number,requestor_name,requestor_email,company,department,project_class,rfp_type,supplier_payee,purpose_description,amount,required_payment_date,final_status,version,raw_record',
+      )
       .eq('id', token.data.request_id)
       .eq('rfp_number', input.rfpNumber)
       .single();
-    if (request.error || !request.data) throw new HttpError(404, 'The reference number does not match this resubmission invitation.');
+    if (request.error || !request.data)
+      throw new HttpError(404, 'The reference number does not match this resubmission invitation.');
     if (request.data.final_status !== 'Returned to Requestor') {
       throw new HttpError(409, 'This request is no longer awaiting requestor corrections.');
     }
-    const raw = request.data.raw_record && typeof request.data.raw_record === 'object' && !Array.isArray(request.data.raw_record)
-      ? request.data.raw_record as Record<string, unknown> : {};
-    const attachments = await db.from('request_attachments')
-      .select('id,original_filename,mime_type,status').eq('request_id', request.data.id);
+    const raw =
+      request.data.raw_record &&
+      typeof request.data.raw_record === 'object' &&
+      !Array.isArray(request.data.raw_record)
+        ? (request.data.raw_record as Record<string, unknown>)
+        : {};
+    const attachments = await db
+      .from('request_attachments')
+      .select('id,original_filename,mime_type,status')
+      .eq('request_id', request.data.id);
     if (attachments.error) throw attachments.error;
     return json(200, {
       ok: true,
@@ -73,25 +87,48 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       .select('id,request_id,expires_at,used_at,revoked_at')
       .eq('token_hash', sha256(input.accessToken))
       .maybeSingle();
-    if (token.error || !token.data || token.data.used_at || token.data.revoked_at ||
-        new Date(token.data.expires_at) < new Date()) {
+    if (
+      token.error ||
+      !token.data ||
+      token.data.used_at ||
+      token.data.revoked_at ||
+      new Date(token.data.expires_at) < new Date()
+    ) {
       throw new HttpError(410, 'This resubmission link is invalid, expired, or already used.');
     }
-    const current = await db.from('rfp_requests')
-      .select('id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record,rfp_type')
-      .eq('id', token.data.request_id).eq('rfp_number', input.rfpNumber).single();
-    if (current.error || !current.data) throw new HttpError(404, 'Request not found for this resubmission link.');
+    const current = await db
+      .from('rfp_requests')
+      .select(
+        'id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record,rfp_type',
+      )
+      .eq('id', token.data.request_id)
+      .eq('rfp_number', input.rfpNumber)
+      .single();
+    if (current.error || !current.data)
+      throw new HttpError(404, 'Request not found for this resubmission link.');
     if (current.data.final_status !== 'Returned to Requestor') {
       throw new HttpError(409, 'This request is no longer awaiting requestor corrections.');
     }
-    if (input.corrections.requestorEmail.toLowerCase() !== current.data.requestor_email.toLowerCase()) {
-      throw new HttpError(400, 'The original requestor email cannot be changed through resubmission.');
+    if (
+      input.corrections.requestorEmail.toLowerCase() !== current.data.requestor_email.toLowerCase()
+    ) {
+      throw new HttpError(
+        400,
+        'The original requestor email cannot be changed through resubmission.',
+      );
     }
-    const raw = current.data.raw_record && typeof current.data.raw_record === 'object' && !Array.isArray(current.data.raw_record)
-      ? current.data.raw_record as Record<string, unknown> : {};
+    const raw =
+      current.data.raw_record &&
+      typeof current.data.raw_record === 'object' &&
+      !Array.isArray(current.data.raw_record)
+        ? (current.data.raw_record as Record<string, unknown>)
+        : {};
     const c = input.corrections;
     if (current.data.rfp_type === 'CA Liquidation' && !c.liquidationExpenses?.length) {
-      throw new HttpError(400, 'Add at least one complete CA liquidation expense before resubmitting.');
+      throw new HttpError(
+        400,
+        'Add at least one complete CA liquidation expense before resubmitting.',
+      );
     }
     if (current.data.rfp_type === 'RF Liquidation' && !c.rfLiquidation) {
       throw new HttpError(400, 'Complete the RF liquidation details before resubmitting.');
@@ -99,9 +136,15 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     if (c.rfLiquidation) {
       const maxExpenseRows = /greenmetal|gemcor/i.test(c.company) ? 35 : 49;
       if (c.rfLiquidation.expenses.length > maxExpenseRows) {
-        throw new HttpError(400, `This company’s RF form allows at most ${maxExpenseRows} expense rows.`);
+        throw new HttpError(
+          400,
+          `This company’s RF form allows at most ${maxExpenseRows} expense rows.`,
+        );
       }
-      const expenseTotal = c.rfLiquidation.expenses.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+      const expenseTotal = c.rfLiquidation.expenses.reduce(
+        (sum, row) => sum + Math.round(row.amount * 100),
+        0,
+      );
       if (Math.round(c.amount * 100) !== expenseTotal) {
         throw new HttpError(400, 'The RF amount must match the total of its itemized expenses.');
       }
@@ -112,33 +155,49 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       liquidation_expenses: c.liquidationExpenses ?? raw.liquidation_expenses ?? [],
       rf_liquidation: c.rfLiquidation ?? raw.rf_liquidation ?? null,
       requestor_correction_history: [
-        ...(Array.isArray(raw.requestor_correction_history) ? raw.requestor_correction_history : []),
-        { note: input.correctionNote, submittedAt: new Date().toISOString(), version: Number(current.data.version || 1) + 1 },
+        ...(Array.isArray(raw.requestor_correction_history)
+          ? raw.requestor_correction_history
+          : []),
+        {
+          note: input.correctionNote,
+          submittedAt: new Date().toISOString(),
+          version: Number(current.data.version || 1) + 1,
+        },
       ],
     };
-    const updated = await db.from('rfp_requests').update({
-      requestor_name: c.requestorName,
-      company: c.company,
-      project_class: c.projectClass,
-      supplier_payee: c.supplierPayee,
-      purpose_description: c.purposeDescription,
-      amount: c.amount,
-      required_payment_date: c.requiredPaymentDate,
-      raw_record: nextRaw,
-      version: Number(current.data.version || 1) + 1,
-    }).eq('id', current.data.id).eq('version', current.data.version)
-      .eq('final_status', 'Returned to Requestor').select('id').maybeSingle();
-    if (updated.error || !updated.data) throw new HttpError(409, 'The request changed while you were editing. Reload and try again.');
-    const responseUpdate = await db.from('form_responses').update({
-      requestor_name: c.requestorName,
-      company: c.company,
-      project_class: c.projectClass,
-      supplier_payee: c.supplierPayee,
-      purpose_description: c.purposeDescription,
-      amount: c.amount,
-      required_payment_date: c.requiredPaymentDate,
-      raw_record: nextRaw,
-    }).eq('matched_request_id', current.data.id);
+    const updated = await db
+      .from('rfp_requests')
+      .update({
+        requestor_name: c.requestorName,
+        company: c.company,
+        project_class: c.projectClass,
+        supplier_payee: c.supplierPayee,
+        purpose_description: c.purposeDescription,
+        amount: c.amount,
+        required_payment_date: c.requiredPaymentDate,
+        raw_record: nextRaw,
+        version: Number(current.data.version || 1) + 1,
+      })
+      .eq('id', current.data.id)
+      .eq('version', current.data.version)
+      .eq('final_status', 'Returned to Requestor')
+      .select('id')
+      .maybeSingle();
+    if (updated.error || !updated.data)
+      throw new HttpError(409, 'The request changed while you were editing. Reload and try again.');
+    const responseUpdate = await db
+      .from('form_responses')
+      .update({
+        requestor_name: c.requestorName,
+        company: c.company,
+        project_class: c.projectClass,
+        supplier_payee: c.supplierPayee,
+        purpose_description: c.purposeDescription,
+        amount: c.amount,
+        required_payment_date: c.requiredPaymentDate,
+        raw_record: nextRaw,
+      })
+      .eq('matched_request_id', current.data.id);
     if (responseUpdate.error) throw responseUpdate.error;
     const reviewToken = randomToken();
     const expiresAt = new Date(Date.now() + config.REVIEW_TOKEN_HOURS * 60 * 60_000).toISOString();
@@ -151,9 +210,12 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       p_correction_note: input.correctionNote,
     });
     if (result.error) throw new HttpError(409, result.error.message);
-    const consumed = await db.from('requestor_resubmission_tokens')
-      .update({ used_at: new Date().toISOString() }).eq('id', token.data.id)
-      .is('used_at', null).is('revoked_at', null);
+    const consumed = await db
+      .from('requestor_resubmission_tokens')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', token.data.id)
+      .is('used_at', null)
+      .is('revoked_at', null);
     if (consumed.error) throw consumed.error;
     const delivery = await flushEmailQueueForRequest(current.data.id);
     return json(200, { ok: true, request: result.data, delivery });

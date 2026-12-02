@@ -222,7 +222,12 @@ export const departmentRereviewSchema = z.object({
 
 export const resubmissionLookupSchema = z.object({
   accessToken: z.string().min(20).max(200),
-  rfpNumber: z.string().trim().min(5).max(40).transform((value) => value.toUpperCase()),
+  rfpNumber: z
+    .string()
+    .trim()
+    .min(5)
+    .max(40)
+    .transform((value) => value.toUpperCase()),
 });
 export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
   correctionNote: z.string().trim().min(2).max(1500),
@@ -236,11 +241,16 @@ export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
     amount: z.coerce.number().positive().max(999999999999.99),
     requiredPaymentDate: z.iso.date(),
     requestType: z.enum(['Regular', 'Emergency']),
-    liquidationExpenses: z.array(z.object({
-      date: z.iso.date(),
-      description: z.string().trim().min(2).max(280),
-      amount: z.coerce.number().positive().max(999999999.99),
-    })).max(2000).optional(),
+    liquidationExpenses: z
+      .array(
+        z.object({
+          date: z.iso.date(),
+          description: z.string().trim().min(2).max(280),
+          amount: z.coerce.number().positive().max(999999999.99),
+        }),
+      )
+      .max(2000)
+      .optional(),
     rfLiquidation: rfLiquidationSchema.optional(),
   }),
 });
