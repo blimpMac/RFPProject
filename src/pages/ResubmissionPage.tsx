@@ -3,6 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileText, Search } from 'lucide-react';
 import { post } from '../lib/api';
 import { Button, Spinner } from '../components/ui';
+import { CaLiquidationEditor, type CaLiquidationExpense } from '../components/CaLiquidationEditor';
+import {
+  RfLiquidationEditor,
+  emptyRfLiquidationDraft,
+  normalizeRfDraft,
+  validateRfDraft,
+  type RfLiquidationDraft,
+} from '../components/RfLiquidationEditor';
+import { rfTotals } from '../../shared/utils/rf-liquidation';
 
 type Resubmission = {
   id: string;
@@ -23,6 +32,17 @@ type Resubmission = {
 type LookupResult = {
   request: Resubmission;
   attachments: { id: string; original_filename: string; status: string }[];
+  liquidationExpenses?: { date: string; description: string; amount: number }[];
+  rfLiquidation?: {
+    custodianName?: string;
+    periodCovered?: string;
+    projectSof?: string;
+    revolvingFundAmount?: number;
+    previousReplenishment?: number;
+    cashOnHandAsOf?: string;
+    expenses?: { date: string; invoiceOrNo: string; name: string; itemDescription: string; account: string; amount: number }[];
+    unliquidatedAdvances?: { date: string; name: string; purpose: string; amount: number }[];
+  } | null;
 };
 type Corrections = {
   requestorName: string;
@@ -37,6 +57,32 @@ type Corrections = {
 };
 const companyOptions = ['Greenlight Power Inc.', 'Greenmetal Electric Manufacturing Corp.'];
 
+function toRfDraft(value: LookupResult['rfLiquidation']): RfLiquidationDraft {
+  if (!value) return emptyRfLiquidationDraft();
+  return {
+    custodianName: value.custodianName || '',
+    periodCovered: value.periodCovered || '',
+    projectSof: value.projectSof || '',
+    revolvingFundAmount: value.revolvingFundAmount == null ? '' : String(value.revolvingFundAmount),
+    previousReplenishment: value.previousReplenishment == null ? '' : String(value.previousReplenishment),
+    cashOnHandAsOf: value.cashOnHandAsOf || '',
+    expenses: (value.expenses || []).map((row) => ({
+      date: row.date || '',
+      invoiceOrNo: row.invoiceOrNo || '',
+      name: row.name || '',
+      itemDescription: row.itemDescription || '',
+      account: row.account || '',
+      amount: String(row.amount ?? ''),
+    })),
+    unliquidatedAdvances: (value.unliquidatedAdvances || []).map((row) => ({
+      date: row.date || '',
+      name: row.name || '',
+      purpose: row.purpose || '',
+      amount: String(row.amount ?? ''),
+    })),
+  };
+}
+
 export function ResubmissionPage() {
   const [searchParams] = useSearchParams();
   const accessToken = searchParams.get('access') || '';
@@ -44,6 +90,8 @@ export function ResubmissionPage() {
   const [request, setRequest] = useState<Resubmission>();
   const [attachments, setAttachments] = useState<LookupResult['attachments']>([]);
   const [form, setForm] = useState<Corrections>();
+  const [liquidationExpenses, setLiquidationExpenses] = useState<CaLiquidationExpense[]>([]);
+  const [rfDraft, setRfDraft] = useState<RfLiquidationDraft>(emptyRfLiquidationDraft());
   const [correctionNote, setCorrectionNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +124,12 @@ export function ResubmissionPage() {
         requiredPaymentDate: result.request.required_payment_date,
         requestType: result.request.request_type || 'Regular',
       });
+      setLiquidationExpenses((result.liquidationExpenses || []).map((row) => ({
+        date: row.date || '',
+        description: row.description || '',
+        amount: String(row.amount ?? ''),
+      })));
+      setRfDraft(toRfDraft(result.rfLiquidation));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The request could not be found.');
     } finally {
@@ -90,6 +144,24 @@ export function ResubmissionPage() {
       setError('Explain what you corrected before resubmitting.');
       return;
     }
+    if (request.rfp_type === 'CA Liquidation' && (
+      !liquidationExpenses.length ||
+      liquidationExpenses.some((row) => !row.date || row.description.trim().length < 2 || !(Number(row.amount) > 0))
+    )) {
+      setError('Complete each CA liquidation expense before resubmitting.');
+      return;
+    }
+    if (request.rfp_type === 'RF Liquidation') {
+      const rfError = validateRfDraft(rfDraft, form.company);
+      if (rfError) {
+        setError(rfError);
+        return;
+      }
+    }
+    const normalizedRf = request.rfp_type === 'RF Liquidation' ? normalizeRfDraft(rfDraft) : undefined;
+    const submittedAmount = request.rfp_type === 'RF Liquidation'
+      ? rfTotals(normalizedRf!).expenses.toFixed(2)
+      : form.amount;
     setBusy(true);
     setError('');
     try {
@@ -97,7 +169,14 @@ export function ResubmissionPage() {
         accessToken,
         rfpNumber: request.rfp_number,
         correctionNote,
-        corrections: { ...form, amount: Number(form.amount) },
+        corrections: {
+          ...form,
+          amount: Number(submittedAmount),
+          liquidationExpenses: request.rfp_type === 'CA Liquidation'
+            ? liquidationExpenses.map((row) => ({ ...row, amount: Number(row.amount) }))
+            : undefined,
+          rfLiquidation: normalizedRf,
+        },
       });
       setSuccess(true);
     } catch (e) {
@@ -112,7 +191,7 @@ export function ResubmissionPage() {
       <main className="grid min-h-screen place-items-center bg-slate-50 p-4">
         <div className="card max-w-lg p-8 text-center">
           <h1 className="text-2xl font-semibold">Resubmission invitation required</h1>
-          <p className="mt-3 text-sm text-slate-600">Open the secure resubmission link sent to the original requestor email address.</p>
+          <p className="mt-3 text-sm text-slate-600">Open the secure resubmission invitation sent to the original requestor email address.</p>
         </div>
       </main>
     );
@@ -132,11 +211,11 @@ export function ResubmissionPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:py-12">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-4xl">
         <header className="mb-6">
           <p className="text-sm font-bold uppercase tracking-widest text-[#315c93]">Greenlight RFP</p>
           <h1 className="mt-2 text-3xl font-semibold text-slate-900">Request resubmission</h1>
-          <p className="mt-2 text-slate-600">Enter the reference number from your return email. Your previous answers will be loaded so you can correct them without creating a new request.</p>
+          <p className="mt-2 text-slate-600">Enter the reference number shown in your return email. Your previous answers and request-specific details will be loaded so you can correct the original request without creating a new one.</p>
         </header>
         <form onSubmit={lookup} className="card mb-5 p-5 sm:p-6">
           <label htmlFor="resubmission-reference" className="block text-sm font-semibold">RFP / CA / RF number</label>
@@ -144,7 +223,7 @@ export function ResubmissionPage() {
             <input id="resubmission-reference" className="input min-w-0 flex-1" required value={reference} onChange={e => setReference(e.target.value.toUpperCase())} placeholder="RFP-2026-0001, CA-2026-0001, or RF-2026-0001" />
             <Button type="submit" disabled={busy || !reference.trim()}>{busy ? <Spinner label="Finding request" /> : <><Search size={16} /> Load previous request</>}</Button>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Only the reference number associated with this secure email invitation can be opened.</p>
+          <p className="mt-2 text-xs text-slate-500">The number must match the request tied to your secure invitation. The reference cannot be changed.</p>
         </form>
 
         {request && form && (
@@ -158,7 +237,7 @@ export function ResubmissionPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field"><span>Requestor name</span><input className="input" required value={form.requestorName} onChange={e => update('requestorName',e.target.value)} /></label>
-              <label className="field"><span>Requestor email</span><input className="input" type="email" value={form.requestorEmail} readOnly disabled /></label>
+              <label className="field"><span>Requestor email (fixed)</span><input className="input" type="email" value={form.requestorEmail} readOnly disabled /></label>
               <label className="field"><span>Company</span><select className="input" value={form.company} onChange={e => update('company',e.target.value)}>{companyOptions.map(value => <option key={value}>{value}</option>)}</select></label>
               <label className="field"><span>Department (fixed)</span><input className="input" value={request.department} readOnly disabled /></label>
               <label className="field"><span>SOF #</span><input className="input" required value={form.projectClass} onChange={e => update('projectClass',e.target.value.toUpperCase().replace(/\s+/g,''))} /></label>
@@ -166,12 +245,24 @@ export function ResubmissionPage() {
               <label className="field sm:col-span-2"><span>Request type (fixed)</span><input className="input" value={request.rfp_type} readOnly disabled /></label>
               <label className="field sm:col-span-2"><span>Supplier / Payee</span><input className="input" required value={form.supplierPayee} onChange={e => update('supplierPayee',e.target.value)} /></label>
               <label className="field sm:col-span-2"><span>Purpose / Description</span><textarea className="input min-h-28" required value={form.purposeDescription} onChange={e => update('purposeDescription',e.target.value)} /></label>
-              <label className="field"><span>Amount (PHP)</span><input className="input" type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => update('amount',e.target.value)} /></label>
+              <label className="field"><span>Amount (PHP){request.rfp_type === 'RF Liquidation' ? ' · calculated' : ''}</span><input className="input" type="number" min="0.01" step="0.01" required value={request.rfp_type === 'RF Liquidation' ? rfTotals(normalizeRfDraft(rfDraft)).expenses.toFixed(2) : form.amount} readOnly={request.rfp_type === 'RF Liquidation'} onChange={e => update('amount',e.target.value)} /></label>
               <label className="field"><span>Required payment date</span><input className="input" type="date" required value={form.requiredPaymentDate} onChange={e => update('requiredPaymentDate',e.target.value)} /></label>
             </div>
+
+            {request.rfp_type === 'CA Liquidation' && (
+              <div className="mt-6">
+                <CaLiquidationEditor expenses={liquidationExpenses} onChange={setLiquidationExpenses} />
+              </div>
+            )}
+            {request.rfp_type === 'RF Liquidation' && (
+              <div className="mt-6">
+                <RfLiquidationEditor value={rfDraft} onChange={setRfDraft} company={form.company} department={request.department} requestorName={form.requestorName} />
+              </div>
+            )}
+
             <section className="mt-6 rounded-lg border border-slate-200 p-4">
               <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText size={17} /> Existing supporting documents</h3>
-              <p className="mt-1 text-xs text-slate-500">Existing attachments remain linked to this request and are carried forward. No new request or reference number will be created.</p>
+              <p className="mt-1 text-xs text-slate-500">Existing attachments remain linked to this original request and will be available to the Department Head during re-review.</p>
               {attachments.length ? <ul className="mt-3 space-y-1 text-sm">{attachments.map(file => <li key={file.id}>{file.original_filename} <span className="text-xs text-slate-500">({file.status})</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No attachments recorded.</p>}
             </section>
             <label className="field mt-5"><span>Correction summary (required)</span><textarea className="input min-h-24" required maxLength={1500} value={correctionNote} onChange={e => setCorrectionNote(e.target.value)} placeholder="Describe the changes made in response to the Department Head's remarks." /></label>
