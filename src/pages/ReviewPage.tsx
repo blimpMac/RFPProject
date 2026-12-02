@@ -31,8 +31,8 @@ export function ReviewPage() {
   const { token = '' } = useParams();
   const [searchParams] = useSearchParams();
   const preferredAction = searchParams.get('action');
-  const [selectedAction, setSelectedAction] = useState<'approve' | 'reject' | 'return' | null>(
-    preferredAction === 'approve' || preferredAction === 'reject' || preferredAction === 'return'
+  const [selectedAction, setSelectedAction] = useState<'approve' | 'return' | null>(
+    preferredAction === 'approve' || preferredAction === 'return'
       ? preferredAction
       : null,
   );
@@ -67,7 +67,7 @@ export function ReviewPage() {
       return;
     }
     if (selectedAction !== 'approve' && !remarks.trim()) {
-      setError('Remarks are required when rejecting or returning a request.');
+      setError('Remarks are required when returning a request for correction.');
       return;
     }
     const decision = selectedAction;
