@@ -8,7 +8,7 @@ import {
 } from '../../../shared/utils/processing-sla';
 
 export type Action = { value: string; label: string };
-export type QueueFocus = 'all' | 'member' | 'hardcopy' | 'processing';
+export type QueueFocus = 'all' | 'member' | 'hardcopy' | 'processing' | 'overdue';
 export type SlaInfo = {
   label: string;
   detail: string;
