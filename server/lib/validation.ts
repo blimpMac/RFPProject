@@ -138,7 +138,7 @@ export const completeAttachmentSchema = z.object({
 export const finalizeSchema = z.object({ requestId: z.uuid(), trackingToken: z.string().min(20) });
 export const decisionSchema = z.object({
   token: z.string().min(20),
-  decision: z.enum(['approve', 'return']),
+  decision: z.enum(['approve', 'reject', 'return']),
   remarks: z.string().trim().max(1500).default(''),
 });
 export const financeSchema = z.object({
@@ -216,7 +216,7 @@ export const liquidationSubmissionSchema = z.object({
 });
 export const departmentRereviewSchema = z.object({
   requestId: z.uuid(),
-  decision: z.enum(['approve', 'return']),
+  decision: z.enum(['approve', 'reject', 'return']),
   remarks: z.string().trim().max(1500).default(''),
 });
 
