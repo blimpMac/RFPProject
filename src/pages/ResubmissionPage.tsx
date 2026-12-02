@@ -188,7 +188,11 @@ export function ResubmissionPage() {
         }>('resubmission/attachments/start', {
           accessToken,
           rfpNumber: request.rfp_number,
-          attachments: newFiles.map((file) => ({ name: file.name, type: file.type, size: file.size })),
+          attachments: newFiles.map((file) => ({
+            name: file.name,
+            type: file.type,
+            size: file.size,
+          })),
         });
         for (const upload of started.uploads) {
           const file = newFiles[upload.index];
@@ -479,7 +483,8 @@ export function ResubmissionPage() {
                 </ul>
               )}
               <p className="mt-2 text-xs text-slate-500">
-                Original attachments remain on the request for history. New files are added to the same reference and included in Department Head review.
+                Original attachments remain on the request for history. New files are added to the
+                same reference and included in Department Head review.
               </p>
             </section>
             <label className="field mt-5">

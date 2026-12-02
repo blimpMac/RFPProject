@@ -132,7 +132,8 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         })
         .select('id')
         .single();
-      if (inserted.error || !inserted.data) throw inserted.error || new Error('Could not create attachment record.');
+      if (inserted.error || !inserted.data)
+        throw inserted.error || new Error('Could not create attachment record.');
       const signed = await db.storage.from('rfp-attachments').createSignedUploadUrl(storagePath);
       if (signed.error) throw signed.error;
       uploads.push({
