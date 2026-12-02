@@ -289,6 +289,14 @@ export function ApprovalsPage() {
       )
       .sort((left, right) => {
         const priority = (request: RfpRequest) => {
+          if (
+            department &&
+            ['Pending Department Approval', 'Returned to Department Approver'].includes(
+              request.final_status,
+            )
+          ) {
+            return -1;
+          }
           if (processingOverdue(request, now)) return 0;
           if (
             [
