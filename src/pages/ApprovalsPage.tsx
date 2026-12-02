@@ -254,70 +254,71 @@ export function ApprovalsPage() {
   );
   const visibleRows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return rows.filter(
-      (request) =>
-        (!company || request.company === company) &&
-        (!statusFilter || request.final_status === statusFilter) &&
-        (!finance ||
-          !requestTypeFilter ||
-          (request.raw_record?.request_type || request.request_type) === requestTypeFilter) &&
-        (!fromDate || manilaDay(request.submitted_at || 0) >= fromDate) &&
-        (!toDate || manilaDay(request.submitted_at || 0) <= toDate) &&
-        (!query ||
-          [
-            request.rfp_number,
-            request.rfp_type,
-            request.requestor_name,
-            request.requestor_email,
-            request.department,
-            request.supplier_payee,
-            request.project_class,
-            request.purpose_description,
-          ]
-            .join(' ')
-            .toLowerCase()
-            .includes(query)) &&
-        matchesQueueFocus(request) &&
-        (view === 'pending'
-          ? !/paid|check released|payment released|liquidation complete|returned to requestor|department rejected/i.test(
-              request.final_status,
-            )
-          : /paid|check released|payment released|liquidation complete|returned to requestor|department rejected/i.test(
-              request.final_status,
-            )),
-    ).sort((left, right) => {
-      const priority = (request: RfpRequest) => {
-        if (processingOverdue(request, now)) return 0;
-        if (
-          [
-            'Pending Finance Review',
-            'Documentation Required',
-            'Pending Finance Head Review',
-          ].includes(request.final_status)
-        ) {
-          return 1;
-        }
-        if (request.final_status === 'Awaiting Hard Copy Verification') return 2;
-        if (
-          [
-            'Processing',
-            'Check Preparation',
-            'Check Approval',
-            'Awaiting Signatory',
-            'Check Releasing',
-          ].includes(request.final_status)
-        ) {
-          return 3;
-        }
-        if (request.final_status === 'Pending Department Approval') return 4;
-        return 5;
-      };
-      return (
-        priority(left) - priority(right) ||
-        new Date(left.submitted_at || 0).getTime() -
-          new Date(right.submitted_at || 0).getTime()
-      );
-    });
+    return rows
+      .filter(
+        (request) =>
+          (!company || request.company === company) &&
+          (!statusFilter || request.final_status === statusFilter) &&
+          (!finance ||
+            !requestTypeFilter ||
+            (request.raw_record?.request_type || request.request_type) === requestTypeFilter) &&
+          (!fromDate || manilaDay(request.submitted_at || 0) >= fromDate) &&
+          (!toDate || manilaDay(request.submitted_at || 0) <= toDate) &&
+          (!query ||
+            [
+              request.rfp_number,
+              request.rfp_type,
+              request.requestor_name,
+              request.requestor_email,
+              request.department,
+              request.supplier_payee,
+              request.project_class,
+              request.purpose_description,
+            ]
+              .join(' ')
+              .toLowerCase()
+              .includes(query)) &&
+          matchesQueueFocus(request) &&
+          (view === 'pending'
+            ? !/paid|check released|payment released|liquidation complete|returned to requestor|department rejected/i.test(
+                request.final_status,
+              )
+            : /paid|check released|payment released|liquidation complete|returned to requestor|department rejected/i.test(
+                request.final_status,
+              )),
+      )
+      .sort((left, right) => {
+        const priority = (request: RfpRequest) => {
+          if (processingOverdue(request, now)) return 0;
+          if (
+            [
+              'Pending Finance Review',
+              'Documentation Required',
+              'Pending Finance Head Review',
+            ].includes(request.final_status)
+          ) {
+            return 1;
+          }
+          if (request.final_status === 'Awaiting Hard Copy Verification') return 2;
+          if (
+            [
+              'Processing',
+              'Check Preparation',
+              'Check Approval',
+              'Awaiting Signatory',
+              'Check Releasing',
+            ].includes(request.final_status)
+          ) {
+            return 3;
+          }
+          if (request.final_status === 'Pending Department Approval') return 4;
+          return 5;
+        };
+        return (
+          priority(left) - priority(right) ||
+          new Date(left.submitted_at || 0).getTime() - new Date(right.submitted_at || 0).getTime()
+        );
+      });
   }, [
     company,
     finance,
