@@ -93,6 +93,10 @@ export async function deliverNotification(notification: Notification) {
     payload.reviewToken = openSealed(payload.reviewTokenCiphertext);
     delete payload.reviewTokenCiphertext;
   }
+  if (typeof payload.resubmissionTokenCiphertext === 'string') {
+    payload.resubmissionToken = openSealed(payload.resubmissionTokenCiphertext);
+    delete payload.resubmissionTokenCiphertext;
+  }
   if (typeof payload.trackingTokenCiphertext === 'string') {
     payload.trackingToken = openSealed(payload.trackingTokenCiphertext);
     delete payload.trackingTokenCiphertext;
