@@ -1,0 +1,185 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CheckCircle2, FileText, Search } from 'lucide-react';
+import { post } from '../lib/api';
+import { Button, Spinner } from '../components/ui';
+
+type Resubmission = {
+  id: string;
+  rfp_number: string;
+  requestor_name: string;
+  requestor_email: string;
+  company: string;
+  department: string;
+  project_class: string;
+  rfp_type: string;
+  request_type: string;
+  supplier_payee: string;
+  purpose_description: string;
+  amount: number;
+  required_payment_date: string;
+  final_status: string;
+};
+type LookupResult = {
+  request: Resubmission;
+  attachments: { id: string; original_filename: string; status: string }[];
+};
+type Corrections = {
+  requestorName: string;
+  requestorEmail: string;
+  company: string;
+  projectClass: string;
+  supplierPayee: string;
+  purposeDescription: string;
+  amount: string;
+  requiredPaymentDate: string;
+  requestType: string;
+};
+const companyOptions = ['Greenlight Power Inc.', 'Greenmetal Electric Manufacturing Corp.'];
+
+export function ResubmissionPage() {
+  const [searchParams] = useSearchParams();
+  const accessToken = searchParams.get('access') || '';
+  const [reference, setReference] = useState('');
+  const [request, setRequest] = useState<Resubmission>();
+  const [attachments, setAttachments] = useState<LookupResult['attachments']>([]);
+  const [form, setForm] = useState<Corrections>();
+  const [correctionNote, setCorrectionNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  const update = (key: keyof Corrections, value: string) =>
+    setForm((current) => current ? { ...current, [key]: value } : current);
+
+  const lookup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setRequest(undefined);
+    setSuccess(false);
+    try {
+      const result = await post<LookupResult>('resubmission/lookup', {
+        accessToken,
+        rfpNumber: reference.trim().toUpperCase(),
+      });
+      setRequest(result.request);
+      setAttachments(result.attachments || []);
+      setForm({
+        requestorName: result.request.requestor_name,
+        requestorEmail: result.request.requestor_email,
+        company: result.request.company,
+        projectClass: result.request.project_class,
+        supplierPayee: result.request.supplier_payee,
+        purposeDescription: result.request.purpose_description,
+        amount: String(result.request.amount),
+        requiredPaymentDate: result.request.required_payment_date,
+        requestType: result.request.request_type || 'Regular',
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The request could not be found.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!request || !form) return;
+    if (correctionNote.trim().length < 2) {
+      setError('Explain what you corrected before resubmitting.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await post('resubmission/save', {
+        accessToken,
+        rfpNumber: request.rfp_number,
+        correctionNote,
+        corrections: { ...form, amount: Number(form.amount) },
+      });
+      setSuccess(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Resubmission failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!accessToken) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-50 p-4">
+        <div className="card max-w-lg p-8 text-center">
+          <h1 className="text-2xl font-semibold">Resubmission invitation required</h1>
+          <p className="mt-3 text-sm text-slate-600">Open the secure resubmission link sent to the original requestor email address.</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (success) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-50 p-4">
+        <div className="card max-w-xl p-8 text-center">
+          <CheckCircle2 className="mx-auto text-emerald-600" size={48} />
+          <h1 className="mt-4 text-2xl font-semibold">Resubmission received</h1>
+          <p className="mt-2 text-slate-600">Reference <strong>{request?.rfp_number}</strong> has been updated and sent back to Department Head approval. The original reference number has been retained.</p>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:py-12">
+      <div className="mx-auto max-w-3xl">
+        <header className="mb-6">
+          <p className="text-sm font-bold uppercase tracking-widest text-[#315c93]">Greenlight RFP</p>
+          <h1 className="mt-2 text-3xl font-semibold text-slate-900">Request resubmission</h1>
+          <p className="mt-2 text-slate-600">Enter the reference number from your return email. Your previous answers will be loaded so you can correct them without creating a new request.</p>
+        </header>
+        <form onSubmit={lookup} className="card mb-5 p-5 sm:p-6">
+          <label htmlFor="resubmission-reference" className="block text-sm font-semibold">RFP / CA / RF number</label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <input id="resubmission-reference" className="input min-w-0 flex-1" required value={reference} onChange={e => setReference(e.target.value.toUpperCase())} placeholder="RFP-2026-0001, CA-2026-0001, or RF-2026-0001" />
+            <Button type="submit" disabled={busy || !reference.trim()}>{busy ? <Spinner label="Finding request" /> : <><Search size={16} /> Load previous request</>}</Button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Only the reference number associated with this secure email invitation can be opened.</p>
+        </form>
+
+        {request && form && (
+          <form onSubmit={submit} className="card p-5 sm:p-7">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Original reference — retained</p>
+                <h2 className="mt-1 text-2xl font-bold text-[#173f6b]">{request.rfp_number}</h2>
+              </div>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Returned for correction</span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="field"><span>Requestor name</span><input className="input" required value={form.requestorName} onChange={e => update('requestorName',e.target.value)} /></label>
+              <label className="field"><span>Requestor email</span><input className="input" type="email" value={form.requestorEmail} readOnly disabled /></label>
+              <label className="field"><span>Company</span><select className="input" value={form.company} onChange={e => update('company',e.target.value)}>{companyOptions.map(value => <option key={value}>{value}</option>)}</select></label>
+              <label className="field"><span>Department (fixed)</span><input className="input" value={request.department} readOnly disabled /></label>
+              <label className="field"><span>SOF #</span><input className="input" required value={form.projectClass} onChange={e => update('projectClass',e.target.value.toUpperCase().replace(/\s+/g,''))} /></label>
+              <label className="field"><span>Request urgency</span><select className="input" value={form.requestType} onChange={e => update('requestType',e.target.value)}><option value="Regular">Regular</option><option value="Emergency">Emergency</option></select></label>
+              <label className="field sm:col-span-2"><span>Request type (fixed)</span><input className="input" value={request.rfp_type} readOnly disabled /></label>
+              <label className="field sm:col-span-2"><span>Supplier / Payee</span><input className="input" required value={form.supplierPayee} onChange={e => update('supplierPayee',e.target.value)} /></label>
+              <label className="field sm:col-span-2"><span>Purpose / Description</span><textarea className="input min-h-28" required value={form.purposeDescription} onChange={e => update('purposeDescription',e.target.value)} /></label>
+              <label className="field"><span>Amount (PHP)</span><input className="input" type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => update('amount',e.target.value)} /></label>
+              <label className="field"><span>Required payment date</span><input className="input" type="date" required value={form.requiredPaymentDate} onChange={e => update('requiredPaymentDate',e.target.value)} /></label>
+            </div>
+            <section className="mt-6 rounded-lg border border-slate-200 p-4">
+              <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText size={17} /> Existing supporting documents</h3>
+              <p className="mt-1 text-xs text-slate-500">Existing attachments remain linked to this request and are carried forward. No new request or reference number will be created.</p>
+              {attachments.length ? <ul className="mt-3 space-y-1 text-sm">{attachments.map(file => <li key={file.id}>{file.original_filename} <span className="text-xs text-slate-500">({file.status})</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No attachments recorded.</p>}
+            </section>
+            <label className="field mt-5"><span>Correction summary (required)</span><textarea className="input min-h-24" required maxLength={1500} value={correctionNote} onChange={e => setCorrectionNote(e.target.value)} placeholder="Describe the changes made in response to the Department Head's remarks." /></label>
+            <div className="mt-5 flex justify-end"><Button type="submit" disabled={busy}>{busy ? <Spinner label="Resubmitting" /> : 'Resubmit to Department Head'}</Button></div>
+          </form>
+        )}
+        {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
+      </div>
+    </main>
+  );
+}
