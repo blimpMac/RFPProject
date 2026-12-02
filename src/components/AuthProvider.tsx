@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { shouldReloadStaffForAuthEvent } from '../../shared/auth-event-policy';
 import type { Role } from '../types';
 
 type StaffIdentity = { fullName: string; email: string };
@@ -57,8 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Invalidate any in-flight /api/me response when the session changes,
   // particularly when a user signs out before a previous request finishes.
   const sessionVersion = useRef(0);
+  const loadedUserId = useRef<string | null>(null);
 
   const clearSession = useCallback(() => {
+    loadedUserId.current = null;
     setSession(null);
     setRoles([]);
     setIdentity(null);
@@ -78,11 +81,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = (await response.json()) as MeResponse;
       if (!me.ok) throw new Error('Unable to load staff permissions.');
       if (version !== sessionVersion.current) return;
+      loadedUserId.current = currentSession.user.id;
       setRoles(me.roles);
       setLoadError(false);
       setIdentity(getIdentity(me, currentSession));
     } catch {
       if (version !== sessionVersion.current) return;
+      loadedUserId.current = null;
       setRoles([]);
       setIdentity(null);
       setLoadError(true);
@@ -109,10 +114,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      // Supabase emits TOKEN_REFRESHED when a backgrounded tab becomes active.
-      // Keep the current staff identity and page state; only replace the token.
-      // Treating this as a new login caused the whole admin shell to show loading.
-      if (event === 'TOKEN_REFRESHED' && nextSession) {
+      // Supabase re-emits SIGNED_IN while recovering the existing session from
+      // storage when a backgrounded tab becomes active. Keep the loaded staff
+      // state for the same user so returning to the tab does not show the shell
+      // loading screen or refetch permissions.
+      if (
+        nextSession &&
+        !shouldReloadStaffForAuthEvent(event, nextSession.user.id, loadedUserId.current)
+      ) {
         setSession(nextSession);
         return;
       }

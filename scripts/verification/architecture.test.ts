@@ -76,11 +76,12 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   const layout = read('src/layouts/AdminLayout.tsx');
 
   // Token refresh updates the credential only; it must not re-fetch roles or
-  // replace the authenticated page with a loading state.
+  // replace the authenticated page with a loading state. Supabase also emits
+  // SIGNED_IN when it restores the existing session after tab visibility.
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
   assert.match(
     auth,
-    /if \(event === 'TOKEN_REFRESHED' && nextSession\) \{[\s\S]*?setSession\(nextSession\);\s*return;/,
+    /!shouldReloadStaffForAuthEvent\(event, nextSession\.user\.id, loadedUserId\.current\)[\s\S]*?setSession\(nextSession\);\s*return;/,
   );
   assert.ok(auth.includes('window.setTimeout(() => {'));
   assert.ok(auth.includes('version !== sessionVersion.current'));
