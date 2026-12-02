@@ -1,4 +1,4 @@
-import { CalendarClock, FileCheck2, WalletCards } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileCheck2, WalletCards } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { QueueFocus } from './workflow';
 
@@ -43,11 +43,18 @@ export function FinanceQueueHealth({
           count={counts.processing}
           icon={<CalendarClock size={18} />}
           label="3-day processing"
-          detail={
-            counts.overdue ? `${counts.overdue} overdue · 3-day window` : '3-day monitoring window'
-          }
+          detail="Requests within the processing window"
           tone="green"
           onClick={() => onFocus('processing')}
+        />
+        <QueueHealthCard
+          active={queueFocus === 'overdue'}
+          count={counts.overdue}
+          icon={<AlertTriangle size={18} />}
+          label="Overdue requests"
+          detail="Prioritize immediate follow-up"
+          tone="warning"
+          onClick={() => onFocus('overdue')}
         />
       </section>
     </div>
