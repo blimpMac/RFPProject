@@ -100,7 +100,9 @@ export function ReviewPage() {
             This request was{' '}
             {done === 'approve'
               ? 'approved and sent to Finance'
-              : done === 'reject'\n                ? 'rejected by the Department Head'\n                : 'returned to the requestor for correction under the same reference number'}
+              : done === 'reject'
+                ? 'rejected by the Department Head'
+                : 'returned to the requestor for correction under the same reference number'}
             .
           </p>
         </div>
