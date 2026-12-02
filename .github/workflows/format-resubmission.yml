@@ -1,0 +1,47 @@
+name: Format requestor resubmission workflow
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  format-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Format updated workflow files
+        run: |
+          npx prettier --write \
+            server/lib/validation.ts \
+            server/routes/public.ts \
+            server/email/templates.ts \
+            server/routes/staff/department.ts \
+            server/services/workflow-notifications.ts \
+            src/pages/ReviewPage.tsx \
+            src/pages/ResubmissionPage.tsx \
+            src/pages/TrackPage.tsx
+      - name: Commit formatting to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/lib/validation.ts server/routes/public.ts server/email/templates.ts server/routes/staff/department.ts server/services/workflow-notifications.ts src/pages/ReviewPage.tsx src/pages/ResubmissionPage.tsx src/pages/TrackPage.tsx
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: format requestor resubmission workflow"
+            git push origin HEAD:main
+          fi
+      - name: Run full validation
+        run: npm run check
