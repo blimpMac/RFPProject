@@ -22,6 +22,8 @@ test('keeps legacy administrators outside Finance permissions', () => {
   assert.equal(canAccessFinance(['finance_reviewer']), true);
   assert.equal(canAccessFinance(['super_administrator']), true);
   assert.equal(canPerformFinanceStageAction('member_approve', ['finance_reviewer']), true);
+  assert.equal(canPerformFinanceStageAction('member_reject', ['finance_reviewer']), true);
+  assert.equal(canPerformFinanceStageAction('member_reject', ['super_administrator']), false);
   assert.equal(canPerformFinanceStageAction('member_approve', ['administrator']), false);
   assert.equal(canPerformFinanceStageAction('head_approve', ['finance_reviewer']), false);
   assert.equal(canPerformFinanceStageAction('head_approve', ['super_administrator']), false);
