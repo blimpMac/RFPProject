@@ -237,6 +237,7 @@ export function ApprovalsPage() {
         ].includes(request.final_status);
       if (queueFocus === 'hardcopy')
         return request.final_status === 'Awaiting Hard Copy Verification';
+      if (queueFocus === 'overdue') return processingOverdue(request, now);
       if (queueFocus === 'processing')
         return (
           [
@@ -284,7 +285,17 @@ export function ApprovalsPage() {
           : /paid|check released|payment released|liquidation complete|returned to requestor|department rejected/i.test(
               request.final_status,
             )),
-    );
+    ).sort((left, right) => {
+      const priority = (request: RfpRequest) => {
+        if (processingOverdue(request, now)) return 0;
+        if (['Pending Finance Review', 'Documentation Required', 'Pending Finance Head Review'].includes(request.final_status)) return 1;
+        if (request.final_status === 'Awaiting Hard Copy Verification') return 2;
+        if (['Processing', 'Check Preparation', 'Check Approval', 'Awaiting Signatory', 'Check Releasing'].includes(request.final_status)) return 3;
+        if (request.final_status === 'Pending Department Approval') return 4;
+        return 5;
+      };
+      return priority(left) - priority(right) || new Date(left.submitted_at || 0).getTime() - new Date(right.submitted_at || 0).getTime();
+    });
   }, [
     company,
     finance,
@@ -551,10 +562,10 @@ export function ApprovalsPage() {
         <div>
           <p className="eyebrow">Finance / Workspace</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-            {finance ? 'Finance Dashboard' : 'Approval Queue'}
+            {financeMember ? 'Finance Dashboard' : finance ? 'Finance Oversight' : 'Approval Queue'}
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            Monitor requests, manage Finance actions, and follow up on every SLA stage.
+            {financeMember ? 'Work the prioritized queue, complete Finance steps, and keep each request moving.' : finance ? 'Oversee request progress, Finance Member activity, and SLA bottlenecks without changing workflow decisions.' : 'Review requests assigned to your department and move them to the next stage.'}
           </p>
         </div>
         <div className="finance-refresh-group">
