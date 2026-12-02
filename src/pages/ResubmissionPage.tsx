@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileText, Search } from 'lucide-react';
 import { post } from '../lib/api';
+import { supabase } from '../lib/supabase';
 import { Button, Spinner } from '../components/ui';
 import { CaLiquidationEditor, type CaLiquidationExpense } from '../components/CaLiquidationEditor';
 import {
@@ -97,6 +98,7 @@ export function ResubmissionPage() {
   const [reference, setReference] = useState('');
   const [request, setRequest] = useState<Resubmission>();
   const [attachments, setAttachments] = useState<LookupResult['attachments']>([]);
+  const [newFiles, setNewFiles] = useState<File[]>([]);
   const [form, setForm] = useState<Corrections>();
   const [liquidationExpenses, setLiquidationExpenses] = useState<CaLiquidationExpense[]>([]);
   const [rfDraft, setRfDraft] = useState<RfLiquidationDraft>(emptyRfLiquidationDraft());
@@ -180,6 +182,28 @@ export function ResubmissionPage() {
     setBusy(true);
     setError('');
     try {
+      if (newFiles.length) {
+        const started = await post<{
+          uploads: { id: string; index: number; name: string; path: string; token: string }[];
+        }>('resubmission/attachments/start', {
+          accessToken,
+          rfpNumber: request.rfp_number,
+          attachments: newFiles.map((file) => ({ name: file.name, type: file.type, size: file.size })),
+        });
+        for (const upload of started.uploads) {
+          const file = newFiles[upload.index];
+          if (!file) throw new Error(`Missing selected file for ${upload.name}`);
+          const { error: uploadError } = await supabase.storage
+            .from('rfp-attachments')
+            .uploadToSignedUrl(upload.path, upload.token, file, { contentType: file.type });
+          if (uploadError) throw uploadError;
+          await post('resubmission/attachments/complete', {
+            accessToken,
+            rfpNumber: request.rfp_number,
+            attachmentId: upload.id,
+          });
+        }
+      }
       await post('resubmission/save', {
         accessToken,
         rfpNumber: request.rfp_number,
@@ -437,6 +461,26 @@ export function ResubmissionPage() {
               ) : (
                 <p className="mt-2 text-sm text-slate-500">No attachments recorded.</p>
               )}
+              <label className="mt-4 block text-sm font-medium text-slate-700">
+                Add corrected supporting documents (optional)
+                <input
+                  className="mt-2 block w-full text-sm"
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
+                  onChange={(event) => setNewFiles(Array.from(event.target.files || []))}
+                />
+              </label>
+              {newFiles.length > 0 && (
+                <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                  {newFiles.map((file, index) => (
+                    <li key={`${file.name}-${index}`}>{file.name}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-xs text-slate-500">
+                Original attachments remain on the request for history. New files are added to the same reference and included in Department Head review.
+              </p>
             </section>
             <label className="field mt-5">
               <span>Correction summary (required)</span>
