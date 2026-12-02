@@ -9,21 +9,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { displayRequestStatus } from '../features/requests/sla';
 import type { FinanceReceipt } from '../../shared/contracts/digital-rfp';
 import type { RfLiquidation } from '../../shared/utils/rf-liquidation';
-import {
-  isValidSofNumber,
-  normalizeSofNumber,
-  SOF_NUMBER_FORMAT_MESSAGE,
-} from '../../shared/utils/sof-number';
-
 type Expense = { date: string; description: string; amount: string };
-type Corrections = {
-  projectClass: string;
-  supplierPayee: string;
-  purposeDescription: string;
-  amount: string;
-  requiredPaymentDate: string;
-  requestType: 'Regular' | 'Emergency';
-};
 type Tracking = {
   request: {
     id: string;
