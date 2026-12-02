@@ -50,6 +50,27 @@ const statusKeys = new Set([
   'result',
 ]);
 const moneyKeys = new Set(['amount']);
+const columnWidths: Record<string, number> = {
+  rfp_number: 128,
+  submitted_at: 176,
+  source_timestamp: 176,
+  occurred_at: 176,
+  requestor_name: 176,
+  requestor_email: 208,
+  company: 192,
+  department: 136,
+  supplier_payee: 224,
+  amount: 128,
+  final_status: 192,
+  department_approval: 176,
+  finance_review: 176,
+  action: 192,
+  actor_email: 208,
+  remarks: 280,
+  previous_status: 176,
+  new_status: 176,
+};
+const columnWidth = (key: string) => (key === 'actions' ? 72 : (columnWidths[key] ?? 176));
 const dateKeys = new Set([
   'submitted_at',
   'source_timestamp',
@@ -189,6 +210,9 @@ export function DataTable({
     onColumnVisibilityChange: setVisibility,
   });
   const hideableColumns = table.getAllLeafColumns().filter((column) => column.getCanHide());
+  const tableWidth = table
+    .getVisibleLeafColumns()
+    .reduce((width, column) => width + columnWidth(column.id), 0);
 
   const displayedExportRows = table.getFilteredRowModel().rows.map((row) => row.original);
   const visibleColumns = () =>
@@ -353,7 +377,10 @@ export function DataTable({
       )}
 
       <div className="max-h-[65vh] overflow-auto">
-        <table className="data-grid min-w-full border-separate border-spacing-0 text-left text-sm">
+        <table
+          className="data-grid min-w-full border-separate border-spacing-0 text-left text-sm"
+          style={{ width: `max(100%, ${tableWidth}px)`, tableLayout: 'fixed' }}
+        >
           <caption className="sr-only">
             {title}. Use the column headings to sort the currently loaded records.
           </caption>
@@ -365,6 +392,7 @@ export function DataTable({
                   return (
                     <th
                       key={header.id}
+                      style={{ width: columnWidth(header.id) }}
                       aria-sort={
                         sorted === 'asc'
                           ? 'ascending'
@@ -406,6 +434,7 @@ export function DataTable({
                 {row.getVisibleCells().map((cell, cellIndex) => (
                   <td
                     key={cell.id}
+                    style={{ width: columnWidth(cell.column.id) }}
                     className={`max-w-72 whitespace-nowrap border-b border-r px-3 py-3 ${cellIndex === 0 ? 'sticky left-0 bg-inherit font-semibold' : ''}`}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}

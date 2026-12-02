@@ -21,8 +21,6 @@ const defaults: Record<string, string[]> = {
     'department',
     'supplier_payee',
     'amount',
-    'department_approval',
-    'finance_review',
     'final_status',
   ],
   forms: [

@@ -1,5 +1,20 @@
 /* Last-mile overflow fixes that intentionally load after responsive-fix.css. */
 
+/* Data tables get deterministic column widths so long supplier names, remarks,
+   and statuses wrap inside their own cells instead of painting over neighbors. */
+.data-grid th,
+.data-grid td {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  vertical-align: top;
+}
+
+.data-grid th button {
+  min-width: 0;
+  white-space: normal;
+}
+
 @media (max-width: 900px) {
   /* Keep the new stacked Finance rows consistent in dark mode. */
   .dark .finance-request-table tbody tr {
