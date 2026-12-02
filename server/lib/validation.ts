@@ -254,3 +254,9 @@ export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
     rfLiquidation: rfLiquidationSchema.optional(),
   }),
 });
+export const resubmissionAttachmentStartSchema = resubmissionLookupSchema.extend({
+  attachments: z.array(attachmentSchema).min(1).max(20),
+});
+export const resubmissionAttachmentCompleteSchema = resubmissionLookupSchema.extend({
+  attachmentId: z.uuid(),
+});
