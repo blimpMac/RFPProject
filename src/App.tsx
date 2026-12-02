@@ -13,6 +13,9 @@ const ReviewPage = lazy(() =>
   import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })),
 );
 const TrackPage = lazy(() => import('./pages/TrackPage').then((m) => ({ default: m.TrackPage })));
+const ResubmissionPage = lazy(() =>
+  import('./pages/ResubmissionPage').then((m) => ({ default: m.ResubmissionPage })),
+);
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const PasswordRecoveryPage = lazy(() =>
   import('./pages/PasswordRecoveryPage').then((m) => ({ default: m.PasswordRecoveryPage })),
@@ -80,6 +83,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<RequestPage />} />
             <Route path="/track/:token" element={<TrackPage />} />
+            <Route path="/resubmit" element={<ResubmissionPage />} />
             <Route path="/review/:token" element={<ReviewPage />} />
             <Route path="/admin/login" element={<LoginPage />} />
             <Route path="/admin/forgot-password" element={<PasswordRecoveryPage />} />
