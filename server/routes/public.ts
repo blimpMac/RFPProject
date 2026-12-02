@@ -97,6 +97,10 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       throw new HttpError(400, 'Complete the RF liquidation details before resubmitting.');
     }
     if (c.rfLiquidation) {
+      const maxExpenseRows = /greenmetal|gemcor/i.test(c.company) ? 35 : 49;
+      if (c.rfLiquidation.expenses.length > maxExpenseRows) {
+        throw new HttpError(400, `This company’s RF form allows at most ${maxExpenseRows} expense rows.`);
+      }
       const expenseTotal = c.rfLiquidation.expenses.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
       if (Math.round(c.amount * 100) !== expenseTotal) {
         throw new HttpError(400, 'The RF amount must match the total of its itemized expenses.');
@@ -127,6 +131,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     if (updated.error || !updated.data) throw new HttpError(409, 'The request changed while you were editing. Reload and try again.');
     const responseUpdate = await db.from('form_responses').update({
       requestor_name: c.requestorName,
+      company: c.company,
       project_class: c.projectClass,
       supplier_payee: c.supplierPayee,
       purpose_description: c.purposeDescription,
