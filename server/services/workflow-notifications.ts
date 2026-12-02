@@ -208,3 +208,38 @@ export async function refreshPendingDepartmentReviews(
   }
   return refreshed;
 }
+
+export async function issueRequestorResubmissionAccess(
+  db: DatabaseClient,
+  requestId: string,
+  remarks: string,
+) {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString();
+  const inserted = await db.from('requestor_resubmission_tokens').insert({
+    request_id: requestId,
+    token_hash: sha256(token),
+    expires_at: expiresAt,
+  });
+  if (inserted.error) throw inserted.error;
+  const notification = await db
+    .from('email_notifications')
+    .select('id,subject')
+    .eq('request_id', requestId)
+    .in('template_key', ['department_returned', 'department_rejected'])
+    .in('status', ['queued', 'retry'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (notification.error) throw notification.error;
+  if (!notification.data) throw new HttpError(409, 'The requestor return notification was not queued.');
+  const updated = await db
+    .from('email_notifications')
+    .update({
+      template_key: 'department_returned',
+      subject: `${notification.data.subject?.replace('rejected by department', 'returned for correction') || 'Request returned for correction'}`,
+      payload: { remarks, resubmissionTokenCiphertext: seal(token) },
+    })
+    .eq('id', notification.data.id);
+  if (updated.error) throw updated.error;
+}
