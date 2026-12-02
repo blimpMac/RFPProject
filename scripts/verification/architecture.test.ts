@@ -115,3 +115,13 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.match(authConfig, /\[auth\.email\.template\.recovery\]/);
   assert.ok(authConfig.includes('supabase/templates/recovery.html'));
 });
+
+
+test('department review keeps reject and return as distinct database outcomes', () => {
+  const routes = read('server/routes/public.ts');
+  assert.ok(routes.includes('p_decision: input.decision,'));
+  assert.equal(
+    routes.includes("input.decision === 'reject' ? 'return' : input.decision"),
+    false,
+  );
+});
