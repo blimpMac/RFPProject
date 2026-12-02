@@ -121,3 +121,15 @@ test('department review keeps reject and return as distinct database outcomes', 
   assert.ok(routes.includes('p_decision: input.decision,'));
   assert.equal(routes.includes("input.decision === 'reject' ? 'return' : input.decision"), false);
 });
+
+test('requestor resubmission links resolve directly on Vercel', () => {
+  const config = JSON.parse(read('vercel.json')) as {
+    rewrites: { source: string; destination: string }[];
+  };
+  assert.ok(
+    config.rewrites.some(
+      (rule) => rule.source === '/resubmit' && rule.destination === '/index.html',
+    ),
+    'The secure /resubmit invitation route must be rewritten to the SPA entry point.',
+  );
+});
