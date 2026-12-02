@@ -5,12 +5,14 @@ import {
   departmentDecisionRoles,
   financeActionRoles,
   financeRoles,
+  financeOversightRoles,
 } from './access.ts';
 
 test('Finance authority excludes the legacy administrator role', () => {
   assert.deepEqual(financeRoles, ['super_administrator', 'finance_reviewer']);
   assert.equal(financeRoles.includes('administrator'), false);
   assert.deepEqual(financeActionRoles, ['finance_reviewer']);
+  assert.deepEqual(financeOversightRoles, ['super_administrator', 'finance_head']);
 });
 
 test('legacy administrator has no application authority', () => {
