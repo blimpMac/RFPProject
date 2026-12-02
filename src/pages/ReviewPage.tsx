@@ -31,8 +31,8 @@ export function ReviewPage() {
   const { token = '' } = useParams();
   const [searchParams] = useSearchParams();
   const preferredAction = searchParams.get('action');
-  const [selectedAction, setSelectedAction] = useState<'approve' | 'return' | null>(
-    preferredAction === 'approve' || preferredAction === 'return'
+  const [selectedAction, setSelectedAction] = useState<'approve' | 'reject' | 'return' | null>(
+    preferredAction === 'approve' || preferredAction === 'reject' || preferredAction === 'return'
       ? preferredAction
       : null,
   );
@@ -63,11 +63,11 @@ export function ReviewPage() {
   }, [token, preferredAction]);
   const decide = async () => {
     if (!selectedAction) {
-      setError('Select Approve and send to Finance or Return to Requestor for correction.');
+      setError('Select Approve, Reject, or Return to Requestor.');
       return;
     }
     if (selectedAction !== 'approve' && !remarks.trim()) {
-      setError('Remarks are required when returning a request for correction.');
+      setError('Remarks are required when rejecting or returning a request.');
       return;
     }
     const decision = selectedAction;
@@ -100,7 +100,7 @@ export function ReviewPage() {
             This request was{' '}
             {done === 'approve'
               ? 'approved and sent to Finance'
-              : 'returned to the requestor for correction under the same reference number'}
+              : done === 'reject'\n                ? 'rejected by the Department Head'\n                : 'returned to the requestor for correction under the same reference number'}
             .
           </p>
         </div>
@@ -174,7 +174,7 @@ export function ReviewPage() {
                   label: 'Approve and send to Finance',
                   note: 'Forward to Finance Members',
                 },
-                { value: 'return', label: 'Return to Requestor', note: 'Request corrections' },
+                { value: 'reject', label: 'Reject Request', note: 'Decline this request' },\n                { value: 'return', label: 'Return to Requestor', note: 'Request corrections' },
               ] as const
             ).map((item) => (
               <button
@@ -219,7 +219,7 @@ export function ReviewPage() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-600">
               {selectedAction
-                ? `Selected: ${selectedAction === 'return' ? 'Return to Requestor' : 'Approve and send to Finance'}`
+                ? `Selected: ${selectedAction === 'approve' ? 'Approve and send to Finance' : selectedAction === 'reject' ? 'Reject Request' : 'Return to Requestor'}`
                 : 'Select an action above'}
             </span>
             <Button
