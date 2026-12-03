@@ -61,6 +61,8 @@ invitations, still use the Auth provider and need their own SMTP setup.
 3. Set `SITE_URL` and `VITE_SITE_URL` to `https://greenlight-rfp.vercel.app`.
    Confirm `https://greenlight-rfp.vercel.app/admin/reset-password` is
    allowlisted under [Supabase Authentication URL Configuration](https://supabase.com/dashboard/project/nnvrmlokrhfjnvnvhysw/auth/url-configuration).
+   Production server links use the canonical Vercel origin even if a stale
+   deployment variable is present.
 4. Use a designated internal staff test account; do not trigger password
    resets for arbitrary real users.
 5. Verify the **From** display name, the approved sender address, the

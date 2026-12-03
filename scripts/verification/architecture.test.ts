@@ -143,6 +143,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
   const api = read('server/api.ts');
+  const serverConfig = read('server/lib/config.ts');
   const recovery = read('server/routes/recovery.ts');
   const delivery = read('server/email/recovery.ts');
   const auditNotice = delivery.slice(
@@ -157,6 +158,8 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes(".eq('id', user.id)"));
   assert.ok(recovery.includes(".eq('active', true)"));
   assert.ok(recovery.includes("type: 'recovery'"));
+  assert.ok(serverConfig.includes("process.env.VERCEL_ENV === 'production'"));
+  assert.ok(serverConfig.includes("SITE_URL: 'https://greenlight-rfp.vercel.app'"));
   assert.ok(recovery.includes(".select('id')"));
   assert.equal(recovery.includes('user_roles'), false);
   assert.equal(recovery.includes(".eq('role'"), false);

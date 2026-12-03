@@ -49,6 +49,12 @@ const schema = z
 export type Config = z.infer<typeof schema>;
 let cached: Config | undefined;
 export function config(): Config {
-  cached ??= schema.parse(process.env);
+  if (!cached) {
+    const parsed = schema.parse(process.env);
+    cached =
+      process.env.VERCEL_ENV === 'production'
+        ? { ...parsed, SITE_URL: 'https://greenlight-rfp.vercel.app' }
+        : parsed;
+  }
   return cached;
 }
