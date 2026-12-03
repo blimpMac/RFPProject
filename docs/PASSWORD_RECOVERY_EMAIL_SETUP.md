@@ -2,8 +2,10 @@
 
 ## Active application recovery workflow
 
-This application now sends **branded password recovery emails through the RFP
-server SMTP configuration** rather than the generic Supabase Auth mailer.
+This application sends branded password recovery emails through the RFP
+server's configured SMTP provider. Supabase Auth generates the signed,
+single-use recovery link; the RFP server delivers it to the registered staff
+email address.
 
 1. Staff opens `/admin/forgot-password`.
 2. The form submits to `POST /api/auth/recover` over the RFP website origin.
@@ -25,14 +27,14 @@ existing workflow emails:
 The approved From address must be authorized by the SMTP provider.
 Do not share or hardcode credentials.
 
-No Supabase hosted custom SMTP or hosted Auth template change is required
-for **this website's password recovery form**. Other built-in Supabase emails,
-such as account invitations, may still use Supabase's own email templates and
-provider unless separately configured.
+The form does not depend on Supabase's built-in SMTP service. Supabase
+documents that its default mailer is best-effort, limited to two messages per
+hour, and restricted to addresses belonging to the project organization unless
+custom Auth SMTP is configured. Other Supabase Auth emails, such as account
+invitations, still use the Auth provider and need their own SMTP setup.
 
 ## Security controls
 
-- Email registration status is not disclosed by the API or UI.
 - Only active staff profiles may receive reset messages.
 - Rate limits use the existing atomic PostgreSQL submission limiter with
   separate HMAC namespaces: **10 attempts per IP per hour** and
@@ -41,7 +43,10 @@ provider unless separately configured.
 - The original From address is preserved while its display name becomes
   **RFP Monitoring System**.
 - Sensitive SMTP and Supabase administrative credentials remain server-only.
-- Unknown or inactive email addresses receive the same generic response as registered accounts to avoid account enumeration, but no link is generated for them. The address must exactly match an active `profiles.email` value.
+- Any role with an active `profiles` row can request recovery; the route does
+  not filter by role. The Auth email must match the profile's linked Auth user.
+  Unknown or inactive addresses do not receive a link and receive an actionable
+  no-account response.
 - Supabase link-generation and SMTP send failures return a non-success HTTP response. The page explicitly says that request receipt is not email-delivery confirmation.
 - A `smtp_accepted` audit status means the SMTP server accepted the message envelope. It does **not** prove Inbox placement, absence of a later bounce, or that the recipient saw the email.
 - The reset-password screen uses `supabase.auth.updateUser({ password })`;
@@ -53,7 +58,8 @@ provider unless separately configured.
    `greenlight-rfp` Vercel project.
 2. Confirm the existing RFP workflow email queue can send mail through
    the approved SMTP account.
-3. Confirm `https://greenlight-rfp.vercel.app/admin/reset-password` is
+3. Set `SITE_URL` and `VITE_SITE_URL` to `https://greenlight-rfp.vercel.app`.
+   Confirm `https://greenlight-rfp.vercel.app/admin/reset-password` is
    allowlisted under [Supabase Authentication URL Configuration](https://supabase.com/dashboard/project/nnvrmlokrhfjnvnvhysw/auth/url-configuration).
 4. Use a designated internal staff test account; do not trigger password
    resets for arbitrary real users.
@@ -85,7 +91,9 @@ This **optional** step is not necessary for the website's branded reset flow.
 ## Troubleshooting
 
 If the recovery form displays "Email recovery is temporarily unavailable",
-check RFP SMTP server variables in Vercel, the provider's sender
-authorization, and server logs. If the application has not deployed due
-to a Vercel build-rate limit, the older Supabase Auth sender flow may
-still be live. Do not assume GitHub's `main` state equals a production deploy.
+check the RFP SMTP variables in Vercel, sender authorization, and server logs.
+If the API reports success but no email arrives, inspect the SMTP provider's
+delivery, bounce, and suppression logs for the recipient. `smtp_accepted` only
+means the provider accepted the message; it does not confirm Inbox placement.
+Confirm the reset link uses the Vercel origin and that Supabase allows that
+redirect URL.
