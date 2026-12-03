@@ -47,7 +47,7 @@ async function findActiveAccount(db: Parameters<RouteHandler>[0]['db'], email: s
   throw new HttpError(503, 'The account directory could not be checked. Please contact IT.');
 }
 
-/** The public endpoint never reveals account existence or sends links to the browser. */
+/** Public recovery endpoint; account lookup is rate-limited to reduce enumeration abuse. */
 export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, config }) => {
   if (route !== 'auth/recover') return undefined;
   ensureMethod(event, 'POST');
@@ -92,7 +92,12 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   // Auth owns the canonical login email. Require an active staff profile by
   // Auth user ID so stale/case-different profile emails do not hide real users.
   const account = await findActiveAccount(db, email);
-  if (!account) return json(200, receipt);
+  if (!account) {
+    return json(404, {
+      ok: false,
+      error: 'No accounts found in the current database. Please check your email again and try again.',
+    });
+  }
 
   const redirectTo = new URL('/admin/reset-password', config.SITE_URL).toString();
   const generated = await db.auth.admin.generateLink({
