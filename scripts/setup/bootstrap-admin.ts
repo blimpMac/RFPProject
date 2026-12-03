@@ -11,7 +11,7 @@ if (listed.error) throw listed.error;
 let user = listed.data.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
 if (!user) {
   const invited = await db.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${process.env.SITE_URL || process.env.VITE_SITE_URL}/admin/reset-password`,
+    redirectTo: `${process.env.SITE_URL || process.env.VITE_SITE_URL}/reset-password`,
   });
   if (invited.error) throw invited.error;
   user = invited.data.user;

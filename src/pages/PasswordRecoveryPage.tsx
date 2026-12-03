@@ -233,7 +233,7 @@ export function PasswordResetPage() {
       // Password update is the success criterion. A local sign-out failure must
       // never turn a successful password change into a misleading error.
       setDone(true);
-      window.history.replaceState({}, document.title, '/admin/reset-password');
+      window.history.replaceState({}, document.title, '/reset-password');
       try {
         await supabase.auth.signOut({ scope: 'local' });
       } catch {

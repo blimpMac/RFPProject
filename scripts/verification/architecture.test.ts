@@ -133,6 +133,10 @@ test('controlled UAT records stay out of operational dashboards and reports', ()
 
 test('password recovery uses RFP branding and retains secure Supabase reset links', () => {
   const page = read('src/pages/PasswordRecoveryPage.tsx');
+  const app = read('src/App.tsx');
+  const vercel = JSON.parse(read('vercel.json')) as {
+    rewrites: { source: string; destination: string }[];
+  };
   const template = read('supabase/templates/recovery.html');
   const authConfig = read('supabase/config.toml');
   const recoverySmoke = read('scripts/verification/send-auth-recovery-tests.ts');
@@ -163,6 +167,20 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes(".eq('id', user.id)"));
   assert.ok(recovery.includes(".eq('active', true)"));
   assert.ok(recovery.includes('db.auth.resetPasswordForEmail(account.email, { redirectTo })'));
+  assert.ok(recovery.includes("new URL('/reset-password', config.SITE_URL)"));
+  assert.ok(app.includes('<Route path="/reset-password" element={<PasswordResetPage />} />'));
+  assert.ok(app.includes('<Route path="/admin/reset-password" element={<PasswordResetPage />} />'));
+  assert.ok(
+    app.indexOf('<Route path="/reset-password"') <
+      app.indexOf('<Route path="/admin" element={<AdminLayout />}>'),
+    'The password reset route must remain outside the signed-in admin layout.',
+  );
+  assert.ok(
+    vercel.rewrites.some(
+      (rule) => rule.source === '/reset-password' && rule.destination === '/index.html',
+    ),
+    'Direct requests to the public password reset URL must load the SPA.',
+  );
   assert.ok(serverConfig.includes("process.env.VERCEL_ENV === 'production'"));
   assert.ok(serverConfig.includes("SITE_URL: 'https://greenlight-rfp.vercel.app'"));
   assert.equal(recovery.includes('user_roles'), false);

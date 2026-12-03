@@ -1,7 +1,7 @@
 project_id = "nnvrmlokrhfjnvnvhysw"
 
 [auth]
-additional_redirect_urls = ["https://greenlight-rfp.vercel.app/admin", "https://greenlight-rfp.vercel.app/admin/login", "https://greenlight-rfp.vercel.app/admin/reset-password", "http://localhost:5173/**", "http://localhost:8888/**"]
+additional_redirect_urls = ["https://greenlight-rfp.vercel.app/admin", "https://greenlight-rfp.vercel.app/admin/login", "https://greenlight-rfp.vercel.app/reset-password", "https://greenlight-rfp.vercel.app/admin/reset-password", "http://localhost:5173/**", "http://localhost:8888/**"]
 site_url = "https://greenlight-rfp.vercel.app"
 
 [auth.email]

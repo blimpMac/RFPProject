@@ -24,13 +24,13 @@ Set the Supabase Auth site URL to the Vercel production origin and allow these r
 
 - `/admin`
 - `/admin/login`
-- `/admin/reset-password`
+- `/reset-password`
 
 The committed `supabase/config.toml` contains the production values and can be applied with `supabase config push --yes`.
 
 ## Post-deploy checks
 
-- `/`, `/admin/login`, and `/admin/reset-password` return the SPA without Vercel account authentication.
+- `/`, `/admin/login`, and `/reset-password` return the SPA without Vercel account authentication.
 - `/api/public-config` returns JSON and `/api/me` rejects unauthenticated requests.
 - Every staff account can sign in and receives only its configured roles.
 - The super administrator can list users and remove only non-protected accounts.

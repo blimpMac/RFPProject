@@ -151,7 +151,7 @@ export async function inviteStaffUser(
   input: StaffInvitationInput,
 ): Promise<User> {
   const c = config();
-  const redirectTo = `${c.SITE_URL}/admin/reset-password`;
+  const redirectTo = `${c.SITE_URL}/reset-password`;
   const metadata = {
     full_name: input.fullName,
     department: input.department,

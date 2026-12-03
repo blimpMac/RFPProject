@@ -92,7 +92,7 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     });
   }
 
-  const redirectTo = new URL('/admin/reset-password', config.SITE_URL).toString();
+  const redirectTo = new URL('/reset-password', config.SITE_URL).toString();
   const { error } = await db.auth.resetPasswordForEmail(account.email, { redirectTo });
   if (error) {
     const errorCode =

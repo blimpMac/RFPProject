@@ -11,7 +11,7 @@ SMTP transport was introduced.
 3. The server rate-limits the request and confirms the matching account has an
    active staff profile.
 4. The server calls Supabase Auth's `resetPasswordForEmail` with the canonical
-   `/admin/reset-password` redirect. Supabase generates and sends the signed,
+   `/reset-password` redirect. Supabase generates and sends the signed,
    single-use link through its configured Auth SMTP provider.
 5. Set the hosted Supabase Auth SMTP sender and credentials to the approved
    `gpifinance.notifications` mailbox. The local RFP SMTP variables are not used
@@ -45,7 +45,7 @@ other RFP email continue to use the RFP server's SMTP configuration.
    project.
 2. In hosted Supabase Auth SMTP settings, configure the approved
    `gpifinance.notifications` sender and its valid SMTP credentials.
-3. Allowlist `https://greenlight-rfp.vercel.app/admin/reset-password` in
+3. Allowlist `https://greenlight-rfp.vercel.app/reset-password` in
    Supabase Auth URL Configuration. Production recovery links use the canonical
    Vercel origin, and the delivery smoke test always calls that production site.
 4. Set `PASSWORD_RECOVERY_TEST_EMAIL` to a designated internal staff account
