@@ -221,8 +221,8 @@ export function RfLiquidationEditor({
           <span className="rf-editor-eyebrow">Required · RF Liquidation</span>
           <h3>Revolving Fund Liquidation</h3>
           <p>
-            Complete the form below. Totals update automatically, and the next entry appears once a
-            row is filled in.
+            Use this after your Revolving Fund payment has been released. To request the fund first,
+            choose “Revolving Fund (RF)”.
           </p>
         </div>
         <span className="rf-editor-copy-counter">
@@ -230,6 +230,20 @@ export function RfLiquidationEditor({
           {completeExpenseCount} / {capacity} expense entries
         </span>
       </div>
+
+      <ol className="rf-editor-steps" aria-label="How to complete the RF liquidation">
+        <li>
+          <strong>Enter the fund details</strong> and the cash count date.
+        </li>
+        <li>
+          <strong>List each expense from its receipt.</strong> Complete all six fields; the next row
+          appears when a row is complete. Enter N/A if there is no invoice or OR number.
+        </li>
+        <li>
+          <strong>Add any uncleared cash advances</strong>, then review the totals and submit for
+          Department Head and Finance review.
+        </li>
+      </ol>
 
       <div className="rf-editor-details">
         <EntryField
@@ -280,7 +294,7 @@ export function RfLiquidationEditor({
           <strong>{php(totals.unliquidatedAdvances)}</strong>
         </div>
         <div className="rf-editor-primary-total">
-          <span>RF liquidation amount</span>
+          <span>Replenishment requested</span>
           <strong>{php(totals.expenses)}</strong>
         </div>
       </div>
@@ -455,7 +469,7 @@ export function RfLiquidationEditor({
                     className="btn btn-secondary rf-entry-add"
                     onClick={() => set('unliquidatedAdvances', [blankRfAdvance()])}
                   >
-                    <Plus size={15} aria-hidden="true" /> Add cash advance
+                    <Plus size={15} aria-hidden="true" /> Add uncleared advance
                   </button>
                 )}
                 <div className="rf-editor-copy-subtotal">
@@ -514,7 +528,7 @@ export function RfLiquidationEditor({
             <dd>{php(totals.cashOnHand)}</dd>
           </div>
           <div className="rf-editor-request-amount">
-            <dt>Amount passed to RF Liquidation request</dt>
+            <dt>Replenishment requested · expense total</dt>
             <dd>{php(totals.expenses)}</dd>
           </div>
         </dl>

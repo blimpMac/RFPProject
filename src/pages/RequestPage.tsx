@@ -459,7 +459,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
             <Field
               label={
                 isRfLiquidation
-                  ? 'Amount (PHP) · Automatically summed from RF copies'
+                  ? 'Replenishment amount (PHP) · calculated from expenses'
                   : 'Amount (PHP)'
               }
               type="number"
@@ -555,7 +555,13 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
           )}
           <div className="mt-6 flex justify-end">
             <Button disabled={busy || !selectedApprover}>
-              {busy ? <Spinner label="Submitting" /> : 'Submit request'}
+              {busy ? (
+                <Spinner label="Submitting" />
+              ) : isRfLiquidation ? (
+                'Submit RF liquidation for review'
+              ) : (
+                'Submit request'
+              )}
             </Button>
           </div>
         </form>

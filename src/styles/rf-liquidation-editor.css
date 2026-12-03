@@ -65,6 +65,22 @@
   white-space: nowrap;
 }
 
+.rf-editor-steps {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.9rem 0 0;
+  padding: 0.8rem 1rem 0.8rem 2.25rem;
+  border: 1px solid #cbd8e7;
+  border-radius: 0.6rem;
+  background: #edf3f9;
+  color: #29384b;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.rf-editor-steps strong {
+  color: #173f6b;
+}
+
 .rf-editor-details {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -542,6 +558,7 @@
   color: #eaf0f8;
 }
 .dark .rf-editor-heading p,
+.dark .rf-editor-steps,
 .dark .rf-editor-final-heading p,
 .dark .rf-editor-caption,
 .dark .rf-editor-copy-title p,
@@ -549,6 +566,14 @@
 .dark .rf-editor-previous p,
 .dark .rf-editor-summary-list dt {
   color: #bdc8d5;
+}
+.dark .rf-editor-steps {
+  border-color: #46586a;
+  background: #1d2a3c;
+  color: #d5deea;
+}
+.dark .rf-editor-steps strong {
+  color: #c5dcf8;
 }
 .dark .rf-editor-copy,
 .dark .rf-entry-row,
