@@ -4,6 +4,7 @@ import { config } from '../lib/config.js';
 import { HttpError } from '../lib/http.js';
 import { adminClient } from '../lib/supabase.js';
 import { isEmailDeliveryConfigured } from './service.js';
+import { assertRecipientsAccepted } from './delivery.js';
 
 type DatabaseClient = ReturnType<typeof adminClient>;
 type AccessLevel = 'staff' | 'approver';
@@ -131,13 +132,18 @@ async function sendBrandedInvitation(input: StaffInvitationEmailInput) {
     auth: { user: c.SMTP_USER, pass: c.SMTP_PASSWORD },
   });
   const rendered = renderStaffInvitationEmail(input);
-  await transport.sendMail({
-    from: c.SMTP_FROM_EMAIL,
-    to: input.email,
-    subject: rendered.subject,
-    html: rendered.html,
-    text: rendered.text,
-  });
+  try {
+    const result = await transport.sendMail({
+      from: c.SMTP_FROM_EMAIL,
+      to: input.email,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    });
+    assertRecipientsAccepted(result, [input.email]);
+  } finally {
+    transport.close();
+  }
 }
 
 export async function inviteStaffUser(

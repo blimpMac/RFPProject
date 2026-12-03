@@ -54,7 +54,7 @@ function safeActionLink(value: string) {
   return escapeHtml(link.toString());
 }
 
-/** Sends the one-use magic link only to the proposed new mailbox. */
+/** Sends the one-use verification link only to the existing registered mailbox. */
 export async function sendBrandedAccountRecoveryLink(
   recipient: string,
   actionLink: string,
@@ -84,10 +84,10 @@ export async function sendBrandedAccountRecoveryLink(
     const result = await transport.sendMail({
       from: { ...from, name: 'Greenlight RFP' },
       to: recipient,
-      subject: 'Greenlight RFP | Your new staff login link',
+      subject: 'Greenlight RFP | Verify your account recovery request',
       text:
-        'Greenlight RFP — Your new staff login link\n\n' +
-        'Use this one-time link to move your existing account to this email address:\n\n' +
+        'Greenlight RFP — Verify your account recovery request\n\n' +
+        'Use this one-time link to verify that you control the current email address on your account. The login email changes only after this verification:\n\n' +
         actionLink +
         '\n\nYour existing account history remains. Previous workflow roles and department access will be cleared until the Finance Head assigns access again.\n\n' +
         'This link is single-use and expires. If you did not request this change, do not use it and contact the Finance Head.',
@@ -132,7 +132,7 @@ export async function sendAccountRecoveryNotice(input: {
         '\n' +
         (input.event === 'completed'
           ? 'The existing account identity and request history were retained. Workflow roles and department assignments were cleared pending Finance Head reassignment.\n'
-          : 'A one-time login link was sent only to the proposed new email address. This notice does not contain the link or any authentication credential.\n'),
+          : 'A one-time verification link was sent only to the existing registered email address. This notice does not contain the link or any authentication credential.\n'),
     });
     if (!normalizeMailboxes(result.accepted || []).includes(recipient)) {
       throw new Error('The account recovery notice was not accepted by the notification mailbox.');

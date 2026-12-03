@@ -4,6 +4,7 @@ import { adminClient } from '../lib/supabase.js';
 import { config } from '../lib/config.js';
 import { renderEmail, renderEmailPreview, type EmailTemplateKey } from './templates.js';
 import { openSealed } from '../lib/crypto.js';
+import { assertRecipientsAccepted } from './delivery.js';
 
 type Notification = {
   id: string;
@@ -102,14 +103,18 @@ export async function deliverNotification(notification: Notification) {
     delete payload.trackingTokenCiphertext;
   }
   const rendered = renderEmail(notification.template_key, request, payload, c.SITE_URL, links);
+  const fromEmail = c.SMTP_FROM_EMAIL;
+  if (!fromEmail) throw new Error('SMTP sender address is not configured');
   const result = await transport.sendMail({
-    from: c.SMTP_FROM_EMAIL,
+    from: fromEmail,
     to: notification.recipient_email,
-    bcc: c.SMTP_FROM_EMAIL,
+    bcc: fromEmail,
     subject: rendered.subject,
     html: rendered.html,
     attachments,
   });
+  const processMailbox = fromEmail.match(/<([^<>]+)>/u)?.[1] || fromEmail;
+  assertRecipientsAccepted(result, [notification.recipient_email, processMailbox]);
   return result.messageId;
 }
 
@@ -145,6 +150,7 @@ export async function sendEmailPreview(template: EmailTemplateKey, recipient: st
     subject: `[PREVIEW] ${rendered.subject}`,
     html: rendered.html,
   });
+  assertRecipientsAccepted(result, [recipient]);
   return result.messageId;
 }
 

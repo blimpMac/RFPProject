@@ -94,6 +94,15 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   assert.ok(layout.includes("void post('presence', { action: 'heartbeat'"));
 });
 
+test('account recovery proves control of the existing mailbox before changing login email', () => {
+  const recovery = read('server/routes/account-recovery.ts');
+  const page = read('src/pages/AccountRecoveryPage.tsx');
+  assert.match(recovery, /sendBrandedAccountRecoveryLink\(\s*oldEmail,/);
+  assert.match(recovery, /acceptedRecipients\.includes\(oldEmail\)/);
+  assert.doesNotMatch(recovery, /sendBrandedAccountRecoveryLink\(\s*newEmail,/);
+  assert.match(page, /verification link goes only to your current registered address/);
+});
+
 test('staff pages do not poll workflow data while idle or in a background tab', () => {
   const approvals = read('src/pages/ApprovalsPage.tsx');
   const tracking = read('src/pages/TrackPage.tsx');

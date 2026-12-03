@@ -19,7 +19,7 @@ const requestSchema = z
 const receipt = {
   ok: true,
   message:
-    'If the existing work email matches an active RFP staff account, a one-time login link will be sent to the new email address. The email changes only after that link is opened.',
+    'If the existing work email matches an active RFP staff account, a one-time verification link will be sent to that existing address. The email changes only after that link is opened.',
 };
 
 async function assertNewEmailAvailable(db: DatabaseClient, userId: string, email: string) {
@@ -158,17 +158,17 @@ async function requestRecovery(
 
   try {
     const delivery = await sendBrandedAccountRecoveryLink(
-      newEmail,
+      oldEmail,
       generated.data.properties.action_link,
     );
-    if (!delivery.acceptedRecipients.includes(newEmail)) {
+    if (!delivery.acceptedRecipients.includes(oldEmail)) {
       await db
         .from('account_recovery_requests')
         .update({ status: 'cancelled' })
         .eq('id', requestId);
       throw new HttpError(
         502,
-        'The new email mailbox did not accept the login link. Check the address and try again.',
+        'The current registered mailbox did not accept the verification link. Contact the Finance Head if you cannot access it.',
       );
     }
   } catch (cause) {
@@ -177,7 +177,7 @@ async function requestRecovery(
     console.warn('Account recovery magic-link email delivery failed.');
     throw new HttpError(
       502,
-      'The new email mailbox could not accept the login link. Please try again or contact the Finance Head.',
+      'The current registered mailbox could not accept the verification link. Please try again or contact the Finance Head.',
     );
   }
 
@@ -196,7 +196,11 @@ async function completeRecovery(
 ) {
   ensureMethod(event, 'POST');
   const token = event.headers.authorization?.replace(/^Bearer\s+/i, '');
-  if (!token) throw new HttpError(401, 'Open the one-time login link from the new email address.');
+  if (!token)
+    throw new HttpError(
+      401,
+      'Open the one-time verification link from your current registered email address.',
+    );
 
   const {
     data: { user },

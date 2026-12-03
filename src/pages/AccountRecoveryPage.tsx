@@ -85,7 +85,7 @@ export function AccountRecoveryPage() {
           expiryTimer = window.setTimeout(() => {
             if (active && !attempted.current) {
               setError(
-                'No valid one-time login session was found. Request a fresh recovery link and open it from the new email address.',
+                'No valid one-time verification session was found. Request a fresh recovery link and open it from your current registered email address.',
               );
               setStage('invalid');
             }
@@ -157,8 +157,8 @@ export function AccountRecoveryPage() {
                 : stage === 'processing'
                   ? 'We are checking the one-time link and updating the existing account.'
                   : stage === 'sent'
-                    ? 'If the registered work email matched an active RFP staff account, a one-time sign-in link was sent only to the new email address. Open that link to complete the change. No verification code is used for this recovery method.'
-                    : 'Enter the work email currently registered to your account and the new email address you can access. The one-time link goes only to the new address. Your existing account ID and RFP history are retained.'}
+                    ? 'If the registered work email matched an active RFP staff account, a one-time verification link was sent only to that current address. Open it to complete the change. If you cannot access your current mailbox, contact the Finance Head for identity verification.'
+                    : 'Enter the work email currently registered to your account and the new email address you can access. The one-time verification link goes only to your current registered address. Your existing account ID and RFP history are retained.'}
             </p>
 
             {stage === 'complete' ? (
@@ -197,9 +197,9 @@ export function AccountRecoveryPage() {
                 >
                   <Mail size={20} className="mt-0.5 shrink-0 text-[#8af1d8]" aria-hidden="true" />
                   <p className="text-sm leading-6 text-slate-200">
-                    Check the new mailbox, including Spam and All Mail. The Finance notification
-                    mailbox receives only an event notice; it never receives the login link or
-                    authentication token.
+                    Check your current registered mailbox, including Spam and All Mail. The Finance
+                    notification mailbox receives only an event notice; it never receives the
+                    verification link or authentication token.
                   </p>
                 </div>
                 <button
@@ -292,7 +292,8 @@ export function AccountRecoveryPage() {
                   )}
                 </Button>
                 <p className="text-center text-xs leading-5 text-slate-400">
-                  The link is single-use and expires. No OTP is required for this recovery route.
+                  The verification link is single-use and expires. If you no longer have access to
+                  your current registered mailbox, contact the Finance Head.
                 </p>
               </form>
             )}
