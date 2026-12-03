@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { clientHash } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
-import { sendBrandedRecoveryEmail } from '../email/recovery.js';
+import {
+  sendBrandedRecoveryEmail,
+  sendPasswordRecoveryAuditNotice,
+} from '../email/recovery.js';
 import { recoveryFromAddress } from '../email/recovery-template.js';
 import { findMatchingAuthAccount } from '../lib/recovery-account.js';
 import type { RouteHandler } from './context.js';
@@ -210,5 +213,18 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
       error: 'We could not send the password reset email. Please try again later or contact IT.',
     });
   }
+  try {
+    await sendPasswordRecoveryAuditNotice(account.email);
+  } catch (error) {
+    const safeError =
+      error && typeof error === 'object'
+        ? (error as { code?: unknown; name?: unknown })
+        : {};
+    console.warn('RFP password recovery process notice could not be delivered.', {
+      code: typeof safeError.code === 'string' ? safeError.code : 'audit_notice_failed',
+      name: typeof safeError.name === 'string' ? safeError.name : 'Error',
+    });
+  }
+
   return json(200, receipt);
 };
