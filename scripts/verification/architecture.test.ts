@@ -135,11 +135,15 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const page = read('src/pages/PasswordRecoveryPage.tsx');
   const template = read('supabase/templates/recovery.html');
   const authConfig = read('supabase/config.toml');
+  const recoverySmoke = read('scripts/verification/send-auth-recovery-tests.ts');
 
   assert.ok(page.includes('RFP Monitoring System'));
   assert.ok(page.includes('Check your email'));
   assert.ok(page.includes('Check your inbox and spam folder'));
   assert.ok(page.includes("fetch('/api/auth/recover'"));
+  assert.ok(recoverySmoke.includes("new URL('/api/auth/recover', origin)"));
+  assert.ok(recoverySmoke.includes('PASSWORD_RECOVERY_TEST_EMAIL'));
+  assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
   const api = read('server/api.ts');

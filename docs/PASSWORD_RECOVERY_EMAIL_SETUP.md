@@ -63,8 +63,10 @@ invitations, still use the Auth provider and need their own SMTP setup.
    allowlisted under [Supabase Authentication URL Configuration](https://supabase.com/dashboard/project/nnvrmlokrhfjnvnvhysw/auth/url-configuration).
    Production server links use the canonical Vercel origin even if a stale
    deployment variable is present.
-4. Use a designated internal staff test account; do not trigger password
-   resets for arbitrary real users.
+4. Set `PASSWORD_RECOVERY_TEST_EMAIL` to a designated internal staff test
+   account and run `npm run test:auth-email`. The script calls the same
+   `POST /api/auth/recover` endpoint used by the website; it does not call
+   Supabase Auth directly or use a hard-coded recipient.
 5. Verify the **From** display name, the approved sender address, the
    subject, and the reset link in the actual recipient inbox. Search Inbox,
    Spam and All Mail. A `250 2.0.0 OK` SMTP reply is provider acceptance only.
