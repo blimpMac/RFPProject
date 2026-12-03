@@ -232,19 +232,6 @@ export function RfLiquidationEditor({
         </span>
       </div>
 
-      <ol className="rf-editor-steps" aria-label="How to complete the RF liquidation">
-        <li>
-          <strong>Enter the fund details</strong> and the cash count date.
-        </li>
-        <li>
-          <strong>List the expenses for this period.</strong>
-        </li>
-        <li>
-          <strong>Add any uncleared cash advances</strong>, then review the totals and submit for
-          Department Head and Finance review.
-        </li>
-      </ol>
-
       <div className="rf-editor-details">
         <EntryField
           label="Custodian Name"
