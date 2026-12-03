@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { clientHash } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
-import { sendPasswordRecoveryAuditNotice } from '../email/recovery.js';
+import { sendBrandedRecoveryEmail, sendPasswordRecoveryAuditNotice } from '../email/recovery.js';
+import { recoveryFromAddress } from '../email/recovery-template.js';
 import { findMatchingAuthAccount } from '../lib/recovery-account.js';
 import type { RouteHandler } from './context.js';
 
@@ -44,7 +45,7 @@ async function findActiveAccount(db: Parameters<RouteHandler>[0]['db'], email: s
 }
 
 /** Public recovery endpoint; account lookup is rate-limited to reduce enumeration abuse. */
-export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db }) => {
+export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, config }) => {
   if (route !== 'auth/recover') return undefined;
   ensureMethod(event, 'POST');
   if ((event.body?.length ?? 0) > 1000) throw new HttpError(413, 'Request is too large.');
@@ -92,15 +93,112 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db }) =
     });
   }
 
+  if (!config.SMTP_HOST || !config.SMTP_USER || !config.SMTP_PASSWORD || !config.SMTP_FROM_EMAIL) {
+    throw new HttpError(
+      503,
+      'Password recovery email delivery is not configured. Please contact IT.',
+    );
+  }
+
   const redirectTo = 'https://greenlight-rfp.vercel.app/reset-password';
-  const { error } = await db.auth.resetPasswordForEmail(account.email, { redirectTo });
-  if (error) {
-    const errorCode =
-      'code' in error && typeof error.code === 'string' ? error.code : 'auth_mailer_error';
-    console.warn('Supabase Auth password recovery request failed.', { code: errorCode });
+  const generated = await db.auth.admin.generateLink({
+    type: 'recovery',
+    email: account.email,
+    options: { redirectTo },
+  });
+  if (generated.error || !generated.data.properties?.action_link) {
+    console.warn('RFP password recovery link generation failed.', {
+      code: generated.error?.code || 'missing_action_link',
+    });
     return json(502, {
       ok: false,
-      error: 'We could not request a password reset email. Please try again later or contact IT.',
+      error: 'We could not generate a password reset link. Please try again later or contact IT.',
+    });
+  }
+
+  const fromAddress = recoveryFromAddress(config.SMTP_FROM_EMAIL).address;
+  const auditInsert = await db
+    .from('password_recovery_delivery_logs')
+    .insert({
+      user_id: account.id,
+      recipient_email: account.email,
+      smtp_user: config.SMTP_USER,
+      from_email: fromAddress,
+      bcc_recipients: [],
+      status: 'generated',
+    })
+    .select('id')
+    .maybeSingle();
+  const auditId = auditInsert.data?.id ?? null;
+  if (auditInsert.error) {
+    console.warn('RFP recovery audit insert failed.', { code: auditInsert.error.code });
+  }
+
+  try {
+    const delivery = await sendBrandedRecoveryEmail(
+      account.email,
+      generated.data.properties.action_link,
+    );
+    const recipientAccepted = delivery.acceptedRecipients.includes(account.email.toLowerCase());
+    if (auditId !== null) {
+      const updated = await db
+        .from('password_recovery_delivery_logs')
+        .update({
+          status: recipientAccepted ? 'smtp_accepted' : 'failed',
+          message_id: delivery.messageId || null,
+          smtp_response: delivery.response,
+          accepted_recipients: delivery.acceptedRecipients,
+          rejected_recipients: delivery.rejectedRecipients,
+          error_code: recipientAccepted ? null : 'recipient_not_accepted_by_smtp',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', auditId);
+      if (updated.error) {
+        console.warn('RFP recovery audit update failed.', { code: updated.error.code });
+      }
+    }
+    if (!recipientAccepted) {
+      console.warn('RFP password recovery SMTP recipient was not accepted.', {
+        responseCode: delivery.response.match(/^\d{3}/)?.[0] || 'unavailable',
+      });
+      return json(502, {
+        ok: false,
+        error:
+          'The reset email could not be accepted by the recipient mailbox. Please try again later or contact IT.',
+      });
+    }
+  } catch (error) {
+    const safeError =
+      error && typeof error === 'object'
+        ? (error as { code?: unknown; name?: unknown; responseCode?: unknown })
+        : {};
+    const errorCode =
+      typeof safeError.code === 'string'
+        ? safeError.code
+        : typeof safeError.responseCode === 'number'
+          ? String(safeError.responseCode)
+          : 'smtp_delivery_failed';
+    if (auditId !== null) {
+      const updated = await db
+        .from('password_recovery_delivery_logs')
+        .update({
+          status: 'failed',
+          error_code: errorCode,
+          error_name: typeof safeError.name === 'string' ? safeError.name : 'Error',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', auditId);
+      if (updated.error) {
+        console.warn('RFP recovery audit update failed.', { code: updated.error.code });
+      }
+    }
+    console.warn('RFP password recovery SMTP delivery failed.', {
+      code: errorCode,
+      name: typeof safeError.name === 'string' ? safeError.name : 'Error',
+    });
+    return json(502, {
+      ok: false,
+      error: 'We could not send the password reset email. Please try again later or contact IT.',
     });
   }
   try {

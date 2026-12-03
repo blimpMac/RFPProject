@@ -166,7 +166,9 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes('findMatchingAuthAccount(users, email)'));
   assert.ok(recovery.includes(".eq('id', user.id)"));
   assert.ok(recovery.includes(".eq('active', true)"));
-  assert.ok(recovery.includes('db.auth.resetPasswordForEmail(account.email, { redirectTo })'));
+  assert.ok(recovery.includes("db.auth.admin.generateLink({\n    type: 'recovery'"));
+  assert.ok(recovery.includes('sendBrandedRecoveryEmail('));
+  assert.ok(recovery.includes('config.SMTP_USER'));
   assert.ok(recovery.includes("'https://greenlight-rfp.vercel.app/reset-password'"));
   assert.ok(app.includes('<Route path="/reset-password" element={<PasswordResetPage />} />'));
   assert.ok(app.includes('<Route path="/admin/reset-password" element={<PasswordResetPage />} />'));
@@ -204,7 +206,11 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(auditNotice.includes('no reset link, one-time code, or recovery token'));
   assert.ok(page.includes('If an active staff account uses this email'));
   assert.ok(recovery.includes('return json(200, receipt)'));
-  assert.match(recovery, /if \(error\) \{[\s\S]*?return json\(502,/);
+  assert.match(
+    recovery,
+    /if \(generated\.error \|\| !generated\.data\.properties\?\.action_link\)/,
+  );
+  assert.match(recovery, /if \(!recipientAccepted\) \{[\s\S]*?return json\(502,/);
   assert.ok(delivery.includes('sendMail'));
   assert.ok(template.includes('RFP Monitoring System'));
   assert.ok(template.includes('Reset my password'));
