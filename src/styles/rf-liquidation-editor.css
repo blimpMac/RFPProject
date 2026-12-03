@@ -116,9 +116,10 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.rf-entry-field .input:read-only {
-  color: #475569;
-  background: #edf1f6;
+.rf-entry-field .input.rf-entry-readonly {
+  color: #172033;
+  background: #fff;
+  cursor: default;
 }
 .rf-entry-field .input:focus-visible {
   outline: 0;
@@ -366,18 +367,6 @@
   font-size: 0.75rem;
   min-height: 2.35rem;
 }
-.rf-editor-help {
-  display: flex;
-  align-items: start;
-  gap: 0.4rem;
-  font-size: 0.73rem;
-  color: #596579;
-  margin-top: 0.65rem;
-}
-.rf-editor-help svg {
-  flex: none;
-  margin-top: 0.15rem;
-}
 .rf-editor-limit {
   font-size: 0.75rem;
   color: #a61b13;
@@ -574,6 +563,10 @@
 }
 .dark .rf-editor-steps strong {
   color: #c5dcf8;
+}
+.dark .rf-entry-field .input.rf-entry-readonly {
+  color: #f2f6fb;
+  background: #0a1422;
 }
 .dark .rf-editor-copy,
 .dark .rf-entry-row,

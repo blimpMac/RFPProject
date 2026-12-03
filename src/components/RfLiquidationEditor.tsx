@@ -1,4 +1,4 @@
-import { CheckCircle2, FileText, Info, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, FileText, Plus, Trash2 } from 'lucide-react';
 import {
   rfExpenseRowsPerForm,
   rfTotals,
@@ -141,7 +141,7 @@ function EntryField({
     <label className={`rf-entry-field ${className}`}>
       <span>{label}</span>
       <input
-        className="input"
+        className={`input${readOnly ? ' rf-entry-readonly' : ''}`}
         type={type}
         value={value}
         placeholder={placeholder}
@@ -237,8 +237,7 @@ export function RfLiquidationEditor({
           <strong>Enter the fund details</strong> and the cash count date.
         </li>
         <li>
-          <strong>List each expense from its receipt.</strong> Complete all six fields; the next row
-          appears when a row is complete. Enter N/A if there is no invoice or OR number.
+          <strong>List the expenses for this period.</strong>
         </li>
         <li>
           <strong>Add any uncleared cash advances</strong>, then review the totals and submit for
@@ -327,7 +326,6 @@ export function RfLiquidationEditor({
             <div className="rf-editor-copy-body">
               <div className="rf-editor-subheading">
                 <h5>Expense details</h5>
-                <span>Complete a row, then choose Add new entry for another expense.</span>
               </div>
               <div className="rf-entry-list">
                 {expenseRows.map((row, indexOnPage) => {
@@ -392,13 +390,6 @@ export function RfLiquidationEditor({
               {value.expenses.length >= capacity && (
                 <p className="rf-editor-limit">
                   Maximum {capacity} expense lines reached for this company form.
-                </p>
-              )}
-              {pageIndex === 0 && completeExpenseCount === 0 && (
-                <p className="rf-editor-help">
-                  <Info size={14} aria-hidden="true" />
-                  Complete all six fields to enable Add new entry. Write N/A for Invoice/OR if none
-                  applies.
                 </p>
               )}
               <div className="rf-editor-copy-subtotal">
