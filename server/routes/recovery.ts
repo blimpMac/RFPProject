@@ -44,7 +44,7 @@ async function findActiveAccount(db: Parameters<RouteHandler>[0]['db'], email: s
 }
 
 /** Public recovery endpoint; account lookup is rate-limited to reduce enumeration abuse. */
-export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, config }) => {
+export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db }) => {
   if (route !== 'auth/recover') return undefined;
   ensureMethod(event, 'POST');
   if ((event.body?.length ?? 0) > 1000) throw new HttpError(413, 'Request is too large.');
@@ -92,7 +92,7 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     });
   }
 
-  const redirectTo = new URL('/reset-password', config.SITE_URL).toString();
+  const redirectTo = 'https://greenlight-rfp.vercel.app/reset-password';
   const { error } = await db.auth.resetPasswordForEmail(account.email, { redirectTo });
   if (error) {
     const errorCode =
