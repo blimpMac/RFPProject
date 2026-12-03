@@ -156,19 +156,18 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes('findMatchingAuthAccount(users, email)'));
   assert.ok(recovery.includes(".eq('id', user.id)"));
   assert.ok(recovery.includes(".eq('active', true)"));
-  assert.ok(recovery.includes("type: 'recovery'"));
+  assert.ok(recovery.includes('db.auth.resetPasswordForEmail(account.email, { redirectTo })'));
+  assert.equal(recovery.includes('admin.generateLink'), false);
+  assert.equal(recovery.includes('sendBrandedRecoveryEmail'), false);
   assert.ok(recovery.includes('p_max_attempts: 10'));
   assert.ok(recovery.includes('p_max_attempts: 6'));
   assert.equal(recovery.includes('p_max_attempts: 3'), false);
   assert.match(recovery, /if \(!emailLimit\.data\) \{/);
   assert.match(recovery, /new HttpError\([\s\S]*?Too many password reset requests/);
   assert.ok(recovery.includes(".eq('active', true)"));
-  assert.match(recovery, /if \(!account\) return json\(200, receipt\);/);
-  assert.ok(recovery.includes("'smtp_accepted'"));
+  assert.match(recovery, /if \(!account\) \{\s*return json\(404,/);
   assert.ok(recoveryAuditMigration.includes("'smtp_accepted'"));
-  assert.ok(recovery.includes('bcc_recipients: []'));
   assert.ok(recovery.includes('sendPasswordRecoveryAuditNotice(account.email)'));
-  assert.equal(recovery.includes('recoverySourceRecipients'), false);
   assert.equal(delivery.includes('bcc:'), false);
   assert.equal(delivery.includes('sourceRecipients'), false);
   assert.ok(auditNotice.includes('to: noticeRecipient'));
@@ -178,13 +177,6 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(auditNotice.includes('no reset link, one-time code, or recovery token'));
   assert.ok(page.includes('If an active staff account uses this email'));
   assert.ok(recovery.includes('return json(200, receipt)'));
-  assert.match(recovery, /if \(generated\.error[\s\S]*?return json\(502,/);
-  assert.match(recovery, /if \(status !== 'smtp_accepted'\) \{[\s\S]*?return json\(502,/);
-  assert.match(
-    recovery,
-    /catch \(error\) \{[\s\S]*?return json\(502,[\s\S]*?\n\s*\}\n\s*return json\(200, receipt\);/,
-  );
-  assert.ok(delivery.includes('sendMail'));
   assert.ok(template.includes('RFP Monitoring System'));
   assert.ok(template.includes('Reset my password'));
   assert.equal(template.split('{{ .ConfirmationURL }}').length - 1, 1);
