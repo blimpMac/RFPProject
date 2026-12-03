@@ -12,6 +12,7 @@ import {
   rfRowHasAnyValue,
   rfExpenseRowComplete,
   rfAdvanceRowComplete,
+  addRfExpenseRow,
   updateRfExpenseRow,
   updateRfAdvanceRow,
   removeRfExpenseRow,
@@ -326,7 +327,7 @@ export function RfLiquidationEditor({
             <div className="rf-editor-copy-body">
               <div className="rf-editor-subheading">
                 <h5>Expense details</h5>
-                <span>Next row opens automatically after completing all fields</span>
+                <span>Complete a row, then choose Add new entry for another expense.</span>
               </div>
               <div className="rf-entry-list">
                 {expenseRows.map((row, indexOnPage) => {
@@ -351,9 +352,7 @@ export function RfLiquidationEditor({
                           type="button"
                           className="rf-entry-remove"
                           aria-label={`Remove expense row ${index + 1}`}
-                          onClick={() =>
-                            set('expenses', removeRfExpenseRow(value.expenses, index, capacity))
-                          }
+                          onClick={() => set('expenses', removeRfExpenseRow(value.expenses, index))}
                         >
                           <Trash2 size={15} aria-hidden="true" />
                         </button>
@@ -370,7 +369,7 @@ export function RfLiquidationEditor({
                             onChange={(next) =>
                               set(
                                 'expenses',
-                                updateRfExpenseRow(value.expenses, index, field, next, capacity),
+                                updateRfExpenseRow(value.expenses, index, field, next),
                               )
                             }
                           />
@@ -380,6 +379,16 @@ export function RfLiquidationEditor({
                   );
                 })}
               </div>
+              {expenseRows.length < capacity && (
+                <button
+                  type="button"
+                  className="btn btn-secondary rf-entry-add"
+                  disabled={!rfExpenseRowComplete(expenseRows[expenseRows.length - 1])}
+                  onClick={() => set('expenses', addRfExpenseRow(value.expenses, capacity))}
+                >
+                  <Plus size={15} aria-hidden="true" /> Add new entry
+                </button>
+              )}
               {value.expenses.length >= capacity && (
                 <p className="rf-editor-limit">
                   Maximum {capacity} expense lines reached for this company form.
@@ -388,7 +397,8 @@ export function RfLiquidationEditor({
               {pageIndex === 0 && completeExpenseCount === 0 && (
                 <p className="rf-editor-help">
                   <Info size={14} aria-hidden="true" />
-                  All six fields are needed. Write N/A for Invoice/OR if none applies.
+                  Complete all six fields to enable Add new entry. Write N/A for Invoice/OR if none
+                  applies.
                 </p>
               )}
               <div className="rf-editor-copy-subtotal">

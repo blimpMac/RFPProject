@@ -9,6 +9,7 @@ import {
   type RfLiquidation,
 } from '../../shared/utils/rf-liquidation.ts';
 import {
+  addRfExpenseRow,
   blankRfAdvance,
   blankRfExpense,
   removeRfExpenseRow,
@@ -113,7 +114,7 @@ test('validation rejects data beyond the single workbook sheet', () => {
   );
 });
 
-test('expense editor adds one blank row and obeys a company-specific limit', () => {
+test('expense editor adds rows on request and obeys a company-specific limit', () => {
   const entries = [
     ['date', '2026-11-06'],
     ['invoiceOrNo', 'OR-0082'],
@@ -123,13 +124,16 @@ test('expense editor adds one blank row and obeys a company-specific limit', () 
     ['amount', '157.25'],
   ] as const;
   let rows = [blankRfExpense()];
-  for (const [field, value] of entries) rows = updateRfExpenseRow(rows, 0, field, value, 2);
+  for (const [field, value] of entries) rows = updateRfExpenseRow(rows, 0, field, value);
+  assert.equal(rows.length, 1, 'typing does not add rows automatically');
+  rows = addRfExpenseRow(rows, 2);
   assert.equal(rows.length, 2);
   assert.equal(rfExpenseRowComplete(rows[0]), true);
-  for (const [field, value] of entries) rows = updateRfExpenseRow(rows, 1, field, value, 2);
+  for (const [field, value] of entries) rows = updateRfExpenseRow(rows, 1, field, value);
   assert.equal(rows.length, 2, 'the form must not create a third row');
-  rows = removeRfExpenseRow(rows, 0, 2);
-  assert.equal(rows.length, 2, 'removal preserves a blank entry row within the limit');
+  assert.equal(addRfExpenseRow(rows, 2).length, 2, 'the maximum prevents another row');
+  rows = removeRfExpenseRow(rows, 0);
+  assert.equal(rows.length, 1, 'removal does not create another placeholder');
 });
 
 test('advance editor permits exactly two complete form rows', () => {

@@ -1,6 +1,4 @@
-/** Automatic, bounded RF form row creation shared by the editor and tests.
- * The final empty row is an editing placeholder; only nonempty rows are saved.
- */
+/** Bounded RF form row helpers shared by the editor and tests. Empty rows are not saved. */
 export type RfExpenseDraftRow = {
   date: string;
   invoiceOrNo: string;
@@ -36,8 +34,12 @@ export function rfRowHasAnyValue(row: object): boolean {
 }
 const hasValidMoney = (value: string): boolean => {
   const number = Number(value);
-  return value.trim() !== '' && Number.isFinite(number) && number > 0 &&
-    Math.abs(Math.round(number * 100) - number * 100) < 0.00001;
+  return (
+    value.trim() !== '' &&
+    Number.isFinite(number) &&
+    number > 0 &&
+    Math.abs(Math.round(number * 100) - number * 100) < 0.00001
+  );
 };
 export function rfExpenseRowComplete(row: RfExpenseDraftRow): boolean {
   return !!(
@@ -50,35 +52,23 @@ export function rfExpenseRowComplete(row: RfExpenseDraftRow): boolean {
   );
 }
 export function rfAdvanceRowComplete(row: RfAdvanceDraftRow): boolean {
-  return !!(
-    row.date &&
-    row.name.trim() &&
-    row.purpose.trim() &&
-    hasValidMoney(row.amount)
-  );
+  return !!(row.date && row.name.trim() && row.purpose.trim() && hasValidMoney(row.amount));
 }
-function insertFollowingBlank<T>(
-  rows: T[],
-  index: number,
-  complete: (row: T) => boolean,
-  blank: () => T,
-  maximum: number,
-): T[] {
-  if (index === rows.length - 1 && rows.length < maximum && complete(rows[index])) {
-    return [...rows, blank()];
-  }
-  return rows;
+export function addRfExpenseRow(
+  rows: RfExpenseDraftRow[],
+  maximum = RF_MAX_EXPENSE_ROWS,
+): RfExpenseDraftRow[] {
+  if (rows.length >= maximum || !rfExpenseRowComplete(rows[rows.length - 1])) return rows;
+  return [...rows, blankRfExpense()];
 }
 export function updateRfExpenseRow(
   rows: RfExpenseDraftRow[],
   index: number,
   field: keyof RfExpenseDraftRow,
   value: string,
-  maximum = RF_MAX_EXPENSE_ROWS,
 ): RfExpenseDraftRow[] {
   if (index < 0 || index >= rows.length) return rows;
-  const updated = rows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
-  return insertFollowingBlank(updated, index, rfExpenseRowComplete, blankRfExpense, maximum);
+  return rows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
 }
 export function updateRfAdvanceRow(
   rows: RfAdvanceDraftRow[],
@@ -88,24 +78,28 @@ export function updateRfAdvanceRow(
 ): RfAdvanceDraftRow[] {
   if (index < 0 || index >= rows.length) return rows;
   const updated = rows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
-  return insertFollowingBlank(updated, index, rfAdvanceRowComplete, blankRfAdvance, RF_MAX_ADVANCE_ROWS);
+  if (
+    index === rows.length - 1 &&
+    rows.length < RF_MAX_ADVANCE_ROWS &&
+    rfAdvanceRowComplete(updated[index])
+  ) {
+    return [...updated, blankRfAdvance()];
+  }
+  return updated;
 }
-export function removeRfExpenseRow(
-  rows: RfExpenseDraftRow[],
-  index: number,
-  maximum = RF_MAX_EXPENSE_ROWS,
-): RfExpenseDraftRow[] {
+export function removeRfExpenseRow(rows: RfExpenseDraftRow[], index: number): RfExpenseDraftRow[] {
+  if (index < 0 || index >= rows.length) return rows;
   const remaining = rows.filter((_, i) => i !== index);
   if (!remaining.length) return [blankRfExpense()];
-  if (rfExpenseRowComplete(remaining[remaining.length - 1]) && remaining.length < maximum) {
-    return [...remaining, blankRfExpense()];
-  }
   return remaining;
 }
 export function removeRfAdvanceRow(rows: RfAdvanceDraftRow[], index: number): RfAdvanceDraftRow[] {
   const remaining = rows.filter((_, i) => i !== index);
   if (!remaining.length) return [];
-  if (rfAdvanceRowComplete(remaining[remaining.length - 1]) && remaining.length < RF_MAX_ADVANCE_ROWS) {
+  if (
+    rfAdvanceRowComplete(remaining[remaining.length - 1]) &&
+    remaining.length < RF_MAX_ADVANCE_ROWS
+  ) {
     return [...remaining, blankRfAdvance()];
   }
   return remaining;
