@@ -85,7 +85,8 @@ If you did not request this, ignore this email. Never share your password or rec
  */
 export async function sendPasswordRecoveryAuditNotice(recipientEmail: string): Promise<void> {
   const { config: c, from, transport } = createRecoveryTransport();
-  const noticeRecipient = c.SMTP_USER.trim().toLowerCase();
+  const noticeRecipient = c.SMTP_USER?.trim().toLowerCase();
+  if (!noticeRecipient) throw new Error('Password recovery notification mailbox is not configured.');
 
   try {
     const result = await transport.sendMail({
