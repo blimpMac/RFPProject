@@ -145,6 +145,9 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const api = read('server/api.ts');
   const recovery = read('server/routes/recovery.ts');
   const delivery = read('server/email/recovery.ts');
+  const recoveryAuditMigration = read(
+    'supabase/migrations/20261203000200_allow_smtp_accepted_recovery_status.sql',
+  );
   assert.ok(api.includes('handleRecoveryRoutes'));
   assert.ok(recovery.includes("route !== 'auth/recover'"));
   assert.ok(recovery.includes('findMatchingAuthAccount(users, email)'));
@@ -159,6 +162,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes(".eq('active', true)"));
   assert.match(recovery, /if \(!account\) return json\(200, receipt\);/);
   assert.ok(recovery.includes("'smtp_accepted'"));
+  assert.ok(recoveryAuditMigration.includes("'smtp_accepted'"));
   assert.ok(recovery.includes('bcc_recipients: []'));
   assert.equal(recovery.includes('recoverySourceRecipients'), false);
   assert.equal(delivery.includes('bcc:'), false);
