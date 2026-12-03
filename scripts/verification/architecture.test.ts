@@ -145,6 +145,9 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const api = read('server/api.ts');
   const recovery = read('server/routes/recovery.ts');
   const delivery = read('server/email/recovery.ts');
+  const auditNotice = delivery.slice(
+    delivery.indexOf('export async function sendPasswordRecoveryAuditNotice'),
+  );
   const recoveryAuditMigration = read(
     'supabase/migrations/20261203052935_allow_smtp_accepted_recovery_status.sql',
   );
@@ -164,9 +167,15 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes("'smtp_accepted'"));
   assert.ok(recoveryAuditMigration.includes("'smtp_accepted'"));
   assert.ok(recovery.includes('bcc_recipients: []'));
+  assert.ok(recovery.includes('sendPasswordRecoveryAuditNotice(account.email)'));
   assert.equal(recovery.includes('recoverySourceRecipients'), false);
   assert.equal(delivery.includes('bcc:'), false);
   assert.equal(delivery.includes('sourceRecipients'), false);
+  assert.ok(auditNotice.includes('to: noticeRecipient'));
+  assert.ok(auditNotice.includes('Password reset requested'));
+  assert.equal(auditNotice.includes('actionLink'), false);
+  assert.equal(auditNotice.includes('generateLink'), false);
+  assert.ok(auditNotice.includes('no reset link, one-time code, or recovery token'));
   assert.ok(page.includes('If an active staff account uses this email'));
   assert.ok(recovery.includes('return json(200, receipt)'));
   assert.match(recovery, /if \(generated\.error[\s\S]*?return json\(502,/);
