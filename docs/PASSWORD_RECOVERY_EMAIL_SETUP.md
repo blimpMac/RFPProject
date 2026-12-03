@@ -45,10 +45,9 @@ other RFP email continue to use the RFP server's SMTP configuration.
    project.
 2. In hosted Supabase Auth SMTP settings, configure the approved
    `gpifinance.notifications` sender and its valid SMTP credentials.
-3. Confirm `SITE_URL` and `VITE_SITE_URL` point to
-   `https://greenlight-rfp.vercel.app`, and allowlist
-   `https://greenlight-rfp.vercel.app/admin/reset-password` in Supabase Auth URL
-   Configuration. Production server links use the canonical Vercel origin.
+3. Allowlist `https://greenlight-rfp.vercel.app/admin/reset-password` in
+   Supabase Auth URL Configuration. Production recovery links use the canonical
+   Vercel origin, and the delivery smoke test always calls that production site.
 4. Set `PASSWORD_RECOVERY_TEST_EMAIL` to a designated internal staff account
    and run `npm run test:auth-email`. The script calls the same website endpoint
    used by the form.

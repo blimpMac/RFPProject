@@ -1,12 +1,10 @@
 import process from 'node:process';
 
 const recipient = process.env.PASSWORD_RECOVERY_TEST_EMAIL?.trim() || process.argv[2]?.trim();
-const siteUrl = process.env.SITE_URL || process.env.VITE_SITE_URL;
+const siteUrl = 'https://greenlight-rfp.vercel.app';
 
-if (!recipient || !siteUrl) {
-  throw new Error(
-    'Set PASSWORD_RECOVERY_TEST_EMAIL (or pass an email argument) and SITE_URL to test password recovery.',
-  );
+if (!recipient) {
+  throw new Error('Set PASSWORD_RECOVERY_TEST_EMAIL or pass an email argument to test recovery.');
 }
 
 const origin = new URL(siteUrl);

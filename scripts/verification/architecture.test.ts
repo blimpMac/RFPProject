@@ -143,6 +143,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(page.includes("fetch('/api/auth/recover'"));
   assert.ok(recoverySmoke.includes("new URL('/api/auth/recover', origin)"));
   assert.ok(recoverySmoke.includes('PASSWORD_RECOVERY_TEST_EMAIL'));
+  assert.ok(recoverySmoke.includes("'https://greenlight-rfp.vercel.app'"));
   assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
