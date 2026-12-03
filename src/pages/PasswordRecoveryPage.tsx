@@ -78,7 +78,7 @@ export function PasswordRecoveryPage() {
       title={sent ? 'Request submitted' : 'Forgot your password?'}
       description={
         sent
-          ? 'This page cannot confirm that a reset email was sent or delivered. A recovery link is generated only when the address exactly matches an active RFP staff account.'
+          ? 'If an active staff account uses this email, a reset link is on its way. Check your inbox and spam folder.'
           : 'Enter the exact work email address registered to your active RFP staff account. We will send a secure link if the address matches.'
       }
     >
@@ -90,13 +90,10 @@ export function PasswordRecoveryPage() {
           >
             <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-[#8af1d8]" aria-hidden="true" />
             <div>
-              <p className="font-semibold text-[#d5fff2]">Request received — email not confirmed</p>
+              <p className="font-semibold text-[#d5fff2]">Check your email</p>
               <p className="mt-1 text-sm leading-6 text-slate-200">
-                A reset link is generated only for the exact email address saved on an active RFP
-                staff profile. Unknown or inactive addresses receive the same confirmation for
-                security, but no link is generated. Check Spam and All Mail. If nothing arrives,
-                contact IT to verify your registered email address and check the SMTP acceptance
-                record. SMTP acceptance does not guarantee Inbox delivery.
+                If an active staff account uses this address, you will receive a password reset
+                link. Check your inbox and spam folder.
               </p>
             </div>
           </div>

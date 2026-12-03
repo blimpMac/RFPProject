@@ -137,7 +137,8 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const authConfig = read('supabase/config.toml');
 
   assert.ok(page.includes('RFP Monitoring System'));
-  assert.ok(page.includes('Request received — email not confirmed'));
+  assert.ok(page.includes('Check your email'));
+  assert.ok(page.includes('Check your inbox and spam folder'));
   assert.ok(page.includes("fetch('/api/auth/recover'"));
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
@@ -146,21 +147,23 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const delivery = read('server/email/recovery.ts');
   assert.ok(api.includes('handleRecoveryRoutes'));
   assert.ok(recovery.includes("route !== 'auth/recover'"));
+  assert.ok(recovery.includes('findMatchingAuthAccount(users, email)'));
+  assert.ok(recovery.includes(".eq('id', user.id)"));
+  assert.ok(recovery.includes(".eq('active', true)"));
   assert.ok(recovery.includes("type: 'recovery'"));
   assert.ok(recovery.includes('p_max_attempts: 10'));
   assert.ok(recovery.includes('p_max_attempts: 6'));
   assert.equal(recovery.includes('p_max_attempts: 3'), false);
   assert.match(recovery, /if \(!emailLimit\.data\) \{/);
   assert.match(recovery, /new HttpError\([\s\S]*?Too many password reset requests/);
-  assert.ok(recovery.includes("eq('active', true)"));
-  assert.match(recovery, /if \(!profile\.data\) return json\(200, receipt\);/);
+  assert.ok(recovery.includes(".eq('active', true)"));
+  assert.match(recovery, /if \(!account\) return json\(200, receipt\);/);
   assert.ok(recovery.includes("'smtp_accepted'"));
   assert.ok(recovery.includes('bcc_recipients: []'));
   assert.equal(recovery.includes('recoverySourceRecipients'), false);
   assert.equal(delivery.includes('bcc:'), false);
   assert.equal(delivery.includes('sourceRecipients'), false);
-  assert.ok(page.includes('exactly matches an active RFP staff account'));
-  assert.ok(page.includes('SMTP acceptance does not guarantee Inbox delivery'));
+  assert.ok(page.includes('If an active staff account uses this email'));
   assert.ok(recovery.includes('return json(200, receipt)'));
   assert.match(recovery, /if \(generated\.error[\s\S]*?return json\(502,/);
   assert.match(recovery, /if \(status !== 'smtp_accepted'\) \{[\s\S]*?return json\(502,/);

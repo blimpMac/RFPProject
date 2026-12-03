@@ -3,6 +3,7 @@ import { clientHash } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
 import { sendBrandedRecoveryEmail } from '../email/recovery.js';
 import { recoveryFromAddress } from '../email/recovery-template.js';
+import { findMatchingAuthAccount } from '../lib/recovery-account.js';
 import type { RouteHandler } from './context.js';
 
 const inputSchema = z
@@ -14,8 +15,34 @@ const inputSchema = z
 const receipt = {
   ok: true,
   message:
-    'If this address matches an active RFP staff account, the recovery request will be processed. Inbox delivery is not confirmed by this response.',
+    'If an active staff account uses this address, a reset link is on its way. Check your inbox and spam folder.',
 };
+
+async function findActiveAccount(db: Parameters<RouteHandler>[0]['db'], email: string) {
+  for (let page = 1; page <= 100; page += 1) {
+    const result = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (result.error) {
+      throw new HttpError(503, 'Password recovery is temporarily unavailable. Please try again.');
+    }
+
+    const users = result.data.users;
+    const user = findMatchingAuthAccount(users, email);
+    if (user?.email) {
+      const profile = await db
+        .from('profiles')
+        .select('id')
+        .eq('id', user.id)
+        .eq('active', true)
+        .maybeSingle();
+      if (profile.error) throw profile.error;
+      return profile.data ? { id: user.id, email: user.email.trim() } : null;
+    }
+
+    if (users.length < 1000) return null;
+  }
+
+  throw new HttpError(503, 'The account directory could not be checked. Please contact IT.');
+}
 
 /** The public endpoint never reveals account existence or sends links to the browser. */
 export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, config }) => {
@@ -59,21 +86,15 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     );
   }
 
-  // Only existing ACTIVE staff accounts may receive recovery links.
-  // Unknown/inactive addresses receive the same response and no email.
-  const profile = await db
-    .from('profiles')
-    .select('id')
-    .eq('email', email)
-    .eq('active', true)
-    .maybeSingle();
-  if (profile.error) throw profile.error;
-  if (!profile.data) return json(200, receipt);
+  // Auth owns the canonical login email. Require an active staff profile by
+  // Auth user ID so stale/case-different profile emails do not hide real users.
+  const account = await findActiveAccount(db, email);
+  if (!account) return json(200, receipt);
 
   const redirectTo = new URL('/admin/reset-password', config.SITE_URL).toString();
   const generated = await db.auth.admin.generateLink({
     type: 'recovery',
-    email,
+    email: account.email,
     options: { redirectTo },
   });
   if (generated.error || !generated.data.properties?.action_link) {
@@ -92,8 +113,8 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   const auditInsert = await db
     .from('password_recovery_delivery_logs')
     .insert({
-      user_id: profile.data.id,
-      recipient_email: email,
+      user_id: account.id,
+      recipient_email: account.email,
       smtp_user: config.SMTP_USER,
       from_email: fromAddress,
       // Recovery links are confidential: no finance/source mailbox BCC.
@@ -111,9 +132,12 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   }
 
   try {
-    const delivery = await sendBrandedRecoveryEmail(email, generated.data.properties.action_link);
+    const delivery = await sendBrandedRecoveryEmail(
+      account.email,
+      generated.data.properties.action_link,
+    );
     const accepted = new Set(delivery.acceptedRecipients);
-    const recipientAccepted = accepted.has(email);
+    const recipientAccepted = accepted.has(account.email.toLowerCase());
     // SMTP acceptance confirms the receiving mail server accepted the message,
     // not that it reached the recipient's Inbox. Keep that distinction in the audit.
     const status = recipientAccepted ? 'smtp_accepted' : 'failed';
