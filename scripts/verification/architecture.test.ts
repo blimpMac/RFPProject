@@ -146,7 +146,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   const recovery = read('server/routes/recovery.ts');
   const delivery = read('server/email/recovery.ts');
   const recoveryAuditMigration = read(
-    'supabase/migrations/20261203000200_allow_smtp_accepted_recovery_status.sql',
+    'supabase/migrations/20261203052935_allow_smtp_accepted_recovery_status.sql',
   );
   assert.ok(api.includes('handleRecoveryRoutes'));
   assert.ok(recovery.includes("route !== 'auth/recover'"));
