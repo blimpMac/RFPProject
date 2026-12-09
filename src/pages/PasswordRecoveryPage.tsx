@@ -1,14 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  Mail,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { Button, Spinner } from '../components/ui';
 import { supabase } from '../lib/supabase';
 
@@ -25,10 +17,7 @@ function RecoveryLayout({
 }) {
   return (
     <main className="relative isolate flex min-h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#071724] px-3 py-7 text-slate-100 sm:px-6 sm:py-10">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[#1d897c]/15 blur-3xl" />
         <div className="absolute -bottom-32 -right-24 h-80 w-80 rounded-full bg-[#3c708e]/10 blur-3xl" />
       </div>
