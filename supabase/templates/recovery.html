@@ -34,11 +34,11 @@
                 <p style="margin:0 0 10px;color:#167b70;font-size:11px;font-weight:800;letter-spacing:1.7px;text-transform:uppercase;">Account security</p>
                 <h1 style="margin:0 0 16px;font-size:27px;line-height:34px;font-weight:700;letter-spacing:-0.5px;color:#102a3a;">Reset your password</h1>
                 <p style="margin:0 0 14px;font-size:15px;line-height:24px;color:#40596b;">We received a request to reset the password for your RFP Monitoring System account.</p>
-                <p style="margin:0 0 28px;font-size:15px;line-height:24px;color:#40596b;">Click the button below to securely create a new password.</p>
+                <p style="margin:0 0 28px;font-size:15px;line-height:24px;color:#40596b;">Open the secure reset page below, then confirm the request before choosing a new password.</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td bgcolor="#156b62" style="border-radius:9px;">
-                      <a href="{{ .ConfirmationURL }}" style="display:inline-block;border-radius:9px;padding:15px 26px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;" target="_blank" rel="noopener noreferrer">Reset my password</a>
+                      <a href="https://greenlight-rfp.vercel.app/reset-password#token_hash={{ .TokenHash }}&amp;type=recovery" style="display:inline-block;border-radius:9px;padding:15px 26px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;" target="_blank" rel="noopener noreferrer">Reset my password</a>
                     </td>
                   </tr>
                 </table>

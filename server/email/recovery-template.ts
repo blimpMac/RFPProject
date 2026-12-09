@@ -9,6 +9,24 @@ function escapeAttribute(value: string) {
     .replaceAll('>', '&gt;');
 }
 
+const recoveryOrigin = 'https://greenlight-rfp.vercel.app';
+
+/**
+ * Build a first-party recovery URL. The token lives in the URL fragment, so
+ * email scanners can fetch the landing page without sending the token to the
+ * server or consuming it at Supabase.
+ */
+export function buildRecoveryUrl(tokenHash: string) {
+  const token = tokenHash.trim();
+  if (!token || token.length > 512) {
+    throw new Error('A valid recovery token is required.');
+  }
+
+  const url = new URL('/reset-password', recoveryOrigin);
+  url.hash = new URLSearchParams({ token_hash: token, type: 'recovery' }).toString();
+  return url.toString();
+}
+
 /** Parse a plain mailbox address or a standard "Display Name <address>" value. */
 function mailboxAddress(value: string) {
   const bracketed = value.match(/<([^<>\s]+@[^<>\s]+)>/);
@@ -24,9 +42,18 @@ export function recoveryFromAddress(configuredFrom: string) {
   return { name: 'Greenlight RFP', address: mailboxAddress(configuredFrom) };
 }
 
-export function renderRecoveryEmail(actionLink: string) {
-  const link = new URL(actionLink);
-  if (link.protocol !== 'https:') throw new Error('An HTTPS recovery URL is required.');
+export function renderRecoveryEmail(recoveryUrl: string) {
+  const link = new URL(recoveryUrl);
+  const params = new URLSearchParams(link.hash.replace(/^#/, ''));
+  if (
+    link.protocol !== 'https:' ||
+    link.origin !== recoveryOrigin ||
+    link.pathname !== '/reset-password' ||
+    params.get('type') !== 'recovery' ||
+    !params.get('token_hash')
+  ) {
+    throw new Error('A valid Greenlight RFP recovery URL is required.');
+  }
   const safeLink = escapeAttribute(link.toString());
 
   return `<!doctype html>
@@ -44,7 +71,7 @@ export function renderRecoveryEmail(actionLink: string) {
             <p style="margin:0 0 10px;color:#167b70;font-size:11px;font-weight:800;letter-spacing:1.7px;text-transform:uppercase">Account security</p>
             <h1 style="margin:0 0 16px;font-size:27px;line-height:34px;color:#102a3a">Reset your password</h1>
             <p style="margin:0 0 14px;font-size:15px;line-height:24px;color:#40596b">We received a request to reset the password for your Greenlight RFP account.</p>
-            <p style="margin:0 0 28px;font-size:15px;line-height:24px;color:#40596b">Use the button below to securely create a new password.</p>
+            <p style="margin:0 0 28px;font-size:15px;line-height:24px;color:#40596b">Use the button below to open the secure reset page. You will confirm the request there before choosing a new password.</p>
             <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:9px;background:#156b62">
               <a href="${safeLink}" style="display:inline-block;border-radius:9px;padding:15px 26px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none" target="_blank" rel="noopener noreferrer">Reset my password</a>
             </td></tr></table>

@@ -138,6 +138,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
     rewrites: { source: string; destination: string }[];
   };
   const template = read('supabase/templates/recovery.html');
+  const appRecoveryTemplate = read('server/email/recovery-template.ts');
   const authConfig = read('supabase/config.toml');
   const recoverySmoke = read('scripts/verification/send-auth-recovery-tests.ts');
 
@@ -151,6 +152,11 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
+  assert.ok(page.includes('supabase.auth.verifyOtp'));
+  assert.ok(page.includes('token_hash: tokenHash'));
+  assert.ok(page.includes("type: 'recovery'"));
+  assert.ok(page.includes('awaiting-confirmation'));
+  assert.ok(page.includes('Verify recovery link'));
   const api = read('server/api.ts');
   const serverConfig = read('server/lib/config.ts');
   const recovery = read('server/routes/recovery.ts');
@@ -170,7 +176,8 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes('sendBrandedRecoveryEmail('));
   assert.ok(recovery.includes('config.SMTP_USER'));
   assert.ok(recovery.includes("'https://greenlight-rfp.vercel.app/reset-password'"));
-  assert.ok(recovery.includes("actionLink.searchParams.set('redirect_to', redirectTo)"));
+  assert.ok(recovery.includes('generated.data.properties?.hashed_token'));
+  assert.ok(recovery.includes('const recoveryUrl = buildRecoveryUrl(tokenHash)'));
   assert.ok(app.includes('<Route path="/reset-password" element={<PasswordResetPage />} />'));
   assert.ok(app.includes('<Route path="/admin/reset-password" element={<PasswordResetPage />} />'));
   assert.ok(
@@ -207,15 +214,18 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(auditNotice.includes('no reset link, one-time code, or recovery token'));
   assert.ok(page.includes('If an active staff account uses this email'));
   assert.ok(recovery.includes('return json(200, receipt)'));
-  assert.match(
-    recovery,
-    /if \(generated\.error \|\| !generated\.data\.properties\?\.action_link\)/,
-  );
+  assert.match(recovery, /if \(generated\.error \|\| !tokenHash\)/);
   assert.match(recovery, /if \(!recipientAccepted\) \{[\s\S]*?return json\(502,/);
   assert.ok(delivery.includes('sendMail'));
   assert.ok(template.includes('RFP Monitoring System'));
   assert.ok(template.includes('Reset my password'));
-  assert.equal(template.split('{{ .ConfirmationURL }}').length - 1, 1);
+  assert.ok(template.includes('{{ .TokenHash }}'));
+  assert.ok(template.includes('https://greenlight-rfp.vercel.app/reset-password#token_hash='));
+  assert.equal(template.includes('{{ .ConfirmationURL }}'), false);
+  assert.ok(appRecoveryTemplate.includes('buildRecoveryUrl'));
+  assert.ok(appRecoveryTemplate.includes('token_hash'));
+  assert.ok(appRecoveryTemplate.includes('confirm the request there'));
+  assert.ok(!appRecoveryTemplate.includes('supabase.co/auth/v1/verify'));
   assert.match(template, /Didn't request this\?/);
   assert.match(authConfig, /\[auth\.email\.template\.recovery\]/);
   assert.ok(authConfig.includes('supabase/templates/recovery.html'));

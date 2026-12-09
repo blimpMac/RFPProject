@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { clientHash } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
 import { sendBrandedRecoveryEmail, sendPasswordRecoveryAuditNotice } from '../email/recovery.js';
-import { recoveryFromAddress } from '../email/recovery-template.js';
+import { buildRecoveryUrl, recoveryFromAddress } from '../email/recovery-template.js';
 import { findMatchingAuthAccount } from '../lib/recovery-account.js';
 import type { RouteHandler } from './context.js';
 
@@ -106,9 +106,10 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     email: account.email,
     options: { redirectTo },
   });
-  if (generated.error || !generated.data.properties?.action_link) {
-    console.warn('RFP password recovery link generation failed.', {
-      code: generated.error?.code || 'missing_action_link',
+  const tokenHash = generated.data.properties?.hashed_token;
+  if (generated.error || !tokenHash) {
+    console.warn('RFP password recovery token generation failed.', {
+      code: generated.error?.code || 'missing_hashed_token',
     });
     return json(502, {
       ok: false,
@@ -116,11 +117,10 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     });
   }
 
-  // Supabase may retain its project-level Site URL in the generated action link
-  // even when redirectTo is supplied. Force the production callback on the
-  // final one-time link so a stale localhost Site URL cannot leak into emails.
-  const actionLink = new URL(generated.data.properties.action_link);
-  actionLink.searchParams.set('redirect_to', redirectTo);
+  // The email links to our own page. It verifies the one-time token only after
+  // the user presses the confirmation button, preventing mail scanners from
+  // consuming Supabase's single-use verification URL before the user opens it.
+  const recoveryUrl = buildRecoveryUrl(tokenHash);
 
   const fromAddress = recoveryFromAddress(config.SMTP_FROM_EMAIL).address;
   const auditInsert = await db
@@ -141,7 +141,7 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   }
 
   try {
-    const delivery = await sendBrandedRecoveryEmail(account.email, actionLink.toString());
+    const delivery = await sendBrandedRecoveryEmail(account.email, recoveryUrl);
     const recipientAccepted = delivery.acceptedRecipients.includes(account.email.toLowerCase());
     if (auditId !== null) {
       const updated = await db
