@@ -1,8 +1,42 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { Button, Spinner } from '../components/ui';
 import { supabase } from '../lib/supabase';
+
+type RecoveryVerificationResult = { ok: true } | { ok: false; message: string };
+
+// Share an in-flight verification across React StrictMode's development
+// remount so the one-time token is never submitted twice by the same page.
+const recoveryVerificationRequests = new Map<string, Promise<RecoveryVerificationResult>>();
+
+function verifyRecoveryToken(tokenHash: string): Promise<RecoveryVerificationResult> {
+  const existing = recoveryVerificationRequests.get(tokenHash);
+  if (existing) return existing;
+
+  const request = supabase.auth
+    .verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+    .then(({ data, error }) => {
+      if (error) return { ok: false as const, message: error.message };
+      if (!data.session) {
+        return {
+          ok: false as const,
+          message: 'The recovery link could not be verified. Request a new reset email.',
+        };
+      }
+      return { ok: true as const };
+    })
+    .catch((cause: unknown) => ({
+      ok: false as const,
+      message:
+        cause instanceof Error
+          ? cause.message
+          : 'The recovery link could not be verified. Request a new reset email.',
+    }));
+
+  recoveryVerificationRequests.set(tokenHash, request);
+  return request;
+}
 
 function RecoveryLayout({
   title,
@@ -200,15 +234,10 @@ export function PasswordRecoveryPage() {
 }
 
 export function PasswordResetPage() {
-  const [recoveryStatus, setRecoveryStatus] = useState<
-    'checking' | 'awaiting-confirmation' | 'ready' | 'invalid'
-  >(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    return hash.get('type') === 'recovery' && hash.has('token_hash')
-      ? 'awaiting-confirmation'
-      : 'checking';
-  });
-  const [verificationBusy, setVerificationBusy] = useState(false);
+  const navigate = useNavigate();
+  const [recoveryStatus, setRecoveryStatus] = useState<'checking' | 'ready' | 'invalid'>(
+    'checking',
+  );
   const [verificationError, setVerificationError] = useState('');
   const recoveryEventSeen = useRef(false);
 
@@ -216,11 +245,25 @@ export function PasswordResetPage() {
     let active = true;
     const params = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const hasDeferredRecoveryToken =
-      hash.get('type') === 'recovery' && Boolean(hash.get('token_hash'));
+    const tokenHash = hash.get('token_hash');
 
-    // Do not verify on page load: email security scanners may prefetch this page.
-    if (hasDeferredRecoveryToken) {
+    // The email link already represents the user's explicit action. Verify the
+    // fragment token immediately so the password form appears without another
+    // confirmation button. The token stays out of the HTTP request URL.
+    if (hash.get('type') === 'recovery' && tokenHash) {
+      setRecoveryStatus('checking');
+      void verifyRecoveryToken(tokenHash).then((result) => {
+        if (!active) return;
+        if (result.ok) {
+          setRecoveryStatus('ready');
+          window.history.replaceState({}, document.title, '/reset-password');
+        } else {
+          setVerificationError(result.message);
+          setRecoveryStatus('invalid');
+          window.history.replaceState({}, document.title, '/reset-password');
+        }
+      });
+
       return () => {
         active = false;
       };
@@ -229,7 +272,7 @@ export function PasswordResetPage() {
     const recoveryMarker =
       params.has('code') || params.get('type') === 'recovery' || hash.get('type') === 'recovery';
 
-    // Keep compatibility with existing PKCE and Supabase callback links.
+    // Keep compatibility with existing PKCE and older Supabase callback links.
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY' && session) {
@@ -258,48 +301,12 @@ export function PasswordResetPage() {
     };
   }, []);
 
-  const verifyRecovery = async () => {
-    if (verificationBusy) return;
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const tokenHash = hash.get('token_hash');
-    if (hash.get('type') !== 'recovery' || !tokenHash) {
-      setVerificationError('This recovery link is incomplete. Request a new password reset email.');
-      setRecoveryStatus('invalid');
-      return;
-    }
-
-    setVerificationBusy(true);
-    setVerificationError('');
-    try {
-      const { data, error: authError } = await supabase.auth.verifyOtp({
-        token_hash: tokenHash,
-        type: 'recovery',
-      });
-      if (authError) throw authError;
-      if (!data.session) {
-        throw new Error('The recovery link could not be verified. Request a new one.');
-      }
-      setRecoveryStatus('ready');
-      window.history.replaceState({}, document.title, '/reset-password');
-    } catch (cause) {
-      setVerificationError(
-        cause instanceof Error
-          ? cause.message
-          : 'This recovery link is invalid or expired. Request a new one.',
-      );
-      setRecoveryStatus('invalid');
-    } finally {
-      setVerificationBusy(false);
-    }
-  };
-
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -321,13 +328,12 @@ export function PasswordResetPage() {
       if (authError) throw authError;
       // Password update is the success criterion. A local sign-out failure must
       // never turn a successful password change into a misleading error.
-      setDone(true);
-      window.history.replaceState({}, document.title, '/reset-password');
       try {
         await supabase.auth.signOut({ scope: 'local' });
       } catch {
-        // The password is already updated; the user can still proceed to login.
+        // The password is already updated; still send the user to the login page.
       }
+      navigate('/admin/login?password-reset=success', { replace: true });
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -352,60 +358,17 @@ export function PasswordResetPage() {
               : 'Create a new password'
       }
       description={
-        done
-          ? 'Your RFP account password has been changed. Sign in again using your new password.'
-          : recoveryStatus === 'invalid'
-            ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
-            : recoveryStatus === 'awaiting-confirmation'
-              ? 'Your reset link is ready. Confirm it below when you are ready to choose a new password.'
-              : 'Set a new password to restore access to your RFP Monitoring System account.'
+        recoveryStatus === 'invalid'
+          ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
+          : 'Set a new password to restore access to your RFP Monitoring System account.'
       }
     >
-      {done ? (
-        <div className="mt-6 space-y-5">
-          <div
-            role="status"
-            className="flex items-center gap-3 rounded-xl border border-[#256e66] bg-[#12382f] p-4 text-[#d5fff2]"
-          >
-            <CheckCircle2 size={22} aria-hidden="true" />
-            <p className="font-semibold">Your password has been reset successfully.</p>
-          </div>
-          <Link
-            to="/admin/login"
-            className="btn btn-primary focus-ring flex w-full items-center justify-center"
-          >
-            Continue to Staff Login
-          </Link>
-        </div>
-      ) : recoveryStatus === 'checking' ? (
+      {recoveryStatus === 'checking' ? (
         <div
           className="mt-6 flex items-center gap-3 rounded-xl border border-[#304c5e] bg-[#142b3a] p-4 text-sm text-slate-200"
           role="status"
         >
           <Spinner label="Verifying recovery link" />
-        </div>
-      ) : recoveryStatus === 'awaiting-confirmation' ? (
-        <div className="mt-6 space-y-5">
-          <p
-            className="rounded-xl border border-[#304c5e] bg-[#142b3a] p-4 text-sm leading-6 text-slate-200"
-            role="status"
-          >
-            Opening this page does not use your reset link. When you are ready, press the button
-            below to verify the request and continue. This helps prevent automatic email security
-            checks from consuming your one-time link.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary focus-ring flex w-full items-center justify-center"
-            disabled={verificationBusy}
-            onClick={() => void verifyRecovery()}
-          >
-            {verificationBusy ? (
-              <Spinner label="Verifying recovery link" />
-            ) : (
-              'Verify recovery link'
-            )}
-          </button>
         </div>
       ) : recoveryStatus === 'invalid' ? (
         <div className="mt-6 space-y-5">
