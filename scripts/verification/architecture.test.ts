@@ -153,7 +153,8 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
-  assert.ok(page.includes('supabase.auth.verifyOtp'));
+  assert.ok(page.includes('function verifyRecoveryToken(tokenHash: string)'));
+  assert.ok(page.includes(".verifyOtp({ token_hash: tokenHash, type: 'recovery' })"));
   assert.ok(page.includes('token_hash: tokenHash'));
   assert.ok(page.includes("type: 'recovery'"));
   assert.ok(page.includes('void verifyRecoveryToken(tokenHash).then'));
