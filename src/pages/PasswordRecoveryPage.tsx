@@ -200,20 +200,37 @@ export function PasswordRecoveryPage() {
 }
 
 export function PasswordResetPage() {
-  const [recoveryStatus, setRecoveryStatus] = useState<'checking' | 'ready' | 'invalid'>(
-    'checking',
-  );
+  const [recoveryStatus, setRecoveryStatus] = useState<
+    'checking' | 'awaiting-confirmation' | 'ready' | 'invalid'
+  >(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    return hash.get('type') === 'recovery' && hash.has('token_hash')
+      ? 'awaiting-confirmation'
+      : 'checking';
+  });
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [verificationError, setVerificationError] = useState('');
   const recoveryEventSeen = useRef(false);
 
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const hasDeferredRecoveryToken =
+      hash.get('type') === 'recovery' && Boolean(hash.get('token_hash'));
+
+    // The email link only loads this page. Do not verify its token on page load:
+    // email security scanners may prefetch the page before the user opens it.
+    if (hasDeferredRecoveryToken) {
+      return () => {
+        active = false;
+      };
+    }
+
     const recoveryMarker =
       params.has('code') || params.get('type') === 'recovery' || hash.get('type') === 'recovery';
 
-    // Subscribe before reading the current session so a PASSWORD_RECOVERY event
-    // cannot be missed while Supabase processes the callback URL.
+    // Keep compatibility with existing PKCE and Supabase callback links.
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY' && session) {
@@ -241,6 +258,40 @@ export function PasswordResetPage() {
       data.subscription.unsubscribe();
     };
   }, []);
+
+  const verifyRecovery = async () => {
+    if (verificationBusy) return;
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const tokenHash = hash.get('token_hash');
+    if (hash.get('type') !== 'recovery' || !tokenHash) {
+      setVerificationError('This recovery link is incomplete. Request a new password reset email.');
+      setRecoveryStatus('invalid');
+      return;
+    }
+
+    setVerificationBusy(true);
+    setVerificationError('');
+    try {
+      const { data, error: authError } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: 'recovery',
+      });
+      if (authError) throw authError;
+      if (!data.session) throw new Error('The recovery link could not be verified. Request a new one.');
+      setRecoveryStatus('ready');
+      window.history.replaceState({}, document.title, '/reset-password');
+    } catch (cause) {
+      setVerificationError(
+        cause instanceof Error
+          ? cause.message
+          : 'This recovery link is invalid or expired. Request a new one.',
+      );
+      setRecoveryStatus('invalid');
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
+
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -295,14 +346,18 @@ export function PasswordResetPage() {
           ? 'Password updated'
           : recoveryStatus === 'invalid'
             ? 'Recovery link expired'
-            : 'Create a new password'
+            : recoveryStatus === 'awaiting-confirmation'
+              ? 'Verify your reset request'
+              : 'Create a new password'
       }
       description={
         done
           ? 'Your RFP account password has been changed. Sign in again using your new password.'
           : recoveryStatus === 'invalid'
             ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
-            : 'Set a new password to restore access to your RFP Monitoring System account.'
+            : recoveryStatus === 'awaiting-confirmation'
+              ? 'Your reset link is ready. Confirm it below when you are ready to choose a new password.'
+              : 'Set a new password to restore access to your RFP Monitoring System account.'
       }
     >
       {done ? (
@@ -328,14 +383,33 @@ export function PasswordResetPage() {
         >
           <Spinner label="Verifying recovery link" />
         </div>
+      ) : recoveryStatus === 'awaiting-confirmation' ? (
+        <div className="mt-6 space-y-5">
+          <p
+            className="rounded-xl border border-[#304c5e] bg-[#142b3a] p-4 text-sm leading-6 text-slate-200"
+            role="status"
+          >
+            Opening this page does not use your reset link. When you are ready, press the button
+            below to verify the request and continue. This helps prevent automatic email security
+            checks from consuming your one-time link.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary focus-ring flex w-full items-center justify-center"
+            disabled={verificationBusy}
+            onClick={() => void verifyRecovery()}
+          >
+            {verificationBusy ? <Spinner label="Verifying recovery link" /> : 'Verify recovery link'}
+          </button>
+        </div>
       ) : recoveryStatus === 'invalid' ? (
         <div className="mt-6 space-y-5">
           <p
             className="rounded-xl border border-[#8b5b32] bg-[#3a291b] p-4 text-sm leading-6 text-[#ffe2bd]"
             role="alert"
           >
-            This password reset link cannot be used. Recovery links are single-use and expire.
-            Request a new one to continue.
+            {verificationError ||
+              'This password reset link cannot be used. Recovery links are single-use and expire. Request a new one to continue.'}
           </p>
           <Link
             to="/admin/forgot-password"
