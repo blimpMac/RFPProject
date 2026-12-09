@@ -133,6 +133,7 @@ test('controlled UAT records stay out of operational dashboards and reports', ()
 
 test('password recovery uses RFP branding and retains secure Supabase reset links', () => {
   const page = read('src/pages/PasswordRecoveryPage.tsx');
+  const loginPage = read('src/pages/LoginPage.tsx');
   const app = read('src/App.tsx');
   const vercel = JSON.parse(read('vercel.json')) as {
     rewrites: { source: string; destination: string }[];
@@ -152,11 +153,20 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
-  assert.ok(page.includes('supabase.auth.verifyOtp'));
+  assert.ok(page.includes('function verifyRecoveryToken(tokenHash: string)'));
+  assert.ok(page.includes(".verifyOtp({ token_hash: tokenHash, type: 'recovery' })"));
   assert.ok(page.includes('token_hash: tokenHash'));
   assert.ok(page.includes("type: 'recovery'"));
-  assert.ok(page.includes('awaiting-confirmation'));
-  assert.ok(page.includes('Verify recovery link'));
+  assert.ok(page.includes('void verifyRecoveryToken(tokenHash).then'));
+  assert.equal(page.includes('awaiting-confirmation'), false);
+  assert.equal(page.includes('Verify recovery link'), false);
+  assert.ok(page.includes("navigate('/admin/login?password-reset=success'"));
+  assert.ok(loginPage.includes('passwordResetSuccess'));
+  assert.ok(
+    loginPage.includes(
+      'Your password has been reset successfully. Sign in with your new password.',
+    ),
+  );
   const api = read('server/api.ts');
   const serverConfig = read('server/lib/config.ts');
   const recovery = read('server/routes/recovery.ts');

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -8,6 +8,9 @@ import { supabase, isConfigured } from '../lib/supabase';
 
 export function LoginPage() {
   const { session, loading } = useAuth();
+  const location = useLocation();
+  const passwordResetSuccess =
+    new URLSearchParams(location.search).get('password-reset') === 'success';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -54,6 +57,15 @@ export function LoginPage() {
           <h1 id="staff-login-title" className="text-2xl font-semibold tracking-tight">
             Staff sign in
           </h1>
+
+          {passwordResetSuccess && (
+            <p
+              className="mt-5 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900"
+              role="status"
+            >
+              Your password has been reset successfully. Sign in with your new password.
+            </p>
+          )}
 
           {!isConfigured && (
             <p
