@@ -176,7 +176,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(recovery.includes('sendBrandedRecoveryEmail('));
   assert.ok(recovery.includes('config.SMTP_USER'));
   assert.ok(recovery.includes("'https://greenlight-rfp.vercel.app/reset-password'"));
-  assert.ok(recovery.includes("generated.data.properties?.hashed_token"));
+  assert.ok(recovery.includes('generated.data.properties?.hashed_token'));
   assert.ok(recovery.includes('const recoveryUrl = buildRecoveryUrl(tokenHash)'));
   assert.ok(app.includes('<Route path="/reset-password" element={<PasswordResetPage />} />'));
   assert.ok(app.includes('<Route path="/admin/reset-password" element={<PasswordResetPage />} />'));
