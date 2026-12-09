@@ -282,6 +282,7 @@ export function PasswordResetPage() {
 
   return (
     <RecoveryLayout
+      eyebrow="PASSWORD RECOVERY"
       title={
         done
           ? 'Password updated'
