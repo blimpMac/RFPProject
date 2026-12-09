@@ -116,6 +116,12 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
     });
   }
 
+  // Supabase may retain its project-level Site URL in the generated action link
+  // even when redirectTo is supplied. Force the production callback on the
+  // final one-time link so a stale localhost Site URL cannot leak into emails.
+  const actionLink = new URL(generated.data.properties.action_link);
+  actionLink.searchParams.set('redirect_to', redirectTo);
+
   const fromAddress = recoveryFromAddress(config.SMTP_FROM_EMAIL).address;
   const auditInsert = await db
     .from('password_recovery_delivery_logs')
@@ -135,10 +141,7 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   }
 
   try {
-    const delivery = await sendBrandedRecoveryEmail(
-      account.email,
-      generated.data.properties.action_link,
-    );
+    const delivery = await sendBrandedRecoveryEmail(account.email, actionLink.toString());
     const recipientAccepted = delivery.acceptedRecipients.includes(account.email.toLowerCase());
     if (auditId !== null) {
       const updated = await db
