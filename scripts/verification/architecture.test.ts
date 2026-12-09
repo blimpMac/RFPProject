@@ -162,7 +162,11 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(page.includes('Verify recovery link'), false);
   assert.ok(page.includes("navigate('/admin/login?password-reset=success'"));
   assert.ok(loginPage.includes('passwordResetSuccess'));
-  assert.ok(loginPage.includes('Your password has been reset successfully. Sign in with your new password.'));
+  assert.ok(
+    loginPage.includes(
+      'Your password has been reset successfully. Sign in with your new password.',
+    ),
+  );
   const api = read('server/api.ts');
   const serverConfig = read('server/lib/config.ts');
   const recovery = read('server/routes/recovery.ts');
