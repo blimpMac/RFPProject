@@ -141,10 +141,7 @@ export const handleRecoveryRoutes: RouteHandler = async ({ event, route, db, con
   }
 
   try {
-    const delivery = await sendBrandedRecoveryEmail(
-      account.email,
-      actionLink.toString(),
-    );
+    const delivery = await sendBrandedRecoveryEmail(account.email, actionLink.toString());
     const recipientAccepted = delivery.acceptedRecipients.includes(account.email.toLowerCase());
     if (auditId !== null) {
       const updated = await db
