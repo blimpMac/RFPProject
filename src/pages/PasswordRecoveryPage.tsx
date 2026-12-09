@@ -348,9 +348,7 @@ export function PasswordResetPage() {
   return (
     <RecoveryLayout
       eyebrow="PASSWORD RECOVERY"
-      title={
-        recoveryStatus === 'invalid' ? 'Recovery link expired' : 'Create a new password'
-      }
+      title={recoveryStatus === 'invalid' ? 'Recovery link expired' : 'Create a new password'}
       description={
         recoveryStatus === 'invalid'
           ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
