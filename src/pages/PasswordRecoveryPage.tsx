@@ -400,7 +400,11 @@ export function PasswordResetPage() {
             disabled={verificationBusy}
             onClick={() => void verifyRecovery()}
           >
-            {verificationBusy ? <Spinner label="Verifying recovery link" /> : 'Verify recovery link'}
+            {verificationBusy ? (
+              <Spinner label="Verifying recovery link" />
+            ) : (
+              'Verify recovery link'
+            )}
           </button>
         </div>
       ) : recoveryStatus === 'invalid' ? (
