@@ -138,6 +138,7 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
     rewrites: { source: string; destination: string }[];
   };
   const template = read('supabase/templates/recovery.html');
+  const appRecoveryTemplate = read('server/email/recovery-template.ts');
   const authConfig = read('supabase/config.toml');
   const recoverySmoke = read('scripts/verification/send-auth-recovery-tests.ts');
 
@@ -218,10 +219,10 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(delivery.includes('sendMail'));
   assert.ok(template.includes('RFP Monitoring System'));
   assert.ok(template.includes('Reset my password'));
-  assert.ok(template.includes('buildRecoveryUrl'));
-  assert.ok(template.includes('token_hash'));
-  assert.ok(template.includes('confirm the request there'));
-  assert.ok(!template.includes('supabase.co/auth/v1/verify'));
+  assert.ok(appRecoveryTemplate.includes('buildRecoveryUrl'));
+  assert.ok(appRecoveryTemplate.includes('token_hash'));
+  assert.ok(appRecoveryTemplate.includes('confirm the request there'));
+  assert.ok(!appRecoveryTemplate.includes('supabase.co/auth/v1/verify'));
   assert.equal(template.split('{{ .ConfirmationURL }}').length - 1, 1);
   assert.match(template, /Didn't request this\?/);
   assert.match(authConfig, /\[auth\.email\.template\.recovery\]/);
