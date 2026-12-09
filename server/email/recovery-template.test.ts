@@ -39,7 +39,8 @@ test('recovery email rejects external, unencrypted, and direct Supabase action U
     /valid Greenlight RFP recovery URL/,
   );
   assert.throws(
-    () => renderRecoveryEmail('https://project.supabase.co/auth/v1/verify?token=sample&type=recovery'),
+    () =>
+      renderRecoveryEmail('https://project.supabase.co/auth/v1/verify?token=sample&type=recovery'),
     /valid Greenlight RFP recovery URL/,
   );
   assert.throws(() => buildRecoveryUrl(''), /recovery token is required/);
