@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { buildRecoveryUrl, recoveryFromAddress, recoverySubject, renderRecoveryEmail } from './recovery-template.ts';
+import {
+  buildRecoveryUrl,
+  recoveryFromAddress,
+  recoverySubject,
+  renderRecoveryEmail,
+} from './recovery-template.ts';
 
 test('recovery email uses a first-party link that defers token verification until user action', () => {
   const tokenHash = 'a'.repeat(64);
