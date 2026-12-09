@@ -1,44 +1,74 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Mail } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { Button, Spinner } from '../components/ui';
 import { supabase } from '../lib/supabase';
 
 function RecoveryLayout({
   title,
   description,
+  eyebrow = 'SECURE STAFF ACCESS',
   children,
 }: {
   title: string;
   description: string;
+  eyebrow?: string;
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-[100dvh] min-w-0 flex-col overflow-x-hidden bg-[#081824] px-3 py-6 text-slate-100 sm:px-6 sm:py-8">
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center">
+    <main className="relative isolate flex min-h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#071724] px-3 py-7 text-slate-100 sm:px-6 sm:py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[#1d897c]/15 blur-3xl" />
+        <div className="absolute -bottom-32 -right-24 h-80 w-80 rounded-full bg-[#3c708e]/10 blur-3xl" />
+      </div>
+
+      <div className="relative mx-auto flex w-full max-w-lg flex-1 flex-col justify-center">
+        <header className="mb-8 flex items-center justify-center gap-3">
+          <div className="grid h-12 w-12 place-items-center rounded-2xl border border-[#3b8078] bg-[#123b3b] shadow-lg shadow-black/20">
+            <ShieldCheck size={25} className="text-[#8af1d8]" strokeWidth={1.8} aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-extrabold tracking-[0.2em] text-white">GREENLIGHT</p>
+            <p className="mt-1 text-[10px] font-semibold tracking-[0.17em] text-[#8fb0bd]">RFP MONITORING SYSTEM</p>
+          </div>
+        </header>
+
         <Link
           to="/admin/login"
-          className="focus-ring mb-6 inline-flex w-fit items-center gap-2 rounded-lg text-sm font-semibold text-slate-300 transition-colors hover:text-white"
+          className="focus-ring mb-5 inline-flex w-fit items-center gap-2 rounded-lg text-sm font-semibold text-slate-300 transition-colors hover:text-white"
         >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Staff Login
         </Link>
 
         <section
-          className="w-full min-w-0 rounded-2xl border border-[#294358] bg-[#102334] shadow-[0_25px_70px_rgba(0,0,0,0.28)]"
+          className="w-full min-w-0 overflow-hidden rounded-3xl border border-[#294858] bg-[#0e2433]/95 shadow-[0_28px_90px_rgba(0,0,0,0.42)] backdrop-blur"
           aria-labelledby="password-recovery-title"
         >
-          <div className="min-w-0 px-5 pb-7 pt-7 sm:px-8 sm:pb-8 sm:pt-8">
+          <div className="border-b border-[#294858] bg-gradient-to-r from-[#153b45] via-[#12313f] to-[#10283a] px-5 py-5 sm:px-8">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#3d7772] bg-[#0c2d32] px-3 py-1.5 text-[10px] font-bold tracking-[0.16em] text-[#a6f3df]">
+              <LockKeyhole size={12} aria-hidden="true" />
+              {eyebrow}
+            </div>
             <h1
               id="password-recovery-title"
-              className="break-words text-2xl font-bold leading-tight tracking-tight text-white sm:text-[1.7rem]"
+              className="mt-4 break-words text-2xl font-bold leading-tight tracking-tight text-white sm:text-[1.8rem]"
             >
               {title}
             </h1>
-            <p className="mt-3 break-words text-sm leading-6 text-slate-300">{description}</p>
-            {children}
+            <p className="mt-2 break-words text-sm leading-6 text-[#b7cbd4]">{description}</p>
+          </div>
+
+          <div className="min-w-0 px-5 py-6 sm:px-8 sm:py-8">{children}</div>
+          <div className="flex items-center justify-center gap-2 border-t border-[#294858] bg-[#0a1e2b] px-4 py-4 text-center text-[11px] text-[#88a4b1]">
+            <ShieldCheck size={14} className="shrink-0 text-[#6fc9b6]" aria-hidden="true" />
+            Secure, single-use account recovery
           </div>
         </section>
+
+        <p className="mt-6 text-center text-[11px] tracking-wide text-[#6f8997]">
+          GREENLIGHT RFP <span className="mx-1.5 text-[#3d6675]">•</span> STAFF ACCOUNT SECURITY
+        </p>
       </div>
     </main>
   );
