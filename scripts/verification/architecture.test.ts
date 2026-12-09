@@ -223,7 +223,9 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.ok(appRecoveryTemplate.includes('token_hash'));
   assert.ok(appRecoveryTemplate.includes('confirm the request there'));
   assert.ok(!appRecoveryTemplate.includes('supabase.co/auth/v1/verify'));
-  assert.equal(template.split('{{ .ConfirmationURL }}').length - 1, 1);
+  assert.ok(template.includes('{{ .TokenHash }}'));
+  assert.ok(template.includes('https://greenlight-rfp.vercel.app/reset-password#token_hash='));
+  assert.equal(template.includes('{{ .ConfirmationURL }}'), false);
   assert.match(template, /Didn't request this\?/);
   assert.match(authConfig, /\[auth\.email\.template\.recovery\]/);
   assert.ok(authConfig.includes('supabase/templates/recovery.html'));
