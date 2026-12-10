@@ -325,7 +325,9 @@ export function PasswordResetPage() {
       return;
     }
     if (!meetsPasswordRequirements(password)) {
-      setError('Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.');
+      setError(
+        'Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.',
+      );
       return;
     }
     if (password !== confirm) {
