@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(38);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
@@ -16,6 +16,24 @@ select col_is_pk('public','rfp_requests','id','request UUID is primary key');
 select col_is_unique('public','rfp_requests','rfp_number','human RFP number is unique');
 select policies_are('public','rfp_requests',array['requests_staff_read'],'request visibility is consolidated into one authenticated policy');
 select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_delete','roles_super_admin_insert','roles_super_admin_update'],'role writes are limited to explicit super-admin actions');
+select is((select count(*)::int from pg_policies where schemaname='public' and tablename='rfp_requests' and cmd='SELECT'),1,'RFP requests have one consolidated SELECT policy');
+select ok(not exists (
+  select 1 from pg_policies
+  where schemaname='public'
+  group by tablename, roles, cmd, permissive
+  having count(*) > 1
+),'public policies do not contain duplicate permissive rules');
+select ok(not exists (
+  select 1 from pg_policies
+  where schemaname='public'
+    and (
+      (position('auth.uid()' in lower(coalesce(qual,'') || coalesce(with_check,''))) > 0
+       and position('select auth.uid()' in lower(coalesce(qual,'') || coalesce(with_check,''))) = 0)
+      or
+      (position('auth.jwt()' in lower(coalesce(qual,'') || coalesce(with_check,''))) > 0
+       and position('select auth.jwt()' in lower(coalesce(qual,'') || coalesce(with_check,''))) = 0)
+    )
+),'RLS auth helpers are evaluated once per statement');
 select ok(not has_function_privilege('anon','private.has_role(public.app_role)','EXECUTE'),'anonymous users cannot execute the private role helper');
 select ok(not has_function_privilege('anon','private.is_staff()','EXECUTE'),'anonymous users cannot execute the private staff helper');
 select ok(has_function_privilege('authenticated','private.has_role(public.app_role)','EXECUTE'),'authenticated RLS checks can execute the private role helper');
