@@ -37,7 +37,8 @@ if (roles.error) throw roles.error;
 
 if (roles.data.some((entry) => entry.role !== 'super_administrator')) {
   throw new Error(
-    'This account already has staff roles. Use a dedicated account and review its access before granting Super Administrator.',
+    'This account already has staff roles. ' +
+      'Use a dedicated account and review its access before granting Super Administrator.',
   );
 }
 if (
@@ -46,7 +47,8 @@ if (
   process.env.ADMIN_BOOTSTRAP_ALLOW_EXISTING !== '1'
 ) {
   throw new Error(
-    'Account already exists. Set ADMIN_BOOTSTRAP_ALLOW_EXISTING=1 only after independently verifying account ownership.',
+    'Account already exists. Set ADMIN_BOOTSTRAP_ALLOW_EXISTING=1 ' +
+      'only after independently verifying account ownership.',
   );
 }
 
