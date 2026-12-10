@@ -79,11 +79,13 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   // replace the authenticated page with a loading state. Supabase also emits
   // SIGNED_IN when it restores the existing session after tab visibility.
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
-  assert.match(
-    auth,
-    /!shouldReloadStaffForAuthEvent\(event, nextSession\.user\.id, loadedUserId\.current\)[\s\S]*?setSession\(nextSession\);\s*return;/,
+  const authRefreshPattern = new RegExp(
+    [
+      '!shouldReloadStaffForAuthEvent\\\\(event, nextSession\\\\.user\\\\.id, loadedUserId\\\\.current\\\\)',
+      '[\\\\s\\\\S]*?setSession\\\\(nextSession\\\\);\\\\s*return;',
+    ].join(''),
   );
-  assert.ok(auth.includes('window.setTimeout(() => {'));
+  assert.match(auth, authRefreshPattern);  assert.ok(auth.includes('window.setTimeout(() => {'));
   assert.ok(auth.includes('version !== sessionVersion.current'));
   assert.match(auth, /if \(!nextSession\) \{[\s\S]*?clearSession\(\);/);
 
