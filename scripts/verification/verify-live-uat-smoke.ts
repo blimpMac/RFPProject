@@ -39,14 +39,20 @@ const projectRef = new URL(supabaseUrl).hostname.split('.')[0];
 const storageKey = `sb-${projectRef}-auth-token`;
 
 const browser = await chromium.launch();
+const protectionHeaders = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+  ? { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
+  : {};
 try {
-  const unauthorized = await browser.newPage();
+  const unauthorized = await browser.newPage({ extraHTTPHeaders: protectionHeaders });
   await unauthorized.goto(`${liveUrl}/admin`, { waitUntil: 'networkidle' });
   await unauthorized.waitForURL(/\/admin\/login$/);
   await unauthorized.getByRole('heading', { name: 'Staff sign in' }).waitFor();
   await unauthorized.close();
 
-  const context = await browser.newContext({ acceptDownloads: true });
+  const context = await browser.newContext({
+    acceptDownloads: true,
+    extraHTTPHeaders: protectionHeaders,
+  });
   const page = await context.newPage();
   await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
     key: storageKey,
