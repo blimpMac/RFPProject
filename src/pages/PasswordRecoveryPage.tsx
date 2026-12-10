@@ -400,7 +400,8 @@ export function PasswordResetPage() {
       ) : (
         <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-5">
           <p className="rounded-lg border border-[#304c5e] bg-[#142b3a] px-4 py-3 text-xs leading-5 text-slate-300">
-            Use at least 12 characters, including uppercase and lowercase letters, a number, and a symbol. Choose a unique password.
+            Use at least 12 characters, including uppercase and lowercase letters, a number, and a
+            symbol. Choose a unique password.
           </p>
           <div className="field">
             <label
@@ -443,7 +444,7 @@ export function PasswordResetPage() {
                 id="confirm-password"
                 className="input w-full pr-12"
                 type={showConfirm ? 'text' : 'password'}
-                minLength={8}
+                minLength={12}
                 required
                 autoComplete="new-password"
                 disabled={busy}
