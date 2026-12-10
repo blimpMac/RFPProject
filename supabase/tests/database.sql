@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(33);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
@@ -14,8 +14,13 @@ select ok(not has_function_privilege('authenticated','public.touch_updated_at()'
 select col_type_is('public','rfp_requests','amount','numeric(14,2)','money is exact numeric');
 select col_is_pk('public','rfp_requests','id','request UUID is primary key');
 select col_is_unique('public','rfp_requests','rfp_number','human RFP number is unique');
-select policies_are('public','rfp_requests',array['requests_admin_read','requests_finance_read','requests_department_read'],'request access policies are explicit');
-select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_write'],'roles cannot be self-granted');
+select policies_are('public','rfp_requests',array['requests_staff_read'],'request visibility is consolidated into one authenticated policy');
+select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_delete','roles_super_admin_insert','roles_super_admin_update'],'role writes are limited to explicit super-admin actions');
+select ok(not has_function_privilege('anon','public.has_role(public.app_role)','EXECUTE'),'anonymous users cannot execute the role helper');
+select ok(not has_function_privilege('anon','public.is_staff()','EXECUTE'),'anonymous users cannot execute the staff helper');
+select ok(has_function_privilege('authenticated','public.has_role(public.app_role)','EXECUTE'),'authenticated RLS checks can execute the role helper');
+select ok(has_function_privilege('authenticated','public.is_staff()','EXECUTE'),'authenticated RLS checks can execute the staff helper');
+select ok(not exists (select 1 from pg_policies where schemaname='public' and coalesce(qual,'')||coalesce(with_check,'') ~* 'administrator' and coalesce(qual,'')||coalesce(with_check,'') !~* 'super_administrator'),'public policies do not authorize the legacy administrator role');
 select results_eq($$select public.next_rfp_number() ~ '^RFP-[0-9]{4,}$'$$,array[true],'RFP format is preserved');
 select results_eq($$select public.next_rfp_number('Cash Advance (CA)') ~ '^CA-[0-9]{4,}$'$$,array[true],'CA format is supported');
 select results_eq($$select public.next_rfp_number('CA Liquidation') ~ '^CA-[0-9]{4,}$'$$,array[true],'CA liquidation uses the CA sequence');
