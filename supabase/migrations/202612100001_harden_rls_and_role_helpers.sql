@@ -7,17 +7,17 @@ revoke all on schema private from public, anon;
 grant usage on schema private to authenticated, service_role;
 
 create or replace function private.has_role(required_role public.app_role) returns boolean
-language sql stable security definer set search_path = '' as $
+language sql stable security definer set search_path = '' as $function$function$
   select exists (
     select 1 from public.user_roles
     where user_id = auth.uid() and role = required_role
   )
-$;
+$function$;
 
 create or replace function private.is_staff() returns boolean
 language sql stable security definer set search_path = '' as $
   select exists (select 1 from public.user_roles where user_id = auth.uid())
-$;
+$function$;
 
 revoke all on function private.has_role(public.app_role) from public, anon;
 revoke all on function private.is_staff() from public, anon;
