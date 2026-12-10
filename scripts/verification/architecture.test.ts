@@ -80,8 +80,8 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   // SIGNED_IN when it restores the existing session after tab visibility.
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
   const authRefreshPattern = new RegExp(
-    String.raw`!shouldReloadStaffForAuthEvent\\(event, nextSession\\.user\\.id, ` +
-      String.raw`loadedUserId\\.current\\)[\\s\\S]*?setSession\\(nextSession\\);\\s*return;`,
+    String.raw`!shouldReloadStaffForAuthEvent\(event, nextSession\.user\.id, ` +
+      String.raw`loadedUserId\.current\)[\s\S]*?setSession\(nextSession\);\s*return;`,
   );
   assert.match(auth, authRefreshPattern);
   assert.ok(auth.includes('window.setTimeout(() => {'));
