@@ -81,7 +81,7 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
   assert.ok(auth.includes('!shouldReloadStaffForAuthEvent'));
   assert.ok(auth.includes('loadedUserId.current'));
-  assert.match(auth, /setSession\\(nextSession\\);\\s*return;/);
+  assert.match(auth, /setSession\(nextSession\);\s*return;/);
   assert.ok(auth.includes('window.setTimeout(() => {'));
   assert.ok(auth.includes('version !== sessionVersion.current'));
   assert.match(auth, /if \(!nextSession\) \{[\s\S]*?clearSession\(\);/);
