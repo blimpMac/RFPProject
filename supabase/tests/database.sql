@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(66);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
