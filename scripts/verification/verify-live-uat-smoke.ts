@@ -39,7 +39,7 @@ const projectRef = new URL(supabaseUrl).hostname.split('.')[0];
 const storageKey = `sb-${projectRef}-auth-token`;
 
 const browser = await chromium.launch();
-const protectionHeaders = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+const protectionHeaders: Record<string, string> = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
   ? { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
   : {};
 try {
