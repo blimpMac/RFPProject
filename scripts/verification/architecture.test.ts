@@ -244,7 +244,7 @@ test('bootstrap and password policy use the current protected staff access model
   const bootstrap = read('scripts/setup/bootstrap-admin.ts');
   const authConfig = read('supabase/config.toml');
   const passwordPage = read('src/pages/PasswordRecoveryPage.tsx');
-  const migration = read('supabase/migrations/202612100001_harden_rls_and_role_helpers.sql');
+  const migration = read('supabase/migrations/20261210021147_harden_rls_and_role_helpers.sql');
 
   assert.ok(bootstrap.includes("role: 'super_administrator'"));
   assert.equal(bootstrap.includes("role: 'administrator'"), false);
