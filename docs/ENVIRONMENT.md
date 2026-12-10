@@ -56,7 +56,6 @@ Do not configure setup-only secrets in the browser. Remove temporary Google acce
 The database also stores editable departments, RFP types, and workflow targets in
 `system_settings`. The Super Administrator manages them on the Settings page.
 
-
 ## Authentication password policy
 
 The checked-in Supabase Auth configuration requires passwords to be at least 12
