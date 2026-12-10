@@ -36,7 +36,9 @@ Without those settings, the queue is preserved without consuming retry attempts.
 
 - `SUPABASE_ACCESS_TOKEN`: personal access token used by the Supabase CLI.
 - `SUPABASE_DB_PASSWORD`: database password used to push migrations.
-- `ADMIN_BOOTSTRAP_EMAIL`: first Super Administrator to invite/grant; an existing role-less account also requires `ADMIN_BOOTSTRAP_ALLOW_EXISTING=1` after ownership verification.
+- `ADMIN_BOOTSTRAP_EMAIL`: first Super Administrator to invite/grant. An existing
+  role-less account also requires `ADMIN_BOOTSTRAP_ALLOW_EXISTING=1` after
+  ownership verification.
 - `GOOGLE_DRIVE_ACCESS_TOKEN`: short-lived OAuth token with Drive read access, **or** `GOOGLE_SERVICE_ACCOUNT_JSON`: the service-account JSON serialized as one environment value. Share source files with that account first.
 - `GOOGLE_SHEET_ID`: optional traceability metadata for the migration batch.
 
@@ -51,7 +53,8 @@ Do not configure setup-only secrets in the browser. Remove temporary Google acce
 - `RATE_LIMIT_WINDOW_MINUTES`
 - `RATE_LIMIT_MAX_SUBMISSIONS`
 
-The database also stores editable departments, RFP types, and workflow targets in `system_settings`; The Super Administrator manages them on the Settings page.
+The database also stores editable departments, RFP types, and workflow targets in
+`system_settings`. The Super Administrator manages them on the Settings page.
 
 
 ## Authentication password policy
