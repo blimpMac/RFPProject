@@ -6,11 +6,9 @@ const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE
 const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
 
 if (!url || !key || !email) {
-  throw new Error(
-    'SUPABASE_URL, SUPABASE_SECRET_KEY, and ADMIN_BOOTSTRAP_EMAIL are required.',
-  );
+  throw new Error('SUPABASE_URL, SUPABASE_SECRET_KEY, and ADMIN_BOOTSTRAP_EMAIL are required.');
 }
-if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
+if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/u.test(email)) {
   throw new Error('ADMIN_BOOTSTRAP_EMAIL must be a valid email address.');
 }
 
@@ -38,14 +36,8 @@ if (roles.error) throw roles.error;
 if (roles.data.some((entry) => entry.role !== 'super_administrator')) {
   throw new Error('This account already has staff roles. Use a dedicated account.');
 }
-if (
-  !isNewUser &&
-  roles.data.length === 0 &&
-  process.env.ADMIN_BOOTSTRAP_ALLOW_EXISTING !== '1'
-) {
-  throw new Error(
-    'Verify account ownership before enabling ADMIN_BOOTSTRAP_ALLOW_EXISTING=1.',
-  );
+if (!isNewUser && roles.data.length === 0 && process.env.ADMIN_BOOTSTRAP_ALLOW_EXISTING !== '1') {
+  throw new Error('Verify account ownership before enabling ADMIN_BOOTSTRAP_ALLOW_EXISTING=1.');
 }
 
 const currentSuperAdmins = await db
