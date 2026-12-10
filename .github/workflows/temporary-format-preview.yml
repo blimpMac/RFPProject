@@ -1,7 +1,8 @@
 name: Temporary format preview
 
 on:
-  pull_request:
+  push:
+    branches: [fix/restrict-anonymous-role-helper-rpc]
 
 permissions:
   contents: read
