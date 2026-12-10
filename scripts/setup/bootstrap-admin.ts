@@ -36,10 +36,7 @@ const roles = await db.from('user_roles').select('role').eq('user_id', user.id);
 if (roles.error) throw roles.error;
 
 if (roles.data.some((entry) => entry.role !== 'super_administrator')) {
-  throw new Error(
-    'This account already has staff roles. ' +
-      'Use a dedicated account and review its access before granting Super Administrator.',
-  );
+  throw new Error('This account already has staff roles. Use a dedicated account.');
 }
 if (
   !isNewUser &&
@@ -47,8 +44,7 @@ if (
   process.env.ADMIN_BOOTSTRAP_ALLOW_EXISTING !== '1'
 ) {
   throw new Error(
-    'Account already exists. Set ADMIN_BOOTSTRAP_ALLOW_EXISTING=1 ' +
-      'only after independently verifying account ownership.',
+    'Verify account ownership before enabling ADMIN_BOOTSTRAP_ALLOW_EXISTING=1.',
   );
 }
 
@@ -58,9 +54,7 @@ const currentSuperAdmins = await db
   .eq('role', 'super_administrator');
 if (currentSuperAdmins.error) throw currentSuperAdmins.error;
 if (currentSuperAdmins.data.some((entry) => entry.user_id !== user.id)) {
-  throw new Error(
-    'A Super Administrator already exists. Refusing to create a second privileged identity.',
-  );
+  throw new Error('A Super Administrator already exists. Refusing a second privileged identity.');
 }
 
 const profile = await db.from('profiles').upsert(
