@@ -10,7 +10,7 @@ if (!url || !key || !email) {
     'SUPABASE_URL, SUPABASE_SECRET_KEY, and ADMIN_BOOTSTRAP_EMAIL are required.',
   );
 }
-if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/u.test(email)) {
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
   throw new Error('ADMIN_BOOTSTRAP_EMAIL must be a valid email address.');
 }
 
