@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildMonthlyRfpReportPdf, type MonthlyRfpReport } from './monthly-report-pdf.ts';
+import { buildMonthlyRfpReportPdf, type MonthlyRfpReport } from './monthly-report-pdf';
 
 function request(index: number) {
   return {
@@ -50,7 +50,7 @@ test('monthly RFP PDF creates additional pages instead of dropping later request
     count: rows.length,
     rows,
   };
-  const content = await buildMonthlyRfpReportPdf(report).then((blob) => blob.text());
+  const content = await buildMonthlyRfpReportPdf(report).text();
 
   assert.match(content, /Page 1 of 3/u);
   assert.match(content, /Page 2 of 3/u);
