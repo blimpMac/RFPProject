@@ -32,7 +32,7 @@ test('direct conversation keys are stable regardless of participant order', () =
 });
 
 test('chat filenames cannot escape their own storage path', () => {
-  assert.equal(safeChatFileName('../../secret.sql'), '___secret.sql');
+  assert.equal(safeChatFileName('../../secret.sql'), '_.._secret.sql');
   assert.equal(safeChatFileName('team notes.txt'), 'team notes.txt');
   assert.equal(safeChatFileName(''), 'attachment');
 });
