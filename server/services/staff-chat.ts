@@ -61,7 +61,6 @@ const codeMimeTypes = new Set([
   'text/css',
   'application/xml',
   'text/xml',
-  'application/octet-stream',
 ]);
 
 const documentMimeTypes = new Set([
