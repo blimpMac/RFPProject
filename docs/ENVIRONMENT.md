@@ -4,30 +4,30 @@ Store local values only in the ignored `.env` file. Deployment values belong in 
 
 ## Browser-safe values
 
-| Variable                          | Value                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`             | Supabase project URL                                                                  |
+| Variable                        | Value                                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | Supabase project URL                                                                |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Current `sb_publishable_...` browser key; intentionally public and protected by RLS |
-| `VITE_SUPABASE_ANON_KEY`        | Optional legacy fallback only                                                         |
-| `VITE_APP_NAME`                 | Display name                                                                          |
-| `VITE_SITE_URL`                 | Exact site origin                                                                     |
+| `VITE_SUPABASE_ANON_KEY`        | Optional legacy fallback only                                                       |
+| `VITE_APP_NAME`                 | Display name                                                                        |
+| `VITE_SITE_URL`                 | Exact site origin                                                                   |
 
 ## Server-only Vercel values
 
-| Variable                                      | Value                                                                                    |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `SUPABASE_URL`                              | Same project URL, used by server Functions and scripts                                   |
-| `SUPABASE_PUBLISHABLE_KEY`                  | Publishable key used to initialize the server Supabase client when proxy mode is enabled |
-| `SUPABASE_ANON_KEY`                         | Optional legacy fallback for the publishable key                                         |
-| `SUPABASE_PROXY_TOKEN`                      | Sensitive service-to-service token; must match the Supabase Edge Function secret         |
-| `SUPABASE_SECRET_KEY`                       | Current `sb_secret_...` server key for direct server mode; never expose with `VITE_` |
-| `SUPABASE_SERVICE_ROLE_KEY`                 | Optional legacy fallback for direct server mode                                          |
-| `APPROVAL_TOKEN_ENCRYPTION_KEY`             | 32+ random characters used to encrypt queued one-time review credentials                 |
+| Variable                                | Value                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`                          | Same project URL, used by server Functions and scripts                                   |
+| `SUPABASE_PUBLISHABLE_KEY`              | Publishable key used to initialize the server Supabase client when proxy mode is enabled |
+| `SUPABASE_ANON_KEY`                     | Optional legacy fallback for the publishable key                                         |
+| `SUPABASE_PROXY_TOKEN`                  | Sensitive service-to-service token; must match the Supabase Edge Function secret         |
+| `SUPABASE_SECRET_KEY`                   | Current `sb_secret_...` server key for direct server mode; never expose with `VITE_`     |
+| `SUPABASE_SERVICE_ROLE_KEY`             | Optional legacy fallback for direct server mode                                          |
+| `APPROVAL_TOKEN_ENCRYPTION_KEY`         | 32+ random characters used to encrypt queued one-time review credentials                 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP connection                                                                          |
-| `SMTP_USER`, `SMTP_PASSWORD`              | Authorized SMTP account and app password                                                 |
-| `SMTP_FROM_EMAIL`                           | Branded sender                                                                           |
-| `SITE_URL`                                  | Exact deployed origin used in secure links                                               |
-| `CRON_SECRET`                               | Random secret Vercel uses to authorize scheduled maintenance requests                    |
+| `SMTP_USER`, `SMTP_PASSWORD`            | Authorized SMTP account and app password                                                 |
+| `SMTP_FROM_EMAIL`                       | Branded sender                                                                           |
+| `SITE_URL`                              | Exact deployed origin used in secure links                                               |
+| `CRON_SECRET`                           | Random secret Vercel uses to authorize scheduled maintenance requests                    |
 
 Workflow notifications are written to the durable database queue first. When all required SMTP settings are present, a submission or approval action immediately drains the notifications for that request; the Vercel cron remains a fallback. A queued record is not proof of delivery.
 
