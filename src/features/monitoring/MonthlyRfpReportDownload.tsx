@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, FileText } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { get } from '../../lib/api';
 import { currentManilaMonthYear } from '../../../shared/utils/manila-month';
