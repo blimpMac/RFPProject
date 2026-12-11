@@ -302,7 +302,9 @@ test('RFP Monitor month/year selectors filter the live request list and all-page
   assert.ok(page.includes("query.set('month', String(requestPeriod.month))"));
   assert.ok(page.includes("query.set('year', String(requestPeriod.year))"));
   assert.ok(page.includes('loadRequestExportRows'));
-  assert.ok(page.includes("loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}"));
+  assert.ok(
+    page.includes("loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}"),
+  );
   assert.ok(page.includes('setRequestPeriod({ month, year })'));
   assert.ok(report.includes('onPeriodChange(Number(event.target.value), year)'));
   assert.ok(report.includes('onPeriodChange(month, Number(event.target.value))'));
