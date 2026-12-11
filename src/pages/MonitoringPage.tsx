@@ -5,6 +5,7 @@ import { Button, Spinner } from '../components/ui';
 import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
+import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
 
 const tabs = [
   ['requests', 'Active requests', 'Current RFP workflow records', Database],
@@ -112,6 +113,8 @@ export function MonitoringPage() {
           </Button>
         </div>
       </section>
+
+      <MonthlyRfpReportDownload />
 
       <div className="workspace-tabs overflow-x-auto">
         <div className="flex min-w-max gap-1 p-1.5">
