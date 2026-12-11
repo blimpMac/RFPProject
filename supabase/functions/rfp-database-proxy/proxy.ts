@@ -4,34 +4,34 @@ export type ServiceCredentials = {
 };
 
 const HOP_BY_HOP_HEADERS = [
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-  "proxy-connection",
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'proxy-connection',
 ];
 
 export function resolveServiceCredentials(
   secretKeysJson?: string | null,
   legacyServiceRoleKey?: string | null,
 ): ServiceCredentials {
-  let secretKey = "";
+  let secretKey = '';
 
   if (secretKeysJson) {
     try {
       const parsed = JSON.parse(secretKeysJson) as { default?: unknown };
-      if (typeof parsed.default === "string") secretKey = parsed.default.trim();
+      if (typeof parsed.default === 'string') secretKey = parsed.default.trim();
     } catch {
       // A malformed new-key map must not prevent a configured legacy fallback.
     }
   }
 
-  const legacyKey = (legacyServiceRoleKey || "").trim();
-  if (secretKey) return { apiKey: secretKey, legacyBearerKey: "" };
+  const legacyKey = (legacyServiceRoleKey || '').trim();
+  if (secretKey) return { apiKey: secretKey, legacyBearerKey: '' };
   return { apiKey: legacyKey, legacyBearerKey: legacyKey };
 }
 
@@ -54,15 +54,15 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
   if (
     !path ||
     path.length > 8192 ||
-    !path.startsWith("/") ||
-    path.startsWith("//") ||
-    path.includes("\\") ||
+    !path.startsWith('/') ||
+    path.startsWith('//') ||
+    path.includes('\\') ||
     /[\u0000-\u001f\u007f]/u.test(path)
   ) {
     return null;
   }
 
-  const rawPathname = path.split("?", 1)[0];
+  const rawPathname = path.split('?', 1)[0];
   let decodedPathname: string;
   try {
     decodedPathname = decodeURIComponent(rawPathname);
@@ -70,8 +70,9 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
     return null;
   }
   if (
-    decodedPathname.includes("\\") ||
-    decodedPathname.split("/").some((segment) => segment === "." || segment === "..")
+    /[\u0000-\u001f\u007f]/u.test(decodedPathname) ||
+    decodedPathname.includes('\\') ||
+    decodedPathname.split('/').some((segment) => segment === '.' || segment === '..')
   ) {
     return null;
   }
@@ -81,9 +82,9 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
   try {
     base = new URL(supabaseUrl);
     const localHttp =
-      base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname);
+      base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname);
     if (
-      (base.protocol !== "https:" && !localHttp) ||
+      (base.protocol !== 'https:' && !localHttp) ||
       base.username ||
       base.password ||
       base.search ||
@@ -100,16 +101,17 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
 
   const pathname = target.pathname;
   const allowed =
-    pathname.startsWith("/rest/v1/") ||
-    pathname.startsWith("/storage/v1/") ||
-    pathname === "/auth/v1/user" ||
-    pathname.startsWith("/auth/v1/admin/");
+    pathname.startsWith('/rest/v1/') ||
+    pathname.startsWith('/storage/v1/') ||
+    pathname === '/auth/v1/user' ||
+    pathname === '/auth/v1/invite' ||
+    pathname.startsWith('/auth/v1/admin/');
 
   return allowed ? target : null;
 }
 
 export function isAllowedProxyMethod(method: string): boolean {
-  return ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase());
+  return ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());
 }
 
 function isBearerAuthorization(value: string | null): value is string {
@@ -117,8 +119,8 @@ function isBearerAuthorization(value: string | null): value is string {
 }
 
 function deleteHopByHopHeaders(headers: Headers): void {
-  const connectionTokens = (headers.get("connection") || "")
-    .split(",")
+  const connectionTokens = (headers.get('connection') || '')
+    .split(',')
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
 
@@ -134,22 +136,22 @@ export function createUpstreamHeaders(
   deleteHopByHopHeaders(headers);
 
   for (const name of [
-    "host",
-    "content-length",
-    "cookie",
-    "apikey",
-    "authorization",
-    "x-rfp-proxy-token",
-    "x-rfp-incoming-authorization",
+    'host',
+    'content-length',
+    'cookie',
+    'apikey',
+    'authorization',
+    'x-rfp-proxy-token',
+    'x-rfp-incoming-authorization',
   ]) {
     headers.delete(name);
   }
 
-  headers.set("apikey", credentials.apiKey);
+  headers.set('apikey', credentials.apiKey);
   if (isBearerAuthorization(forwardedUserAuthorization || null)) {
-    headers.set("authorization", forwardedUserAuthorization);
+    headers.set('authorization', forwardedUserAuthorization);
   } else if (credentials.legacyBearerKey) {
-    headers.set("authorization", "Bearer " + credentials.legacyBearerKey);
+    headers.set('authorization', 'Bearer ' + credentials.legacyBearerKey);
   }
 
   return headers;
@@ -158,7 +160,7 @@ export function createUpstreamHeaders(
 export function sanitizeResponseHeaders(incoming: Headers): Headers {
   const headers = new Headers(incoming);
   deleteHopByHopHeaders(headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
+  headers.delete('content-length');
+  headers.delete('content-encoding');
   return headers;
 }
