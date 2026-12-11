@@ -56,68 +56,60 @@ export function MonthlyRfpReportDownload() {
   };
 
   return (
-    <section className="card space-y-4 p-4 sm:p-5" aria-labelledby="monthly-rfp-report-title">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#173f6b]">
-          <FileText size={20} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <p className="eyebrow">Monthly reporting</p>
-          <h3 id="monthly-rfp-report-title" className="mt-1 text-base font-semibold text-slate-900">
-            Download RFP requests report
-          </h3>
-          <p className="mt-1 text-sm leading-5 text-slate-500">
-            Choose a month and year to download a PDF showing each requestor, the RFP request type,
-            and the request details for that period.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_auto] sm:items-end">
-        <label className="block space-y-1.5">
-          <span className="text-xs font-semibold text-slate-600">Month</span>
-          <select
-            className="input"
-            value={month}
-            onChange={(event) => setMonth(Number(event.target.value))}
-          >
-            {monthOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-semibold text-slate-600">Year</span>
-          <select
-            className="input"
-            value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
-          >
-            {yearOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button disabled={downloading} onClick={() => void downloadReport()}>
-          <Download size={16} className={downloading ? 'animate-pulse' : ''} />
-          {downloading ? 'Preparing PDF...' : 'Download PDF'}
-        </Button>
-      </div>
-
+    <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Monthly RFP report download">
+      <label className="sr-only" htmlFor="monthly-rfp-report-month">
+        Report month
+      </label>
+      <select
+        id="monthly-rfp-report-month"
+        className="input !min-h-11 !w-auto min-w-32 !py-1 !pl-2 !pr-8"
+        value={month}
+        onChange={(event) => setMonth(Number(event.target.value))}
+        aria-label="Report month"
+        title="Choose report month"
+      >
+        {monthOptions.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <label className="sr-only" htmlFor="monthly-rfp-report-year">
+        Report year
+      </label>
+      <select
+        id="monthly-rfp-report-year"
+        className="input !min-h-11 !w-auto min-w-24 !py-1 !pl-2 !pr-8"
+        value={year}
+        onChange={(event) => setYear(Number(event.target.value))}
+        aria-label="Report year"
+        title="Choose report year"
+      >
+        {yearOptions.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      <Button
+        variant="secondary"
+        disabled={downloading}
+        onClick={() => void downloadReport()}
+        title="Download RFP requests PDF for the selected month and year"
+      >
+        <Download size={16} className={downloading ? 'animate-pulse' : ''} />
+        {downloading ? 'Preparing…' : 'PDF'}
+      </Button>
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <span role="alert" className="max-w-56 text-xs text-red-600">
           {error}
-        </p>
+        </span>
       )}
       {message && (
-        <p role="status" className="text-sm font-medium text-emerald-700">
+        <span role="status" className="text-xs font-medium text-emerald-700">
           {message}
-        </p>
+        </span>
       )}
-    </section>
+    </div>
   );
 }
