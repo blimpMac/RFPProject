@@ -62,6 +62,9 @@ create policy approvers_staff_read on public.approvers
   for select to authenticated using ((select private.is_staff()));
 
 drop policy if exists approvers_admin_write on public.approvers;
+drop policy if exists approvers_admin_insert on public.approvers;
+drop policy if exists approvers_admin_update on public.approvers;
+drop policy if exists approvers_admin_delete on public.approvers;
 drop policy if exists approvers_super_admin_insert on public.approvers;
 drop policy if exists approvers_super_admin_update on public.approvers;
 drop policy if exists approvers_super_admin_delete on public.approvers;
@@ -81,6 +84,9 @@ create policy approving_heads_staff_read on public.department_approving_heads
   for select to authenticated using ((select private.is_staff()));
 
 drop policy if exists approving_heads_admin_write on public.department_approving_heads;
+drop policy if exists approving_heads_admin_insert on public.department_approving_heads;
+drop policy if exists approving_heads_admin_update on public.department_approving_heads;
+drop policy if exists approving_heads_admin_delete on public.department_approving_heads;
 drop policy if exists approving_heads_super_admin_insert on public.department_approving_heads;
 drop policy if exists approving_heads_super_admin_update on public.department_approving_heads;
 drop policy if exists approving_heads_super_admin_delete on public.department_approving_heads;
@@ -133,6 +139,9 @@ create policy settings_staff_read on public.system_settings
   for select to authenticated using ((select private.is_staff()));
 
 drop policy if exists settings_admin_write on public.system_settings;
+drop policy if exists settings_admin_insert on public.system_settings;
+drop policy if exists settings_admin_update on public.system_settings;
+drop policy if exists settings_admin_delete on public.system_settings;
 drop policy if exists settings_super_admin_insert on public.system_settings;
 drop policy if exists settings_super_admin_update on public.system_settings;
 drop policy if exists settings_super_admin_delete on public.system_settings;
