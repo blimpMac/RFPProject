@@ -19,25 +19,25 @@
 
 The RFP-owned database was previously transferred and checked against its source. Staff Auth user IDs, password hashes and email identities were preserved.
 
-| Record type | Transferred |
-| --- | ---: |
-| Active Auth users | 8 |
-| Auth email identities | 8 |
-| Staff profiles | 8 |
-| Staff role assignments | 7 |
-| Department approvers | 5 |
-| Department approving-head assignments | 4 |
-| RFP requests | 52 |
-| Form responses | 63 |
-| Request attachment records | 34 |
-| Approval history records | 118 |
-| Audit-trail records | 722 |
-| Approval tokens | 44 |
-| Email notification records | 182 |
-| Process-flow steps | 10 |
-| Process-flow reference rows | 256 |
-| Finance email preferences | 3 |
-| Private Storage objects | 35 |
+| Record type                           | Transferred |
+| ------------------------------------- | ----------: |
+| Active Auth users                     |           8 |
+| Auth email identities                 |           8 |
+| Staff profiles                        |           8 |
+| Staff role assignments                |           7 |
+| Department approvers                  |           5 |
+| Department approving-head assignments |           4 |
+| RFP requests                          |          52 |
+| Form responses                        |          63 |
+| Request attachment records            |          34 |
+| Approval history records              |         118 |
+| Audit-trail records                   |         722 |
+| Approval tokens                       |          44 |
+| Email notification records            |         182 |
+| Process-flow steps                    |          10 |
+| Process-flow reference rows           |         256 |
+| Finance email preferences             |           3 |
+| Private Storage objects               |          35 |
 
 Transient staff-presence and rate-limit state were intentionally not carried over. The old database was kept unchanged. Financial Monitoring tables (\`income_*\`) and TakeNote tables were not copied.
 
