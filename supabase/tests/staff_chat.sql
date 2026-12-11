@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(21);
 
 select has_table('public', 'chat_conversations', 'chat conversations table exists');
 select has_table('public', 'chat_participants', 'chat participants table exists');
