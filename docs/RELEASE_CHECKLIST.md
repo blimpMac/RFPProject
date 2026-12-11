@@ -15,9 +15,9 @@ This checklist separates repository validation from production rollout. No paid 
 - [x] Confirm the last inspected database history has 52 applied migrations.
 - [x] Add the proxy helper tests to the standard `npm test` command.
 - [x] Add Supabase Edge Function source to Prettier and ESLint coverage.
-- [ ] Run GitHub Code Quality on the latest security branch commit.
-- [ ] Review the Vercel preview build and preview API checks.
-- [ ] Review the new proxy tests and SQL grant migration before release.
+- [x] Run GitHub Code Quality on the latest security branch commit: formatting, TypeScript, ESLint, 103 automated tests, and production build passed.
+- [x] Review the Vercel preview build and preview API checks: preview is READY; `/api/public-config` returns 200 and unauthenticated `/api/me` returns 401.
+- [x] Review the new proxy tests and SQL grant migration before release. The proxy tests passed in CI; the SQL migration still needs local database execution.
 - [ ] Review the 7 dependency audit findings reported by `npm ci` (5 moderate and 2 high); update affected packages through reviewed, non-breaking dependency changes.
 
 ## Database security
