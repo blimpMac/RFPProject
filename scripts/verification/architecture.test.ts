@@ -293,7 +293,6 @@ test('monthly RFP PDF export is placed in the Active requests data toolbar', () 
   assert.ok(report.includes("'PDF'"));
 });
 
-
 test('RFP Monitor month/year selectors filter the live request list and all-page exports', () => {
   const page = read('src/pages/MonitoringPage.tsx');
   const report = read('src/features/monitoring/MonthlyRfpReportDownload.tsx');
