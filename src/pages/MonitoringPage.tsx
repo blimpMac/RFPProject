@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardList, Clock3, Database, RefreshCw, ScrollText } from 'lucide-react';
 import { DataTable } from '../components/DataTable';
 import { Button, Spinner } from '../components/ui';
@@ -6,6 +6,7 @@ import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
 import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
+import { currentManilaMonthYear } from '../../shared/utils/manila-month';
 
 const tabs = [
   ['requests', 'Active requests', 'Current RFP workflow records', Database],
@@ -67,24 +68,60 @@ export function MonitoringPage() {
   const [tab, setTab] = useState(available[0]?.[0] || 'requests');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
+  const loadSequence = useRef(0);
   const [data, setData] = useState<Result>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date>();
   const load = useCallback(() => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError('');
-    return get<Result>(`monitoring/${tab}?page=${page}&pageSize=${pageSize}`)
+    const query = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (tab === 'requests') {
+      query.set('month', String(requestPeriod.month));
+      query.set('year', String(requestPeriod.year));
+    }
+    return get<Result>(`monitoring/${tab}?${query.toString()}`)
       .then((result) => {
+        if (sequence !== loadSequence.current) return;
         setData(result);
         setLastUpdated(new Date());
       })
-      .catch((cause) => setError(cause.message))
-      .finally(() => setLoading(false));
-  }, [page, pageSize, tab]);
+      .catch((cause) => {
+        if (sequence === loadSequence.current) setError(cause.message);
+      })
+      .finally(() => {
+        if (sequence === loadSequence.current) setLoading(false);
+      });
+  }, [page, pageSize, requestPeriod.month, requestPeriod.year, tab]);
   useEffect(() => {
     void load();
+    return () => {
+      loadSequence.current += 1;
+    };
   }, [load]);
+
+  const loadRequestExportRows = useCallback(async () => {
+    const rows: Record<string, unknown>[] = [];
+    const exportPageSize = 200;
+    let exportPage = 1;
+    let totalCount = 0;
+    do {
+      const result = await get<Result>(
+        `monitoring/requests?page=${exportPage}&pageSize=${exportPageSize}&month=${requestPeriod.month}&year=${requestPeriod.year}`,
+      );
+      rows.push(...result.rows);
+      totalCount = result.count;
+      if (rows.length >= totalCount || result.rows.length < exportPageSize) break;
+      exportPage += 1;
+    } while (true);
+    return rows;
+  }, [requestPeriod.month, requestPeriod.year]);
   const change = (key: string) => {
     setTab(key as typeof tab);
     setPage(1);
@@ -158,7 +195,19 @@ export function MonitoringPage() {
             }}
             defaultKeys={defaults[tab]}
             title={tabs.find(([key]) => key === tab)?.[1] || tab}
-            toolbarActions={tab === 'requests' ? <MonthlyRfpReportDownload /> : undefined}
+            loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}
+            toolbarActions={
+              tab === 'requests' ? (
+                <MonthlyRfpReportDownload
+                  month={requestPeriod.month}
+                  year={requestPeriod.year}
+                  onPeriodChange={(month, year) => {
+                    setRequestPeriod({ month, year });
+                    setPage(1);
+                  }}
+                />
+              ) : undefined
+            }
           />
         </div>
       )}
