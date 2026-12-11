@@ -109,17 +109,13 @@ export function MonitoringPage() {
   const loadRequestExportRows = useCallback(async () => {
     const rows: Record<string, unknown>[] = [];
     const exportPageSize = 200;
-    let exportPage = 1;
-    let totalCount = 0;
-    do {
+    for (let exportPage = 1; ; exportPage += 1) {
       const result = await get<Result>(
         `monitoring/requests?page=${exportPage}&pageSize=${exportPageSize}&month=${requestPeriod.month}&year=${requestPeriod.year}`,
       );
       rows.push(...result.rows);
-      totalCount = result.count;
-      if (rows.length >= totalCount || result.rows.length < exportPageSize) break;
-      exportPage += 1;
-    } while (true);
+      if (rows.length >= result.count || result.rows.length < exportPageSize) break;
+    }
     return rows;
   }, [requestPeriod.month, requestPeriod.year]);
   const change = (key: string) => {
