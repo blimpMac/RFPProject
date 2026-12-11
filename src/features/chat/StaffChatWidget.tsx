@@ -4,19 +4,18 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
 } from 'react';
 import {
   Code2,
   Download,
   FileText,
-  Image as ImageIcon,
   LoaderCircle,
   MessageCircle,
   Paperclip,
   Plus,
   Search,
   Send,
-  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../components/AuthProvider';
@@ -27,6 +26,7 @@ const CHAT_BUCKET = 'staff-chat-files';
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+const imageExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const allowedExtensions = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.gif',
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
@@ -103,7 +103,10 @@ function fileExtension(name: string) {
 
 function chatMimeType(file: File) {
   const extension = fileExtension(file.name);
-  if (imageExtensions.has(extension)) return file.type;
+  if (imageExtensions.has(extension)) {
+    if (file.type) return file.type;
+    return extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg' : extension === '.png' ? 'image/png' : extension === '.gif' ? 'image/gif' : 'image/webp';
+  }
   if (extension === '.json') return 'application/json';
   if (extension === '.sql') return 'application/sql';
   if (['.js', '.jsx', '.ts', '.tsx'].includes(extension)) return 'text/javascript';
@@ -288,7 +291,6 @@ export function StaffChatWidget() {
     const term = peopleSearch.trim().toLowerCase();
     return people.filter((person) =>
       person.id !== session?.user.id &&
-      !selectedPeople.includes(person.id) &&
       (!term || (person.fullName + ' ' + person.department + ' ' + person.roleLabel).toLowerCase().includes(term)),
     );
   }, [people, peopleSearch, selectedPeople, session?.user.id]);
@@ -321,7 +323,7 @@ export function StaffChatWidget() {
     }
   };
 
-  const selectFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const incoming = Array.from(event.target.files || []);
     event.target.value = '';
     if (!incoming.length) return;
