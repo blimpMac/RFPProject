@@ -197,7 +197,6 @@ create policy staff_chat_upload_own_files
   );
 
 -- Private typing broadcasts are restricted to conversation members.
--- Private channels are also required in the client configuration.
 drop policy if exists staff_chat_typing_receive on realtime.messages;
 create policy staff_chat_typing_receive
   on realtime.messages
@@ -207,34 +206,7 @@ create policy staff_chat_typing_receive
     extension = 'broadcast'
     and (select private.is_staff_chat_member(
       case
-        when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing
-do $publication$
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and not exists (
-       select 1
-       from pg_publication_tables
-       where pubname = 'supabase_realtime'
-         and schemaname = 'public'
-         and tablename = 'chat_messages'
-     ) then
-    alter publication supabase_realtime add table public.chat_messages;
-  end if;
-end;
-$publication$;
-
-comment on table public.chat_conversations is
-  'Direct and group staff conversations. All reads and writes are performed by the authenticated server chat API.';
-comment on table public.chat_participants is
-  'Conversation membership and per-user read cursors for the restricted staff messenger.';
-comment on table public.chat_messages is
-  'Persistent staff messages. Authenticated clients have SELECT only for Realtime, gated by conversation membership.';
-comment on table public.chat_attachments is
-  'Private staff chat file metadata. Files are stored in the private staff-chat-files bucket.';
-
-commit;
-
-
+        when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing$'
           then split_part(realtime.topic(), ':', 2)::uuid
         else null
       end
@@ -250,34 +222,7 @@ create policy staff_chat_typing_send
     extension = 'broadcast'
     and (select private.is_staff_chat_member(
       case
-        when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing
-do $publication$
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and not exists (
-       select 1
-       from pg_publication_tables
-       where pubname = 'supabase_realtime'
-         and schemaname = 'public'
-         and tablename = 'chat_messages'
-     ) then
-    alter publication supabase_realtime add table public.chat_messages;
-  end if;
-end;
-$publication$;
-
-comment on table public.chat_conversations is
-  'Direct and group staff conversations. All reads and writes are performed by the authenticated server chat API.';
-comment on table public.chat_participants is
-  'Conversation membership and per-user read cursors for the restricted staff messenger.';
-comment on table public.chat_messages is
-  'Persistent staff messages. Authenticated clients have SELECT only for Realtime, gated by conversation membership.';
-comment on table public.chat_attachments is
-  'Private staff chat file metadata. Files are stored in the private staff-chat-files bucket.';
-
-commit;
-
-
+        when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing$'
           then split_part(realtime.topic(), ':', 2)::uuid
         else null
       end

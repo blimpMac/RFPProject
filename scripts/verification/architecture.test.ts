@@ -335,8 +335,4 @@ test('Staff Chat is mounted only in the authenticated workspace and uses the res
   assert.ok(migration.includes('staff_chat_typing_send'));
   assert.ok(migration.includes('grant select on public.chat_messages to authenticated'));
   assert.ok(migration.includes("bucket_id = 'staff-chat-files'"));
-  assert.ok(widget.includes("config: { private: true, broadcast: { self: false } }"));
-  assert.ok(widget.includes('broadcastTyping(Boolean(nextBody.trim()))'));
-  assert.ok(migration.includes('staff_chat_typing_receive'));
-  assert.ok(migration.includes('staff_chat_typing_send'));
 });
