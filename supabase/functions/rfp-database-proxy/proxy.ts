@@ -50,6 +50,14 @@ export function isProxyTokenValid(expected: string, supplied: string | null): bo
   return difference === 0;
 }
 
+function containsControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | null {
   if (
     !path ||
@@ -57,7 +65,7 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
     !path.startsWith('/') ||
     path.startsWith('//') ||
     path.includes('\\') ||
-    /[\u0000-\u001f\u007f]/u.test(path)
+    containsControlCharacters(path)
   ) {
     return null;
   }
@@ -70,7 +78,7 @@ export function resolveUpstreamUrl(path: string, supabaseUrl: string): URL | nul
     return null;
   }
   if (
-    /[\u0000-\u001f\u007f]/u.test(decodedPathname) ||
+    containsControlCharacters(decodedPathname) ||
     decodedPathname.includes('\\') ||
     decodedPathname.split('/').some((segment) => segment === '.' || segment === '..')
   ) {
