@@ -114,7 +114,6 @@ export function MonitoringPage() {
         </div>
       </section>
 
-
       <div className="workspace-tabs overflow-x-auto">
         <div className="flex min-w-max gap-1 p-1.5">
           {available.map(([key, label, description, Icon]) => (

@@ -278,13 +278,14 @@ test('Finance Head remains view-only and is excluded from Finance Member SLA', (
   );
 });
 
-
 test('monthly RFP PDF export is placed in the Active requests data toolbar', () => {
   const page = read('src/pages/MonitoringPage.tsx');
   const table = read('src/components/DataTable.tsx');
   const report = read('src/features/monitoring/MonthlyRfpReportDownload.tsx');
 
-  assert.ok(page.includes("toolbarActions={tab === 'requests' ? <MonthlyRfpReportDownload /> : undefined}"));
+  assert.ok(
+    page.includes("toolbarActions={tab === 'requests' ? <MonthlyRfpReportDownload /> : undefined}"),
+  );
   assert.ok(table.includes('toolbarActions?: ReactNode'));
   assert.ok(table.includes('{toolbarActions}'));
   assert.ok(report.includes('aria-label="Report month"'));

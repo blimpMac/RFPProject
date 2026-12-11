@@ -56,7 +56,10 @@ export function MonthlyRfpReportDownload() {
   };
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Monthly RFP report download">
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-2"
+      aria-label="Monthly RFP report download"
+    >
       <label className="sr-only" htmlFor="monthly-rfp-report-month">
         Report month
       </label>
