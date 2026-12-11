@@ -66,7 +66,7 @@ test('monthly RFP PDF clearly reports an empty month', async () => {
     count: 0,
     rows: [],
   };
-  const content = await buildMonthlyRfpReportPdf(report).then((blob) => blob.text());
+  const content = await buildMonthlyRfpReportPdf(report).text();
 
   assert.match(content, /No submitted RFP requests were found for this month/u);
   assert.match(content, /No requests were submitted during this reporting period/u);
