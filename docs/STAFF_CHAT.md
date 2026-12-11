@@ -1,0 +1,62 @@
+# Staff Chat
+
+Staff Chat is a Messenger-style internal messaging tool inside the authenticated RFP workspace.
+
+## Who can use it
+
+Only active accounts with one of these access paths can use chat:
+
+- Finance Head: \`super_administrator\` or \`finance_head\`
+- Finance Member: \`finance_reviewer\`
+- Department Head: \`department_approver\`
+- IT Administrator: an active row in \`public.it_administrators\`
+
+The legacy generic \`administrator\` role, requestors, inactive accounts and unauthenticated users are not eligible.
+
+The server checks eligibility for every chat API request. Conversation creation validates every selected participant. Conversation membership is checked before messages are read or written.
+
+## Features
+
+- Floating launcher opens on hover; clicking pins it open.
+- One-to-one direct messages and multi-person group chats.
+- Unread counts and per-conversation read cursors.
+- Live message updates through Supabase Realtime Postgres Changes.
+- Online indicators based on the existing staff heartbeat (\`staff_presence\`); online means a heartbeat in the last three minutes.
+- Text, code snippets, images and file attachments.
+- Image previews and short-lived signed download links for private files.
+
+## File handling
+
+- Up to 10 attachments per message.
+- Maximum 20 MB per file and 50 MB combined per message.
+- Supported images: JPG, PNG, WebP and GIF.
+- Documents: PDF, Word, Excel, PowerPoint, text, Markdown, CSV and ZIP.
+- Source files: JavaScript, TypeScript, Python, SQL, HTML, CSS, shell, YAML, XML, Java, C/C++, Go, Rust, PHP, Ruby, Swift, Kotlin and Dart.
+- Executables and unknown file types are rejected.
+
+Files are uploaded into a private \`staff-chat-files\` bucket under the sender's own user-ID folder. Browser users cannot list or download the bucket directly. The server verifies each uploaded object and issues short-lived signed download URLs only to conversation participants.
+
+## Database and Realtime
+
+Migration: \`20261211000100_staff_messenger_chat.sql\`
+
+- Conversation, participant and attachment metadata is server-only.
+- Authenticated browser clients receive SELECT-only access to \`chat_messages\` for Realtime. RLS checks active chat eligibility and conversation membership.
+- Message inserts and all metadata changes go through the authenticated server API.
+- The chat message table is added to the \`supabase_realtime\` publication.
+- Online state reuses the authenticated one-minute staff heartbeat and is returned only to eligible chat users.
+
+## Release checklist
+
+- [ ] Apply all repository migrations through \`20261211000100_staff_messenger_chat.sql\` to the intended Supabase project.
+- [ ] Run \`supabase test db\` and verify \`supabase/tests/staff_chat.sql\`.
+- [ ] Confirm the private \`staff-chat-files\` bucket and own-folder upload policy exist.
+- [ ] Confirm \`chat_messages\` is in \`supabase_realtime\` and authenticated SELECT is filtered by membership.
+- [ ] Sign in as each eligible role and test direct messages across role boundaries.
+- [ ] Test group chats with Finance, Department Head and IT participants.
+- [ ] Test image preview, PDF/Office downloads, source-code snippets and code-file attachments.
+- [ ] Verify an ineligible account receives HTTP 403 and cannot upload or subscribe to messages.
+- [ ] Verify online indicators change after heartbeat timeout/sign-out.
+- [ ] Confirm no production deployment or migration is made until the release is approved.
+
+No chat messages, files, bucket or schema migration are created in production by the repository PR itself.
