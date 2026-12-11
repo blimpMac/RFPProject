@@ -13,6 +13,7 @@ import type { RouteHandler, DatabaseClient } from './context.js';
 const allStaffRoles = [
   'it_administrator',
   'super_administrator',
+  'finance_head',
   'finance_reviewer',
   'department_approver',
 ];
