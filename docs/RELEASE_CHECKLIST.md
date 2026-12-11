@@ -18,6 +18,7 @@ This checklist separates repository validation from production rollout. No paid 
 - [ ] Run GitHub Code Quality on the latest security branch commit.
 - [ ] Review the Vercel preview build and preview API checks.
 - [ ] Review the new proxy tests and SQL grant migration before release.
+- [ ] Review the 7 dependency audit findings reported by `npm ci` (5 moderate and 2 high); update affected packages through reviewed, non-breaking dependency changes.
 
 ## Database security
 
