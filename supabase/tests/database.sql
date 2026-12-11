@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(51);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
@@ -38,5 +38,81 @@ select is((select delete_rule from information_schema.referential_constraints wh
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='rfp_requests_finance_reviewed_by_fkey'),'SET NULL','finance review history does not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='system_settings_updated_by_fkey'),'SET NULL','settings history does not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='user_roles_granted_by_fkey'),'SET NULL','role grant history does not block user deletion');
+
+-- Direct browser Data API grants are deliberately disabled; database access is
+-- performed by the Vercel server proxy using service_role.
+select ok(not has_table_privilege('anon','public.rfp_requests','SELECT'),'anon cannot read RFP requests directly');
+select ok(not has_table_privilege('anon','public.rfp_requests','TRUNCATE'),'anon cannot truncate RFP requests');
+select ok(not has_table_privilege('authenticated','public.rfp_requests','SELECT'),'authenticated cannot read RFP requests directly');
+select ok(not has_table_privilege('authenticated','public.rfp_requests','TRUNCATE'),'authenticated cannot truncate RFP requests');
+select ok(not exists (
+  select 1 from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r','p','v','m','f')
+    and (
+      has_table_privilege('anon',c.oid,'SELECT') or has_table_privilege('anon',c.oid,'INSERT')
+      or has_table_privilege('anon',c.oid,'UPDATE') or has_table_privilege('anon',c.oid,'DELETE')
+      or has_table_privilege('anon',c.oid,'TRUNCATE') or has_table_privilege('anon',c.oid,'REFERENCES')
+      or has_table_privilege('anon',c.oid,'TRIGGER')
+      or has_table_privilege('authenticated',c.oid,'SELECT') or has_table_privilege('authenticated',c.oid,'INSERT')
+      or has_table_privilege('authenticated',c.oid,'UPDATE') or has_table_privilege('authenticated',c.oid,'DELETE')
+      or has_table_privilege('authenticated',c.oid,'TRUNCATE') or has_table_privilege('authenticated',c.oid,'REFERENCES')
+      or has_table_privilege('authenticated',c.oid,'TRIGGER')
+    )
+),'anon and authenticated have no direct public table privileges');
+select ok(not exists (
+  select 1 from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'S'
+    and (
+      has_sequence_privilege('anon',c.oid,'USAGE') or has_sequence_privilege('anon',c.oid,'SELECT')
+      or has_sequence_privilege('anon',c.oid,'UPDATE')
+      or has_sequence_privilege('authenticated',c.oid,'USAGE')
+      or has_sequence_privilege('authenticated',c.oid,'SELECT')
+      or has_sequence_privilege('authenticated',c.oid,'UPDATE')
+    )
+),'anon and authenticated have no direct public sequence privileges');
+select ok(not exists (
+  select 1 from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and (
+      has_function_privilege('anon',p.oid,'EXECUTE')
+      or has_function_privilege('authenticated',p.oid,'EXECUTE')
+    )
+),'anon and authenticated cannot execute public functions');
+select ok(has_table_privilege('service_role','public.rfp_requests','SELECT'),'service_role retains RFP table access');
+select ok(has_function_privilege('service_role','public.next_rfp_number()','EXECUTE'),'service_role retains public RPC access');
+select ok(not exists (
+  select 1 from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'S'
+    and not has_sequence_privilege('service_role',c.oid,'USAGE')
+),'service_role retains public sequence access');
+select ok(not exists (
+  select 1 from pg_default_acl d
+  join pg_namespace n on n.oid = d.defaclnamespace
+  cross join lateral aclexplode(d.defaclacl) acl
+  where n.nspname = 'public' and d.defaclrole = 'postgres'::regrole
+    and d.defaclobjtype = 'r'
+    and acl.grantee in (0,'anon'::regrole::oid,'authenticated'::regrole::oid)
+),'future postgres-owned public tables do not grant client access');
+select ok(not exists (
+  select 1 from pg_default_acl d
+  join pg_namespace n on n.oid = d.defaclnamespace
+  cross join lateral aclexplode(d.defaclacl) acl
+  where n.nspname = 'public' and d.defaclrole = 'postgres'::regrole
+    and d.defaclobjtype = 'S'
+    and acl.grantee in (0,'anon'::regrole::oid,'authenticated'::regrole::oid)
+),'future postgres-owned public sequences do not grant client access');
+select ok(not exists (
+  select 1 from pg_default_acl d
+  join pg_namespace n on n.oid = d.defaclnamespace
+  cross join lateral aclexplode(d.defaclacl) acl
+  where n.nspname = 'public' and d.defaclrole = 'postgres'::regrole
+    and d.defaclobjtype = 'f'
+    and acl.grantee in (0,'anon'::regrole::oid,'authenticated'::regrole::oid)
+),'future postgres-owned public functions do not grant client access');
+
 select * from finish();
 rollback;
