@@ -60,3 +60,5 @@ Migration: \`20261211000100_staff_messenger_chat.sql\`
 - [ ] Confirm no production deployment or migration is made until the release is approved.
 
 No chat messages, files, bucket or schema migration are created in production by the repository PR itself.
+
+After approval, apply the migration and test the chat with one account from each eligible role before enabling the feature for the wider staff group.
