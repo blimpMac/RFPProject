@@ -23,6 +23,7 @@ import { post } from '../lib/api';
 import { Spinner } from '../components/ui';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { EditNameModal } from '../features/profile/EditNameModal';
+import { StaffChatWidget } from '../features/chat/StaffChatWidget';
 import type { Role } from '../types';
 
 type NavigationItem = {
@@ -112,6 +113,7 @@ const navigationItems: NavigationItem[] = [
 
 const roleLabels: Record<Role, string> = {
   super_administrator: 'Finance Head',
+  finance_head: 'Finance Head',
   department_approver: 'Department Head',
   finance_reviewer: 'Finance Member',
   it_administrator: 'IT Administrator',
@@ -616,6 +618,7 @@ export function AdminLayout() {
           </main>
         </div>
       </div>
+      <StaffChatWidget />
       {editingName && identity && (
         <EditNameModal
           currentName={identity.fullName}

@@ -310,3 +310,29 @@ test('RFP Monitor month/year selectors filter the live request list and all-page
   assert.ok(monitoring.includes(".gte('submitted_at', requestRange.start)"));
   assert.ok(monitoring.includes(".lt('submitted_at', requestRange.end)"));
 });
+
+test('Staff Chat is mounted only in the authenticated workspace and uses the restricted chat API', () => {
+  const layout = read('src/layouts/AdminLayout.tsx');
+  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const api = read('server/api.ts');
+  const routes = read('server/routes/chat.ts');
+  const migration = read('supabase/migrations/20261211000200_staff_messenger_chat.sql');
+
+  assert.ok(layout.includes('<StaffChatWidget />'));
+  assert.ok(widget.includes('onMouseEnter={() => setOpen(true)}'));
+  assert.ok(widget.includes('staff-chat-inbox:'));
+  assert.ok(widget.includes('postgres_changes'));
+  assert.ok(widget.includes("config: { private: true, broadcast: { self: false } }"));
+  assert.ok(widget.includes("event: 'typing'"));
+  assert.ok(widget.includes('isTyping'));
+  assert.ok(widget.includes('STAFF_CHAT_BUCKET'));
+  assert.ok(api.includes('handleChatRoutes'));
+  assert.ok(routes.includes('requireStaff(event, chatApiRoles)'));
+  assert.ok(routes.includes('chat/online'));
+  assert.ok(routes.includes('chat/conversations'));
+  assert.ok(migration.includes('private.is_staff_chat_member'));
+  assert.ok(migration.includes('staff_chat_typing_receive'));
+  assert.ok(migration.includes('staff_chat_typing_send'));
+  assert.ok(migration.includes('grant select on public.chat_messages to authenticated'));
+  assert.ok(migration.includes("bucket_id = 'staff-chat-files'"));
+});
