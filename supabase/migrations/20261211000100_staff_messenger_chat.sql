@@ -217,7 +217,6 @@ comment on table public.chat_messages is
   'Persistent staff messages. Authenticated clients have SELECT only for Realtime, gated by conversation membership.';
 comment on table public.chat_attachments is
   'Private staff chat file metadata. Files are stored in the private staff-chat-files bucket.';
-comment on bucket staff-chat-files is
-  'Private staff chat uploads. Access is granted only to eligible staff for upload and by short-lived server-signed URLs for download.';
 
 commit;
+
