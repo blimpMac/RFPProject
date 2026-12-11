@@ -16,12 +16,14 @@ import { handlePublicRoutes } from './routes/public.js';
 import { handleRecoveryRoutes } from './routes/recovery.js';
 import { handleStaffRoutes } from './routes/staff.js';
 import { handleITRoutes } from './routes/it.js';
+import { handleChatRoutes } from './routes/chat.js';
 
 const routeHandlers: RouteHandler[] = [
   handleRecoveryRoutes,
   handleAccountRecoveryRoutes,
   handlePublicRoutes,
   handleITRoutes,
+  handleChatRoutes,
   handleStaffRoutes,
   handleAdministrationRoutes,
 ];
