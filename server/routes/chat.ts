@@ -306,15 +306,13 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       throw created.error;
     }
     const now = new Date().toISOString();
-    const inserted = await db
-      .from('chat_participants')
-      .insert(
-        participantIds.map((userId) => ({
-          conversation_id: created.data.id,
-          user_id: userId,
-          last_read_at: now,
-        })),
-      );
+    const inserted = await db.from('chat_participants').insert(
+      participantIds.map((userId) => ({
+        conversation_id: created.data.id,
+        user_id: userId,
+        last_read_at: now,
+      })),
+    );
     if (inserted.error) {
       await db.from('chat_conversations').delete().eq('id', created.data.id);
       throw inserted.error;
@@ -468,15 +466,13 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       throw insertedMessage.error;
     }
     if (verifiedAttachments.length) {
-      const attachmentInsert = await db
-        .from('chat_attachments')
-        .insert(
-          verifiedAttachments.map((attachment) => ({
-            ...attachment,
-            message_id: insertedMessage.data.id,
-            uploaded_by: staff.user.id,
-          })),
-        );
+      const attachmentInsert = await db.from('chat_attachments').insert(
+        verifiedAttachments.map((attachment) => ({
+          ...attachment,
+          message_id: insertedMessage.data.id,
+          uploaded_by: staff.user.id,
+        })),
+      );
       if (attachmentInsert.error) {
         await db.from('chat_messages').delete().eq('id', insertedMessage.data.id);
         await db.storage
