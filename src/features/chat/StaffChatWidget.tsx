@@ -136,17 +136,19 @@ type ChatMessagesResponse = { messages: ChatMessage[] };
 type ChatOnlineResponse = { onlineUserIds: string[]; onlineCount: number };
 
 function safeFileName(name: string) {
-  return (
-    name
-      .normalize('NFKC')
-      .replace(/[\/\\\u0000-\u001f\u007f]/gu, '_')
-      .replace(/\s+/gu, ' ')
-      .trim()
-      .replace(/^\.+/u, '')
-      .slice(0, 180) || 'attachment'
-  );
+  const normalized = [...name.normalize('NFKC')]
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      return character === '/' || character === '\\' || code <= 31 || code === 127
+        ? '_'
+        : character;
+    })
+    .join('')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/^\.+/u, '');
+  return normalized.slice(0, 180) || 'attachment';
 }
-
 function fileExtension(name: string) {
   return name.toLowerCase().match(/\.[a-z0-9]{1,12}$/u)?.[0] || '';
 }
