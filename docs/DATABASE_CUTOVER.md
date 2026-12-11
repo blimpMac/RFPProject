@@ -2,17 +2,17 @@
 
 ## Target
 
-- Supabase project ref: \`nnvrmlokrhfjnvnvhysw\`
-- Supabase API URL: \`https://nnvrmlokrhfjnvnvhysw.supabase.co\`
-- Region: \`ap-northeast-2\`
-- Supabase CLI project ref: configured in \`supabase/config.toml\`
+- Supabase project ref: `nnvrmlokrhfjnvnvhysw`
+- Supabase API URL: `https://nnvrmlokrhfjnvnvhysw.supabase.co`
+- Region: `ap-northeast-2`
+- Supabase CLI project ref: configured in `supabase/config.toml`
 
 ## Schema
 
 - The last inspected connected database history contained 52 applied migration records.
-- The repository now contains a 53rd migration, \`20261211000100_restrict_public_data_api_grants.sql\`; this migration is pending and has not been applied to the connected database.
-- The private \`rfp-attachments\` Storage bucket is present.
-- The \`finance_head\` app-role enum value has been restored for compatibility.
+- The repository now contains a 53rd migration, `20261211000100_restrict_public_data_api_grants.sql`; this migration is pending and has not been applied to the connected database.
+- The private `rfp-attachments` Storage bucket is present.
+- The `finance_head` app-role enum value has been restored for compatibility.
 - RLS is enabled on the exposed RFP application tables.
 
 ## Data transfer
@@ -39,30 +39,30 @@ The RFP-owned database was previously transferred and checked against its source
 | Finance email preferences             |           3 |
 | Private Storage objects               |          35 |
 
-Transient staff-presence and rate-limit state were intentionally not carried over. The old database was kept unchanged. Financial Monitoring tables (\`income_*\`) and TakeNote tables were not copied.
+Transient staff-presence and rate-limit state were intentionally not carried over. The old database was kept unchanged. Financial Monitoring tables (`income_*`) and TakeNote tables were not copied.
 
 ## Runtime configuration
 
-The Vercel application uses the RFP Supabase project. The server-side Supabase client routes database operations through the \`rfp-database-proxy\` Edge Function when \`SUPABASE_PROXY_TOKEN\` is configured. Browser code uses Supabase Auth and signed Storage uploads; it does not query RFP application tables directly.
+The Vercel application uses the RFP Supabase project. The server-side Supabase client routes database operations through the `rfp-database-proxy` Edge Function when `SUPABASE_PROXY_TOKEN` is configured. Browser code uses Supabase Auth and signed Storage uploads; it does not query RFP application tables directly.
 
-The currently deployed Edge Function is still the earlier version with its proxy token embedded in deployed source. The replacement in \`supabase/functions/rfp-database-proxy/\` is prepared to use managed secrets, but it has not been deployed. Follow the overlap-token procedure in [ENVIRONMENT.md](ENVIRONMENT.md) before replacing it.
+The currently deployed Edge Function is still the earlier version with its proxy token embedded in deployed source. The replacement in `supabase/functions/rfp-database-proxy/` is prepared to use managed secrets, but it has not been deployed. Follow the overlap-token procedure in [ENVIRONMENT.md](ENVIRONMENT.md) before replacing it.
 
-The pending migration \`20261211000100_restrict_public_data_api_grants.sql\` removes direct \`anon\` and \`authenticated\` privileges on public tables, sequences, and functions while preserving \`service_role\` access. It also revokes future default grants for objects created by the \`postgres\` migration owner. It has not been applied to the connected database. Default privileges for other object-creating roles must be reviewed separately.
+The pending migration `20261211000100_restrict_public_data_api_grants.sql` removes direct `anon` and `authenticated` privileges on public tables, sequences, and functions while preserving `service_role` access. It also revokes future default grants for objects created by the `postgres` migration owner. It has not been applied to the connected database. Default privileges for other object-creating roles must be reviewed separately.
 
-Do not place \`SUPABASE_PROXY_TOKEN\` or any service/secret key in a \`VITE_*\` variable.
+Do not place `SUPABASE_PROXY_TOKEN` or any service/secret key in a `VITE_*` variable.
 
 ## Sign-in and recovery
 
 Staff password hashes and identity records were transferred, so staff can use their existing account credentials after the cutover. Existing browser sessions are project-specific and must be re-established by signing in again.
 
-The Supabase CLI auth settings in \`supabase/config.toml\` specify the production site URL and redirect paths. Verify the hosted Auth URL configuration and branded recovery email behavior during post-cutover testing.
+The Supabase CLI auth settings in `supabase/config.toml` specify the production site URL and redirect paths. Verify the hosted Auth URL configuration and branded recovery email behavior during post-cutover testing.
 
 ## Post-cutover verification
 
 Run these checks against a local or non-production environment first:
 
 1. Public request form loads its request types and department options.
-2. Staff sign-in works and \`/api/me\` returns the expected role.
+2. Staff sign-in works and `/api/me` returns the expected role.
 3. New RFP submission and private attachment upload/download work.
 4. Tracking, department approval, Finance review and dashboard data work.
 5. Password recovery and profile email-change OTP send through the configured SMTP workflow.
