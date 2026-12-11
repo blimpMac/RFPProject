@@ -63,37 +63,37 @@ export function MonthlyRfpReportDownload() {
     >
       <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-500">
         <span>Month</span>
-      <select
-        id="monthly-rfp-report-month"
-        className="input !min-h-11 !w-auto min-w-32 !py-1 !pl-2 !pr-8"
-        value={month}
-        onChange={(event) => setMonth(Number(event.target.value))}
-        aria-label="Report month"
-        title="Choose report month"
-      >
-        {monthOptions.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        <select
+          id="monthly-rfp-report-month"
+          className="input !min-h-11 !w-auto min-w-32 !py-1 !pl-2 !pr-8"
+          value={month}
+          onChange={(event) => setMonth(Number(event.target.value))}
+          aria-label="Report month"
+          title="Choose report month"
+        >
+          {monthOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-500">
         <span>Year</span>
-      <select
-        id="monthly-rfp-report-year"
-        className="input !min-h-11 !w-auto min-w-24 !py-1 !pl-2 !pr-8"
-        value={year}
-        onChange={(event) => setYear(Number(event.target.value))}
-        aria-label="Report year"
-        title="Choose report year"
-      >
-        {yearOptions.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+        <select
+          id="monthly-rfp-report-year"
+          className="input !min-h-11 !w-auto min-w-24 !py-1 !pl-2 !pr-8"
+          value={year}
+          onChange={(event) => setYear(Number(event.target.value))}
+          aria-label="Report year"
+          title="Choose report year"
+        >
+          {yearOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
       </label>
       <Button
         variant="secondary"
