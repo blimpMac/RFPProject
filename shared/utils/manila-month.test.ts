@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { currentManilaMonthYear, manilaMonthRange } from './manila-month';
+import { currentManilaMonthYear, manilaMonthRange } from './manila-month.js';
 
 test('Manila month range uses local midnight and an exclusive next-month boundary', () => {
   assert.deepEqual(manilaMonthRange(2026, 12), {
