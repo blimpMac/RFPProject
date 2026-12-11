@@ -2,13 +2,12 @@ name: Supabase database tests
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - "supabase/**"
-      - "server/routes/chat.ts"
-      - "server/services/staff-chat.ts"
-      - ".github/workflows/supabase-tests.yml"
+      - supabase/**
+      - server/routes/chat.ts
+      - server/services/staff-chat.ts
+      - .github/workflows/supabase-tests.yml
 
 permissions:
   contents: read
