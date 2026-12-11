@@ -12,8 +12,9 @@ const monthOptions = Array.from({ length: 12 }, (_, index) => ({
     new Date(Date.UTC(2026, index, 15, 12)),
   ),
 }));
+const FIRST_REPORT_YEAR = 2000;
 const yearOptions = Array.from(
-  { length: Math.max(1, currentPeriod.year - 2019) },
+  { length: currentPeriod.year - FIRST_REPORT_YEAR + 1 },
   (_, index) => currentPeriod.year - index,
 );
 
@@ -60,9 +61,8 @@ export function MonthlyRfpReportDownload() {
       className="flex min-w-0 flex-wrap items-center gap-2"
       aria-label="Monthly RFP report download"
     >
-      <label className="sr-only" htmlFor="monthly-rfp-report-month">
-        Report month
-      </label>
+      <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-500">
+        <span>Month</span>
       <select
         id="monthly-rfp-report-month"
         className="input !min-h-11 !w-auto min-w-32 !py-1 !pl-2 !pr-8"
@@ -77,9 +77,9 @@ export function MonthlyRfpReportDownload() {
           </option>
         ))}
       </select>
-      <label className="sr-only" htmlFor="monthly-rfp-report-year">
-        Report year
       </label>
+      <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-500">
+        <span>Year</span>
       <select
         id="monthly-rfp-report-year"
         className="input !min-h-11 !w-auto min-w-24 !py-1 !pl-2 !pr-8"
@@ -94,6 +94,7 @@ export function MonthlyRfpReportDownload() {
           </option>
         ))}
       </select>
+      </label>
       <Button
         variant="secondary"
         disabled={downloading}
