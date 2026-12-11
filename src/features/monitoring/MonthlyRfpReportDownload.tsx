@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { get } from '../../lib/api';
-import { currentManilaMonthYear } from '../../../../shared/utils/manila-month';
+import { currentManilaMonthYear } from '../../../shared/utils/manila-month';
 import {
   buildMonthlyRfpReportPdf,
   type MonthlyRfpReport,
