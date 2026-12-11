@@ -18,9 +18,17 @@ const yearOptions = Array.from(
   (_, index) => currentPeriod.year - index,
 );
 
-export function MonthlyRfpReportDownload() {
-  const [month, setMonth] = useState(currentPeriod.month);
-  const [year, setYear] = useState(currentPeriod.year);
+type MonthlyRfpReportDownloadProps = {
+  month: number;
+  year: number;
+  onPeriodChange: (month: number, year: number) => void;
+};
+
+export function MonthlyRfpReportDownload({
+  month,
+  year,
+  onPeriodChange,
+}: MonthlyRfpReportDownloadProps) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -67,7 +75,7 @@ export function MonthlyRfpReportDownload() {
           id="monthly-rfp-report-month"
           className="input !min-h-11 !w-auto min-w-32 !py-1 !pl-2 !pr-8"
           value={month}
-          onChange={(event) => setMonth(Number(event.target.value))}
+          onChange={(event) => onPeriodChange(Number(event.target.value), year)}
           aria-label="Report month"
           title="Choose report month"
         >
@@ -84,7 +92,7 @@ export function MonthlyRfpReportDownload() {
           id="monthly-rfp-report-year"
           className="input !min-h-11 !w-auto min-w-24 !py-1 !pl-2 !pr-8"
           value={year}
-          onChange={(event) => setYear(Number(event.target.value))}
+          onChange={(event) => onPeriodChange(month, Number(event.target.value))}
           aria-label="Report year"
           title="Choose report year"
         >
