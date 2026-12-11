@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -39,6 +39,7 @@ type DataTableProps = {
   defaultKeys?: string[];
   title: string;
   loadExportRows?: () => Promise<Row[]>;
+  toolbarActions?: ReactNode;
 };
 
 const statusKeys = new Set([
@@ -132,6 +133,7 @@ export function DataTable({
   defaultKeys,
   title,
   loadExportRows,
+  toolbarActions,
 }: DataTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState('');
@@ -369,6 +371,7 @@ export function DataTable({
         >
           {exporting ? 'Exporting…' : 'XLSX'}
         </Button>
+        {toolbarActions}
       </div>
       {exportError && (
         <p className="border-b bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
