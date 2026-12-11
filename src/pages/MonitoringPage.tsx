@@ -5,6 +5,7 @@ import { Button, Spinner } from '../components/ui';
 import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
+import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
 
 const tabs = [
   ['requests', 'Active requests', 'Current RFP workflow records', Database],
@@ -157,6 +158,7 @@ export function MonitoringPage() {
             }}
             defaultKeys={defaults[tab]}
             title={tabs.find(([key]) => key === tab)?.[1] || tab}
+            toolbarActions={tab === 'requests' ? <MonthlyRfpReportDownload /> : undefined}
           />
         </div>
       )}
