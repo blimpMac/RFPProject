@@ -24,7 +24,7 @@ const PAGE_HEIGHT = 595;
 const LEFT = 32;
 const TABLE_WIDTH = 778;
 const ROW_HEIGHT = 17;
-const FIRST_PAGE_ROWS = 18;
+const FIRST_PAGE_ROWS = 17;
 const NEXT_PAGE_ROWS = 26;
 
 const columns = [
@@ -209,15 +209,15 @@ function drawHeader(
 
     commands.push(text('REQUEST TYPE BREAKDOWN', LEFT, 434, 8, 'F2'));
     const breakdown = requestTypeSummary(rows);
-    breakdown.slice(0, 3).forEach((entry, index) => {
-      commands.push(text(entry, LEFT, 420 - index * 10, 7.2, 'F1', '0.28 0.35 0.43'));
+    breakdown.slice(0, 5).forEach((entry, index) => {
+      commands.push(text(entry, LEFT, 420 - index * 9, 7.2, 'F1', '0.28 0.35 0.43'));
     });
-    if (breakdown.length > 3) {
+    if (breakdown.length > 5) {
       commands.push(
         text(
-          '...and ' + (breakdown.length - 3) + ' more breakdown line(s).',
+          '...and ' + (breakdown.length - 5) + ' more breakdown line(s).',
           LEFT,
-          390,
+          375,
           7,
           'F1',
           '0.42 0.47 0.53',
@@ -277,7 +277,7 @@ function pageContent(
   generatedAt: Date,
 ): string {
   const commands = drawHeader(report, pageNumber, pageCount, generatedAt, report.rows);
-  const tableTop = pageNumber === 1 ? 382 : 520;
+  const tableTop = pageNumber === 1 ? 365 : 520;
   commands.push(...drawTableHeader(tableTop));
   if (pageRows.length) {
     commands.push(...drawRows(pageRows, tableTop));
