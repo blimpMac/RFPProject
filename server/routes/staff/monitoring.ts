@@ -320,11 +320,33 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       200,
       Math.max(10, Number(event.queryStringParameters?.pageSize) || 50),
     );
+    let requestRange: ReturnType<typeof manilaMonthRange> | undefined;
+    if (key === 'requests') {
+      const period = z
+        .object({
+          month: z.coerce.number().int().min(1).max(12).optional(),
+          year: z.coerce.number().int().min(2000).max(2100).optional(),
+        })
+        .refine(
+          (value) => (value.month === undefined) === (value.year === undefined),
+          'Month and year must be provided together.',
+        )
+        .parse(event.queryStringParameters || {});
+      if (period.month !== undefined && period.year !== undefined) {
+        requestRange = manilaMonthRange(period.year, period.month);
+      }
+    }
     let query = db
       .from(specification.table)
       .select('*', { count: 'exact' })
       .order(specification.order, { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (requestRange) {
+      query = query
+        .not('submitted_at', 'is', null)
+        .gte('submitted_at', requestRange.start)
+        .lt('submitted_at', requestRange.end);
+    }
     if (key === 'requests' || key === 'logs') {
       query = query.not('rfp_number', 'in', controlledUatRfpFilter);
     }
