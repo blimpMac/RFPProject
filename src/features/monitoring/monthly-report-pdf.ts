@@ -25,7 +25,7 @@ const LEFT = 32;
 const TABLE_WIDTH = 778;
 const ROW_HEIGHT = 17;
 const FIRST_PAGE_ROWS = 17;
-const NEXT_PAGE_ROWS = 26;
+const NEXT_PAGE_ROWS = 21;
 
 const columns = [
   { key: 'rfp_number', label: 'RFP NUMBER', width: 84 },
@@ -225,7 +225,7 @@ function drawHeader(
       );
     }
   } else {
-    commands.push(text('REQUEST DETAILS (CONTINUED)', LEFT, 477, 9, 'F2'));
+    commands.push(text('REQUEST DETAILS (CONTINUED)', LEFT, 484, 9, 'F2'));
   }
 
   return commands;
@@ -277,7 +277,7 @@ function pageContent(
   generatedAt: Date,
 ): string {
   const commands = drawHeader(report, pageNumber, pageCount, generatedAt, report.rows);
-  const tableTop = pageNumber === 1 ? 365 : 520;
+  const tableTop = pageNumber === 1 ? 365 : 460;
   commands.push(...drawTableHeader(tableTop));
   if (pageRows.length) {
     commands.push(...drawRows(pageRows, tableTop));
