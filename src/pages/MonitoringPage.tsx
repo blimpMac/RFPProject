@@ -114,7 +114,6 @@ export function MonitoringPage() {
         </div>
       </section>
 
-      <MonthlyRfpReportDownload />
 
       <div className="workspace-tabs overflow-x-auto">
         <div className="flex min-w-max gap-1 p-1.5">
@@ -160,6 +159,7 @@ export function MonitoringPage() {
             }}
             defaultKeys={defaults[tab]}
             title={tabs.find(([key]) => key === tab)?.[1] || tab}
+            toolbarActions={tab === 'requests' ? <MonthlyRfpReportDownload /> : undefined}
           />
         </div>
       )}
