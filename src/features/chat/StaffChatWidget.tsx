@@ -383,7 +383,7 @@ export function StaffChatWidget() {
             .toLowerCase()
             .includes(term)),
     );
-  }, [people, peopleSearch, selectedPeople, session?.user.id]);
+  }, [people, peopleSearch, session?.user.id]);
 
   const selectConversation = (conversation: ChatConversation) => {
     setSelectedConversation(conversation);
