@@ -85,9 +85,14 @@ export function directConversationKey(userIds: string[]): string {
 }
 
 export function safeChatFileName(fileName: string): string {
-  const normalized = fileName
-    .normalize('NFKC')
-    .replace(/[\/\\\u0000-\u001f\u007f]/gu, '_')
+  const normalized = [...fileName.normalize('NFKC')]
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      return character === '/' || character === '\\' || code <= 31 || code === 127
+        ? '_'
+        : character;
+    })
+    .join('')
     .replace(/\s+/gu, ' ')
     .trim()
     .replace(/^\.+/u, '');
