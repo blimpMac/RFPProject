@@ -365,9 +365,11 @@ export function StaffChatWidget() {
     };
   }, [eligible, loadConversations, loadMessages, markRead, session]);
 
+  const currentUserId = session?.user.id;
+
   useEffect(() => {
     const conversationId = selectedConversation?.id;
-    if (!session || !conversationId) {
+    if (!currentUserId || !conversationId) {
       setTypingName('');
       return;
     }
@@ -385,7 +387,7 @@ export function StaffChatWidget() {
         fullName?: string;
         isTyping?: boolean;
       };
-      if (typing.userId === session.user.id) return;
+      if (typing.userId === currentUserId) return;
 
       if (remoteTypingTimerRef.current !== null) {
         window.clearTimeout(remoteTypingTimerRef.current);
@@ -425,7 +427,7 @@ export function StaffChatWidget() {
       }
       void supabase.removeChannel(channel);
     };
-  }, [selectedConversation?.id, session?.user.id]);
+  }, [currentUserId, selectedConversation?.id]);
 
   useEffect(() => {
     if (!open || !session) return;

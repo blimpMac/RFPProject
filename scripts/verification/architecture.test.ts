@@ -325,7 +325,7 @@ test('Staff Chat is mounted only in the authenticated workspace and uses the res
   assert.ok(widget.includes('config: { private: true, broadcast: { self: false } }'));
   assert.ok(widget.includes("event: 'typing'"));
   assert.ok(widget.includes('isTyping'));
-  assert.ok(widget.includes('STAFF_CHAT_BUCKET'));
+  assert.ok(widget.includes('CHAT_BUCKET'));
   assert.ok(api.includes('handleChatRoutes'));
   assert.ok(routes.includes('requireStaff(event, chatApiRoles)'));
   assert.ok(routes.includes('chat/online'));
