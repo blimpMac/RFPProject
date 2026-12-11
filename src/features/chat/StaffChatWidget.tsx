@@ -171,11 +171,14 @@ function chatMimeType(file: File) {
   if (extension === '.xml') return 'application/xml';
   if (extension === '.pdf') return 'application/pdf';
   if (extension === '.doc') return 'application/msword';
-  if (extension === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (extension === '.docx')
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (extension === '.xls') return 'application/vnd.ms-excel';
-  if (extension === '.xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (extension === '.xlsx')
+    return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   if (extension === '.ppt') return 'application/vnd.ms-powerpoint';
-  if (extension === '.pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  if (extension === '.pptx')
+    return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   if (extension === '.zip') return 'application/zip';
   if (codeExtensions.has(extension) || ['.txt', '.md', '.csv'].includes(extension)) {
     return 'text/plain';
