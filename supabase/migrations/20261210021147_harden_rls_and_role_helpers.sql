@@ -100,6 +100,7 @@ create policy approving_heads_super_admin_delete on public.department_approving_
 drop policy if exists requests_department_read on public.rfp_requests;
 drop policy if exists requests_finance_read on public.rfp_requests;
 drop policy if exists requests_admin_read on public.rfp_requests;
+drop policy if exists requests_staff_read on public.rfp_requests;
 create policy requests_staff_read on public.rfp_requests
   for select to authenticated
   using (
