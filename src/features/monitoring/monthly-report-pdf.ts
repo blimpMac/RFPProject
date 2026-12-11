@@ -58,8 +58,21 @@ function text(
   font: 'F1' | 'F2' = 'F1',
   color = '0.15 0.22 0.30',
 ): string {
-  return 'BT /' + font + ' ' + size + ' Tf ' + color + ' rg 1 0 0 1 ' +
-    x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfString(value) + ') Tj ET';
+  return (
+    'BT /' +
+    font +
+    ' ' +
+    size +
+    ' Tf ' +
+    color +
+    ' rg 1 0 0 1 ' +
+    x.toFixed(2) +
+    ' ' +
+    y.toFixed(2) +
+    ' Tm (' +
+    pdfString(value) +
+    ') Tj ET'
+  );
 }
 
 function fillRect(x: number, y: number, width: number, height: number, color: string): string {
@@ -83,7 +96,9 @@ function amount(value: number | string): number {
 }
 
 function formatAmount(value: number): string {
-  return 'PHP ' + value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (
+    'PHP ' + value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  );
 }
 
 function formatDate(value: string): string {
@@ -141,10 +156,13 @@ function requestTypeSummary(rows: MonthlyRfpRequest[]): string[] {
   }
   const entries = [...summary.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([requestType, value]) =>
-      requestType + ': ' + value.count + ' request(s), ' + formatAmount(value.total),
+    .map(
+      ([requestType, value]) =>
+        requestType + ': ' + value.count + ' request(s), ' + formatAmount(value.total),
     );
-  return entries.length ? wrapWords(entries.join('  |  '), 150) : ['No submitted RFP requests were found for this month.'];
+  return entries.length
+    ? wrapWords(entries.join('  |  '), 150)
+    : ['No submitted RFP requests were found for this month.'];
 }
 
 function drawHeader(
@@ -158,9 +176,22 @@ function drawHeader(
   commands.push(fillRect(0, 505, PAGE_WIDTH, 90, '0.08 0.18 0.29'));
   commands.push(text('GREENLIGHT RFP MONITORING SYSTEM', LEFT, 570, 8, 'F2', '1 1 1'));
   commands.push(text('MONTHLY RFP REQUEST REPORT', LEFT, 545, 18, 'F2', '1 1 1'));
-  commands.push(text(periodLabel(report.year, report.month), LEFT, 524, 10, 'F1', '0.86 0.91 0.96'));
-  commands.push(text('Generated ' + generatedLabel(generatedAt) + ' (Asia/Manila)', 590, 570, 8, 'F1', '0.86 0.91 0.96'));
-  commands.push(text('Page ' + pageNumber + ' of ' + pageCount, 730, 524, 8, 'F1', '0.86 0.91 0.96'));
+  commands.push(
+    text(periodLabel(report.year, report.month), LEFT, 524, 10, 'F1', '0.86 0.91 0.96'),
+  );
+  commands.push(
+    text(
+      'Generated ' + generatedLabel(generatedAt) + ' (Asia/Manila)',
+      590,
+      570,
+      8,
+      'F1',
+      '0.86 0.91 0.96',
+    ),
+  );
+  commands.push(
+    text('Page ' + pageNumber + ' of ' + pageCount, 730, 524, 8, 'F1', '0.86 0.91 0.96'),
+  );
 
   if (pageNumber === 1) {
     const total = rows.reduce((sum, row) => sum + amount(row.amount), 0);
@@ -182,7 +213,16 @@ function drawHeader(
       commands.push(text(entry, LEFT, 420 - index * 10, 7.2, 'F1', '0.28 0.35 0.43'));
     });
     if (breakdown.length > 3) {
-      commands.push(text('...and ' + (breakdown.length - 3) + ' more breakdown line(s).', LEFT, 390, 7, 'F1', '0.42 0.47 0.53'));
+      commands.push(
+        text(
+          '...and ' + (breakdown.length - 3) + ' more breakdown line(s).',
+          LEFT,
+          390,
+          7,
+          'F1',
+          '0.42 0.47 0.53',
+        ),
+      );
     }
   } else {
     commands.push(text('REQUEST DETAILS (CONTINUED)', LEFT, 477, 9, 'F2'));
@@ -205,7 +245,8 @@ function drawRows(rows: MonthlyRfpRequest[], top: number): string[] {
   const commands: string[] = [];
   rows.forEach((row, index) => {
     const y = top - 29 - index * ROW_HEIGHT;
-    if (index % 2 === 0) commands.push(fillRect(LEFT, y - 4, TABLE_WIDTH, ROW_HEIGHT, '0.96 0.97 0.98'));
+    if (index % 2 === 0)
+      commands.push(fillRect(LEFT, y - 4, TABLE_WIDTH, ROW_HEIGHT, '0.96 0.97 0.98'));
     const values = [
       row.rfp_number || '-',
       formatDate(row.submitted_at),
@@ -241,7 +282,16 @@ function pageContent(
   if (pageRows.length) {
     commands.push(...drawRows(pageRows, tableTop));
   } else if (pageNumber === 1) {
-    commands.push(text('No requests were submitted during this reporting period.', LEFT + 4, tableTop - 42, 9, 'F1', '0.40 0.45 0.50'));
+    commands.push(
+      text(
+        'No requests were submitted during this reporting period.',
+        LEFT + 4,
+        tableTop - 42,
+        9,
+        'F1',
+        '0.40 0.45 0.50',
+      ),
+    );
   }
   commands.push(line(LEFT, 35, LEFT + TABLE_WIDTH, 35));
   commands.push(
@@ -254,14 +304,13 @@ function pageContent(
       '0.45 0.49 0.54',
     ),
   );
-  commands.push(text('Page ' + pageNumber + ' of ' + pageCount, 750, 22, 7, 'F1', '0.45 0.49 0.54'));
+  commands.push(
+    text('Page ' + pageNumber + ' of ' + pageCount, 750, 22, 7, 'F1', '0.45 0.49 0.54'),
+  );
   return commands.join('\n');
 }
 
-export function buildMonthlyRfpReportPdf(
-  report: MonthlyRfpReport,
-  generatedAt = new Date(),
-): Blob {
+export function buildMonthlyRfpReportPdf(report: MonthlyRfpReport, generatedAt = new Date()): Blob {
   const rows = [...report.rows].sort(
     (left, right) => new Date(left.submitted_at).getTime() - new Date(right.submitted_at).getTime(),
   );
@@ -279,9 +328,12 @@ export function buildMonthlyRfpReportPdf(
 
   const objects: string[] = [];
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-  objects[2] = '<< /Type /Pages /Kids [' +
-    contentStreams.map((_, index) => (5 + index * 2) + ' 0 R').join(' ') +
-    '] /Count ' + pageCount + ' >>';
+  objects[2] =
+    '<< /Type /Pages /Kids [' +
+    contentStreams.map((_, index) => 5 + index * 2 + ' 0 R').join(' ') +
+    '] /Count ' +
+    pageCount +
+    ' >>';
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
   objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
 
@@ -290,9 +342,16 @@ export function buildMonthlyRfpReportPdf(
     const streamObjectId = pageObjectId + 1;
     const streamLength = new TextEncoder().encode(stream).length;
     objects[pageObjectId] =
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PAGE_WIDTH + ' ' + PAGE_HEIGHT + '] ' +
-      '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + streamObjectId + ' 0 R >>';
-    objects[streamObjectId] = '<< /Length ' + streamLength + ' >>\nstream\n' + stream + '\nendstream';
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' +
+      PAGE_WIDTH +
+      ' ' +
+      PAGE_HEIGHT +
+      '] ' +
+      '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' +
+      streamObjectId +
+      ' 0 R >>';
+    objects[streamObjectId] =
+      '<< /Length ' + streamLength + ' >>\nstream\n' + stream + '\nendstream';
   });
 
   let output = '%PDF-1.4\n';
@@ -307,6 +366,7 @@ export function buildMonthlyRfpReportPdf(
   for (let index = 1; index < objects.length; index += 1) {
     output += String(offsets[index]).padStart(10, '0') + ' 00000 n \n';
   }
-  output += 'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF';
+  output +=
+    'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF';
   return new Blob([encoder.encode(output)], { type: 'application/pdf' });
 }

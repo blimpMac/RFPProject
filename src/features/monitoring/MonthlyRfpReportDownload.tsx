@@ -3,10 +3,7 @@ import { Download, FileText } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { get } from '../../lib/api';
 import { currentManilaMonthYear } from '../../../shared/utils/manila-month';
-import {
-  buildMonthlyRfpReportPdf,
-  type MonthlyRfpReport,
-} from './monthly-report-pdf';
+import { buildMonthlyRfpReportPdf, type MonthlyRfpReport } from './monthly-report-pdf';
 
 const currentPeriod = currentManilaMonthYear();
 const monthOptions = Array.from({ length: 12 }, (_, index) => ({
@@ -39,8 +36,7 @@ export function MonthlyRfpReportDownload() {
       const url = URL.createObjectURL(pdf);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download =
-        'rfp-requests-' + year + '-' + String(month).padStart(2, '0') + '.pdf';
+      anchor.download = 'rfp-requests-' + year + '-' + String(month).padStart(2, '0') + '.pdf';
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -51,7 +47,9 @@ export function MonthlyRfpReportDownload() {
           : 'Downloaded a report with ' + report.rows.length + ' RFP requests.',
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not generate the monthly RFP report.');
+      setError(
+        cause instanceof Error ? cause.message : 'Could not generate the monthly RFP report.',
+      );
     } finally {
       setDownloading(false);
     }
@@ -69,8 +67,8 @@ export function MonthlyRfpReportDownload() {
             Download RFP requests report
           </h3>
           <p className="mt-1 text-sm leading-5 text-slate-500">
-            Choose a month and year to download a PDF showing each requestor, the RFP request
-            type, and the request details for that period.
+            Choose a month and year to download a PDF showing each requestor, the RFP request type,
+            and the request details for that period.
           </p>
         </div>
       </div>

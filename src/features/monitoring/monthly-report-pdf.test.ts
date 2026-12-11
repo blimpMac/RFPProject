@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  buildMonthlyRfpReportPdf,
-  type MonthlyRfpReport,
-} from './monthly-report-pdf.ts';
+import { buildMonthlyRfpReportPdf, type MonthlyRfpReport } from './monthly-report-pdf.ts';
 
 function request(index: number) {
   return {
