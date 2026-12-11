@@ -15,6 +15,7 @@ import {
   isWithinManilaBusinessDaySla,
   manilaBusinessDaysElapsed,
 } from '../../../shared/utils/finance-review-sla.js';
+import { manilaMonthRange } from '../../../shared/utils/manila-month.js';
 import type { RouteHandler } from '../context.js';
 
 const tableMap: Record<string, { table: string; order: string; roles?: string[] }> = {
@@ -242,6 +243,69 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       count: rows.length,
       targetBusinessDays,
       unmeasurableCount: rows.filter((row) => row.status === 'unmeasurable').length,
+    });
+  }
+
+  if (route === 'monitoring/monthly-report') {
+    ensureMethod(event, 'GET');
+    const staff = await requireStaff(event, requestReadRoles);
+    const input = z
+      .object({
+        month: z.coerce.number().int().min(1).max(12),
+        year: z.coerce.number().int().min(2000).max(2100),
+      })
+      .parse(event.queryStringParameters || {});
+    const range = manilaMonthRange(input.year, input.month);
+    let departments: string[] | undefined;
+    if (isDepartmentOnly(staff.roles)) {
+      departments = await getAssignedDepartments(db, staff.user.id);
+      if (!departments.length) {
+        throw new HttpError(403, 'Your approver account has no department assignment.');
+      }
+    }
+
+    type MonthlyRequestRow = {
+      rfp_number: string | null;
+      submitted_at: string;
+      requestor_name: string;
+      requestor_email: string;
+      company: string | null;
+      department: string;
+      rfp_type: string;
+      supplier_payee: string;
+      amount: number | string;
+      final_status: string;
+    };
+    const rows: MonthlyRequestRow[] = [];
+    const batchSize = 1000;
+    for (let offset = 0; ; offset += batchSize) {
+      let query = db
+        .from('rfp_requests')
+        .select(
+          'rfp_number,submitted_at,requestor_name,requestor_email,company,department,rfp_type,supplier_payee,amount,final_status',
+        )
+        .not('submitted_at', 'is', null)
+        .gte('submitted_at', range.start)
+        .lt('submitted_at', range.end)
+        .not('rfp_number', 'in', controlledUatRfpFilter)
+        .order('submitted_at', { ascending: true })
+        .order('rfp_number', { ascending: true })
+        .range(offset, offset + batchSize - 1);
+      if (departments) query = query.in('normalized_department', departments);
+      const result = await query;
+      if (result.error) throw result.error;
+      const batch = (result.data || []) as MonthlyRequestRow[];
+      rows.push(...batch);
+      if (batch.length < batchSize) break;
+    }
+
+    return json(200, {
+      ok: true,
+      month: input.month,
+      year: input.year,
+      timezone: 'Asia/Manila',
+      count: rows.length,
+      rows,
     });
   }
 
