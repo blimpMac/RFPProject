@@ -322,7 +322,7 @@ test('Staff Chat is mounted only in the authenticated workspace and uses the res
   assert.ok(widget.includes('onMouseEnter={() => setOpen(true)}'));
   assert.ok(widget.includes('staff-chat-inbox:'));
   assert.ok(widget.includes('postgres_changes'));
-  assert.ok(widget.includes("config: { private: true, broadcast: { self: false } }"));
+  assert.ok(widget.includes('config: { private: true, broadcast: { self: false } }'));
   assert.ok(widget.includes("event: 'typing'"));
   assert.ok(widget.includes('isTyping'));
   assert.ok(widget.includes('STAFF_CHAT_BUCKET'));
