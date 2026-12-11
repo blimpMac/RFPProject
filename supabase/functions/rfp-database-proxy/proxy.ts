@@ -148,8 +148,9 @@ export function createUpstreamHeaders(
   }
 
   headers.set('apikey', credentials.apiKey);
-  if (isBearerAuthorization(forwardedUserAuthorization || null)) {
-    headers.set('authorization', forwardedUserAuthorization);
+  const userAuthorization = forwardedUserAuthorization || null;
+  if (isBearerAuthorization(userAuthorization)) {
+    headers.set('authorization', userAuthorization);
   } else if (credentials.legacyBearerKey) {
     headers.set('authorization', 'Bearer ' + credentials.legacyBearerKey);
   }
