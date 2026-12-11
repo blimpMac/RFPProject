@@ -56,9 +56,7 @@ Deno.serve(async (request: Request) => {
   );
 
   try {
-    const body = ['GET', 'HEAD'].includes(request.method)
-      ? undefined
-      : await request.arrayBuffer();
+    const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
     const upstream = await fetch(upstreamUrl, {
       method: request.method,
       headers,
