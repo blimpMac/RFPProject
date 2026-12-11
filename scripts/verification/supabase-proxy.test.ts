@@ -83,10 +83,7 @@ test('only the intended Supabase API paths are allowed', () => {
 });
 
 test('upstream URLs cannot change the configured Supabase origin', () => {
-  assert.equal(
-    resolveUpstreamUrl('/rest/v1/rfp_requests', 'http://attacker.example'),
-    null,
-  );
+  assert.equal(resolveUpstreamUrl('/rest/v1/rfp_requests', 'http://attacker.example'), null);
   assert.equal(
     resolveUpstreamUrl('/rest/v1/rfp_requests', 'https://user:pass@rfp-example.supabase.co'),
     null,
