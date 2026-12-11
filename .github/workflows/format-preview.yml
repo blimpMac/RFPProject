@@ -1,0 +1,22 @@
+name: Temporary format preview
+
+on:
+  push:
+    branches:
+      - feature/monthly-rfp-pdf-report
+
+permissions:
+  contents: read
+
+jobs:
+  format-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write src/features/monitoring/monthly-report-pdf.ts src/features/monitoring/monthly-report-pdf.test.ts src/features/monitoring/MonthlyRfpReportDownload.tsx
+      - run: git diff --no-ext-diff -- src/features/monitoring/monthly-report-pdf.ts src/features/monitoring/monthly-report-pdf.test.ts src/features/monitoring/MonthlyRfpReportDownload.tsx
