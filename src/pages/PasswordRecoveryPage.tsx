@@ -6,6 +6,13 @@ import { supabase } from '../lib/supabase';
 
 type RecoveryVerificationResult = { ok: true } | { ok: false; message: string };
 
+const meetsPasswordRequirements = (value: string) =>
+  value.length >= 12 &&
+  /[a-z]/u.test(value) &&
+  /[A-Z]/u.test(value) &&
+  /[0-9]/u.test(value) &&
+  /[^A-Za-z0-9]/u.test(value);
+
 // Share an in-flight verification across React StrictMode's development
 // remount so the one-time token is never submitted twice by the same page.
 const recoveryVerificationRequests = new Map<string, Promise<RecoveryVerificationResult>>();
@@ -317,6 +324,12 @@ export function PasswordResetPage() {
       );
       return;
     }
+    if (!meetsPasswordRequirements(password)) {
+      setError(
+        'Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.',
+      );
+      return;
+    }
     if (password !== confirm) {
       setError('Passwords do not match.');
       return;
@@ -387,7 +400,8 @@ export function PasswordResetPage() {
       ) : (
         <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-5">
           <p className="rounded-lg border border-[#304c5e] bg-[#142b3a] px-4 py-3 text-xs leading-5 text-slate-300">
-            Use at least 8 characters. A longer, unique password is recommended.
+            Use at least 12 characters, including uppercase and lowercase letters, a number, and a
+            symbol. Choose a unique password.
           </p>
           <div className="field">
             <label
@@ -401,7 +415,7 @@ export function PasswordResetPage() {
                 id="new-password"
                 className="input w-full min-w-0 !pr-12"
                 type={showPassword ? 'text' : 'password'}
-                minLength={8}
+                minLength={12}
                 required
                 autoComplete="new-password"
                 disabled={busy}
@@ -430,7 +444,7 @@ export function PasswordResetPage() {
                 id="confirm-password"
                 className="input w-full pr-12"
                 type={showConfirm ? 'text' : 'password'}
-                minLength={8}
+                minLength={12}
                 required
                 autoComplete="new-password"
                 disabled={busy}
@@ -461,7 +475,7 @@ export function PasswordResetPage() {
           )}
           <Button
             className="w-full min-w-0"
-            disabled={busy || password.length < 8 || confirm !== password}
+            disabled={busy || !meetsPasswordRequirements(password) || confirm !== password}
           >
             {busy ? <Spinner label="Updating password" /> : 'Save new password'}
           </Button>

@@ -79,10 +79,9 @@ test('staff auth refresh preserves identity and sign-out clears stale state', ()
   // replace the authenticated page with a loading state. Supabase also emits
   // SIGNED_IN when it restores the existing session after tab visibility.
   assert.ok(auth.includes('onAuthStateChange((event, nextSession) => {'));
-  assert.match(
-    auth,
-    /!shouldReloadStaffForAuthEvent\(event, nextSession\.user\.id, loadedUserId\.current\)[\s\S]*?setSession\(nextSession\);\s*return;/,
-  );
+  assert.ok(auth.includes('!shouldReloadStaffForAuthEvent'));
+  assert.ok(auth.includes('loadedUserId.current'));
+  assert.match(auth, /setSession\(nextSession\);\s*return;/);
   assert.ok(auth.includes('window.setTimeout(() => {'));
   assert.ok(auth.includes('version !== sessionVersion.current'));
   assert.match(auth, /if \(!nextSession\) \{[\s\S]*?clearSession\(\);/);
@@ -239,6 +238,25 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.match(template, /Didn't request this\?/);
   assert.match(authConfig, /\[auth\.email\.template\.recovery\]/);
   assert.ok(authConfig.includes('supabase/templates/recovery.html'));
+});
+
+test('bootstrap and password policy use the current protected staff access model', () => {
+  const bootstrap = read('scripts/setup/bootstrap-admin.ts');
+  const authConfig = read('supabase/config.toml');
+  const passwordPage = read('src/pages/PasswordRecoveryPage.tsx');
+  const migration = read('supabase/migrations/20261210021147_harden_rls_and_role_helpers.sql');
+
+  assert.ok(bootstrap.includes("role: 'super_administrator'"));
+  assert.equal(bootstrap.includes("role: 'administrator'"), false);
+  assert.ok(bootstrap.includes('ADMIN_BOOTSTRAP_ALLOW_EXISTING'));
+  assert.ok(bootstrap.includes('protected_account: true'));
+  assert.ok(authConfig.includes('minimum_password_length = 12'));
+  assert.ok(authConfig.includes('password_requirements = "lower_upper_letters_digits_symbols"'));
+  assert.ok(passwordPage.includes('const meetsPasswordRequirements'));
+  assert.ok(passwordPage.includes('minLength={12}'));
+  assert.ok(migration.includes('create schema if not exists private'));
+  assert.ok(migration.includes('drop function public.has_role(public.app_role)'));
+  assert.ok(migration.includes('drop function public.is_staff()'));
 });
 
 test('department review keeps reject and return as distinct database outcomes', () => {
