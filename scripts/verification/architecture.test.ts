@@ -316,7 +316,7 @@ test('Staff Chat is mounted only in the authenticated workspace and uses the res
   const widget = read('src/features/chat/StaffChatWidget.tsx');
   const api = read('server/api.ts');
   const routes = read('server/routes/chat.ts');
-  const migration = read('supabase/migrations/20261211000100_staff_messenger_chat.sql');
+  const migration = read('supabase/migrations/20261211000200_staff_messenger_chat.sql');
 
   assert.ok(layout.includes('<StaffChatWidget />'));
   assert.ok(widget.includes('onMouseEnter={() => setOpen(true)}'));
