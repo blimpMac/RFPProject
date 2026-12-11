@@ -45,6 +45,7 @@ Migration: `20261211000200_staff_messenger_chat.sql`
 - Message inserts and all metadata changes go through the authenticated server API.
 - The chat message table is added to the `supabase_realtime` publication.
 - Typing uses private Broadcast channels with RLS policies that allow only conversation members to send or receive typing events.
+- In Supabase Dashboard → Realtime Settings, disable **Allow public access** so private-channel authorization is enforced.
 - Online state reuses the authenticated one-minute staff heartbeat and is returned only to eligible chat users.
 
 ## Release checklist

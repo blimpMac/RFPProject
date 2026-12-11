@@ -1,5 +1,8 @@
 begin;
 
+create schema if not exists private;
+revoke all on schema private from public, anon;
+
 create table if not exists public.chat_conversations (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in ('direct', 'group')),
@@ -193,8 +196,8 @@ create policy staff_chat_upload_own_files
     and (select private.is_staff_chat_eligible())
   );
 
--- Private typing broadcasts are scoped to members of the named conversation.
--- The UUID pattern prevents malformed topic names from reaching the UUID cast.
+-- Private typing broadcasts are restricted to conversation members.
+-- Private channels are also required in the client configuration.
 drop policy if exists staff_chat_typing_receive on realtime.messages;
 create policy staff_chat_typing_receive
   on realtime.messages
@@ -202,9 +205,10 @@ create policy staff_chat_typing_receive
   to authenticated
   using (
     extension = 'broadcast'
-    and private.is_staff_chat_member(
+    and (select private.is_staff_chat_member(
       case
         when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing
+do $publication$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
      and not exists (
@@ -234,7 +238,7 @@ commit;
           then split_part(realtime.topic(), ':', 2)::uuid
         else null
       end
-    )
+    ))
   );
 
 drop policy if exists staff_chat_typing_send on realtime.messages;
@@ -244,9 +248,10 @@ create policy staff_chat_typing_send
   to authenticated
   with check (
     extension = 'broadcast'
-    and private.is_staff_chat_member(
+    and (select private.is_staff_chat_member(
       case
         when realtime.topic() ~ '^chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}:typing
+do $publication$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
      and not exists (
@@ -276,7 +281,7 @@ commit;
           then split_part(realtime.topic(), ':', 2)::uuid
         else null
       end
-    )
+    ))
   );
 
 -- Realtime Postgres Changes publishes only rows visible under chat_messages RLS.
