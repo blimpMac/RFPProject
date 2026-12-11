@@ -40,7 +40,14 @@ test('chat filenames cannot escape their own storage path', () => {
 test('chat accepts supported images, documents and source-code files only', () => {
   assert.equal(classifyChatAttachment('photo.png', 'image/png', 100), 'image');
   assert.equal(classifyChatAttachment('report.pdf', 'application/pdf', 100), 'file');
-  assert.equal(classifyChatAttachment('budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 100), 'file');
+  assert.equal(
+    classifyChatAttachment(
+      'budget.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      100,
+    ),
+    'file',
+  );
   assert.equal(classifyChatAttachment('approval.ts', 'text/plain', 100), 'code');
   assert.equal(classifyChatAttachment('query.sql', 'application/sql', 100), 'code');
   assert.equal(classifyChatAttachment('virus.exe', 'application/octet-stream', 100), null);

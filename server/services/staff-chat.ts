@@ -100,11 +100,7 @@ export function classifyChatAttachment(
   mimeType: string,
   sizeBytes: number,
 ): ChatAttachmentKind | null {
-  if (
-    !Number.isInteger(sizeBytes) ||
-    sizeBytes < 1 ||
-    sizeBytes > STAFF_CHAT_MAX_FILE_BYTES
-  ) {
+  if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > STAFF_CHAT_MAX_FILE_BYTES) {
     return null;
   }
 
@@ -112,9 +108,7 @@ export function classifyChatAttachment(
   const mime = mimeType.toLowerCase().split(';', 1)[0].trim();
 
   if (imageExtensions.has(extension)) {
-    return ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime)
-      ? 'image'
-      : null;
+    return ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime) ? 'image' : null;
   }
 
   if (codeExtensions.has(extension)) {
@@ -139,8 +133,5 @@ export function chatRoleLabel(roles: string[], isIT = false): string {
 }
 
 export function isStaffChatEligible(roles: string[], isIT = false): boolean {
-  return (
-    isIT ||
-    roles.some((role) => (STAFF_CHAT_ROLES as readonly string[]).includes(role))
-  );
+  return isIT || roles.some((role) => (STAFF_CHAT_ROLES as readonly string[]).includes(role));
 }
