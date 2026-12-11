@@ -112,6 +112,7 @@ const navigationItems: NavigationItem[] = [
 
 const roleLabels: Record<Role, string> = {
   super_administrator: 'Finance Head',
+  finance_head: 'Finance Head',
   department_approver: 'Department Head',
   finance_reviewer: 'Finance Member',
   it_administrator: 'IT Administrator',
