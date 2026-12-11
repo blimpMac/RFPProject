@@ -106,5 +106,129 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     const onlineUserIds = [...new Set((presence.data || []).map((row) => row.user_id).filter((id) => eligibleIds.has(id)))];
     return json(200, { ok: true, onlineUserIds, onlineCount: onlineUserIds.length });
   }
+  if (route === 'chat/conversations' && event.httpMethod === 'GET') {
+    ensureMethod(event, 'GET');
+    const memberships = await db.from('chat_participants').select('conversation_id').eq('user_id', staff.user.id);
+    if (memberships.error) throw memberships.error;
+    const conversationIds = [...new Set((memberships.data || []).map((row) => row.conversation_id))];
+    if (!conversationIds.length) return json(200, { ok: true, conversations: [] });
+    const directory = await getChatDirectory(db);
+    const summaries = await Promise.all(conversationIds.map((id) => conversationSummary(db, id, staff.user.id, directory)));
+    summaries.sort((left, right) => new Date(right.lastMessageAt).getTime() - new Date(left.lastMessageAt).getTime());
+    return json(200, { ok: true, conversations: summaries });
+  }
+
+  if (route === 'chat/conversations' && event.httpMethod === 'POST') {
+    ensureMethod(event, 'POST');
+    const input = z.object({ participantIds: z.array(z.uuid()).min(1).max(19), title: z.string().trim().max(120).optional() }).strict().parse(readJson(event));
+    const participantIds = [...new Set([staff.user.id, ...input.participantIds])];
+    if (participantIds.length < 2) throw new HttpError(400, 'Choose at least one other staff member.');
+    const directory = await getChatDirectory(db);
+    if (participantIds.some((id) => !directory.byId.has(id))) {
+      throw new HttpError(403, 'One or more selected accounts are not eligible for Staff Chat.');
+    }
+    const kind = participantIds.length === 2 ? 'direct' : 'group';
+    const directKey = kind === 'direct' ? directConversationKey(participantIds) : null;
+    if (directKey) {
+      const existing = await db.from('chat_conversations').select('id').eq('direct_key', directKey).maybeSingle();
+      if (existing.error) throw existing.error;
+      if (existing.data) {
+        return json(200, { ok: true, conversation: await conversationSummary(db, existing.data.id, staff.user.id, directory), existing: true });
+      }
+    }
+    const created = await db.from('chat_conversations').insert({
+      kind, title: kind === 'group' ? input.title?.trim() || null : null, direct_key: directKey, created_by: staff.user.id,
+    }).select('id').single();
+    if (created.error) {
+      if (directKey && created.error.code === '23505') {
+        const existing = await db.from('chat_conversations').select('id').eq('direct_key', directKey).single();
+        if (existing.error) throw existing.error;
+        return json(200, { ok: true, conversation: await conversationSummary(db, existing.data.id, staff.user.id, directory), existing: true });
+      }
+      throw created.error;
+    }
+    const now = new Date().toISOString();
+    const inserted = await db.from('chat_participants').insert(participantIds.map((userId) => ({ conversation_id: created.data.id, user_id: userId, last_read_at: now })));
+    if (inserted.error) {
+      await db.from('chat_conversations').delete().eq('id', created.data.id);
+      throw inserted.error;
+    }
+    return json(201, { ok: true, conversation: await conversationSummary(db, created.data.id, staff.user.id, directory), existing: false });
+  }
+
+  const segments = route.split('/');
+  if (segments.length === 4 && segments[0] === 'chat' && segments[1] === 'conversations' && segments[3] === 'messages') {
+    const conversationId = z.uuid().parse(segments[2]);
+    await assertConversationMember(db, conversationId, staff.user.id);
+    if (event.httpMethod === 'GET') {
+      const input = z.object({ before: z.string().datetime().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(event.queryStringParameters || {});
+      let query = db.from('chat_messages').select('id,conversation_id,sender_id,body,message_type,code_language,created_at,edited_at').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(input.limit);
+      if (input.before) query = query.lt('created_at', input.before);
+      const messages = await query;
+      if (messages.error) throw messages.error;
+      const messageRows = [...(messages.data || [])].reverse();
+      const messageIds = messageRows.map((message) => message.id);
+      const senderIds = [...new Set(messageRows.map((message) => message.sender_id).filter((id): id is string => Boolean(id)))];
+      const attachmentResult = messageIds.length ? await db.from('chat_attachments').select('id,message_id,storage_path,file_name,mime_type,size_bytes,kind').in('message_id', messageIds) : { data: [], error: null };
+      const profileResult = senderIds.length ? await db.from('profiles').select('id,full_name').in('id', senderIds) : { data: [], error: null };
+      if (attachmentResult.error) throw attachmentResult.error;
+      if (profileResult.error) throw profileResult.error;
+      const profileById = new Map((profileResult.data || []).map((profile) => [profile.id, profile]));
+      const attachmentRows = await Promise.all((attachmentResult.data || []).map(async (attachment) => {
+        const signed = await db.storage.from(STAFF_CHAT_BUCKET).createSignedUrl(attachment.storage_path, signedUrlTtlSeconds, attachment.kind === 'image' ? undefined : { download: attachment.file_name });
+        if (signed.error) throw signed.error;
+        return { id: attachment.id, messageId: attachment.message_id, fileName: attachment.file_name, mimeType: attachment.mime_type, sizeBytes: attachment.size_bytes, kind: attachment.kind, url: signed.data.signedUrl };
+      }));
+      const attachmentsByMessage = new Map<string, typeof attachmentRows>();
+      for (const attachment of attachmentRows) attachmentsByMessage.set(attachment.messageId, [...(attachmentsByMessage.get(attachment.messageId) || []), attachment]);
+      return json(200, {
+        ok: true,
+        messages: messageRows.map((message) => ({
+          id: message.id, conversationId: message.conversation_id, senderId: message.sender_id,
+          senderName: message.sender_id ? profileById.get(message.sender_id)?.full_name || 'Former staff member' : 'Former staff member',
+          body: message.body, messageType: message.message_type, codeLanguage: message.code_language,
+          createdAt: message.created_at, editedAt: message.edited_at, attachments: attachmentsByMessage.get(message.id) || [],
+        })),
+      });
+    }
+    ensureMethod(event, 'POST');
+    const input = z.object({
+      body: z.string().max(20000).default(''),
+      messageType: z.enum(['text', 'code']).default('text'),
+      codeLanguage: z.string().trim().max(40).optional(),
+      attachments: z.array(z.object({ storagePath: z.string().min(1).max(600), fileName: z.string().min(1).max(255), mimeType: z.string().min(1).max(160), sizeBytes: z.number().int().positive().max(STAFF_CHAT_MAX_FILE_BYTES) })).max(STAFF_CHAT_MAX_FILES_PER_MESSAGE).default([]),
+    }).strict().parse(readJson(event));
+    if (!input.body.trim() && !input.attachments.length) throw new HttpError(400, 'Write a message or attach a file before sending.');
+    if (input.messageType === 'code' && !input.body.trim()) throw new HttpError(400, 'Enter a code snippet before sending.');
+    const totalBytes = input.attachments.reduce((sum, attachment) => sum + attachment.sizeBytes, 0);
+    if (totalBytes > STAFF_CHAT_MAX_TOTAL_BYTES) throw new HttpError(400, 'The combined attachments exceed the 50 MB message limit.');
+    const verifiedAttachments = await Promise.all(input.attachments.map((attachment) => verifyUploadedAttachment(db, staff.user.id, attachment)));
+    const insertedMessage = await db.from('chat_messages').insert({ conversation_id: conversationId, sender_id: staff.user.id, body: input.body, message_type: input.messageType, code_language: input.messageType === 'code' ? input.codeLanguage || null : null }).select('id,created_at').single();
+    if (insertedMessage.error) {
+      if (verifiedAttachments.length) await db.storage.from(STAFF_CHAT_BUCKET).remove(verifiedAttachments.map((attachment) => attachment.storage_path));
+      throw insertedMessage.error;
+    }
+    if (verifiedAttachments.length) {
+      const attachmentInsert = await db.from('chat_attachments').insert(verifiedAttachments.map((attachment) => ({ ...attachment, message_id: insertedMessage.data.id, uploaded_by: staff.user.id })));
+      if (attachmentInsert.error) {
+        await db.from('chat_messages').delete().eq('id', insertedMessage.data.id);
+        await db.storage.from(STAFF_CHAT_BUCKET).remove(verifiedAttachments.map((attachment) => attachment.storage_path));
+        throw attachmentInsert.error;
+      }
+    }
+    const activity = await db.from('chat_conversations').update({ last_message_at: insertedMessage.data.created_at, updated_at: insertedMessage.data.created_at }).eq('id', conversationId);
+    if (activity.error) throw activity.error;
+    return json(201, { ok: true, messageId: insertedMessage.data.id, createdAt: insertedMessage.data.created_at });
+  }
+
+  if (segments.length === 4 && segments[0] === 'chat' && segments[1] === 'conversations' && segments[3] === 'read') {
+    ensureMethod(event, 'POST');
+    const conversationId = z.uuid().parse(segments[2]);
+    await assertConversationMember(db, conversationId, staff.user.id);
+    const now = new Date().toISOString();
+    const result = await db.from('chat_participants').update({ last_read_at: now }).eq('conversation_id', conversationId).eq('user_id', staff.user.id);
+    if (result.error) throw result.error;
+    return json(200, { ok: true, readAt: now });
+  }
   throw new HttpError(404, 'Staff Chat route not found.');
 };
