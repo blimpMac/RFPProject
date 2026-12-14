@@ -31,7 +31,7 @@ jobs:
           cache: npm
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       - run: npm ci
       - name: Start disposable database and SMTP capture
         run: |
@@ -76,4 +76,4 @@ jobs:
         if: always()
         run: |
           docker stop rfp-uat-mailpit || true
-          supabase stop --no-backup
+          if command -v supabase >/dev/null; then supabase stop --no-backup; fi

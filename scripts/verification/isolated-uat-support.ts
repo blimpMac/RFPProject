@@ -128,10 +128,9 @@ export async function receiveMail(recipient: string, subject: (value: string) =>
 export async function saveMail(message: Mail, name: string) {
   assert.match(name, /^[a-z0-9-]+$/u);
   await mkdir(outputDir, { recursive: true });
-  const raw = await fetch(
-    mailpit + '/api/v1/message/' + encodeURIComponent(message.ID) + '/raw',
-    { signal: AbortSignal.timeout(10000) },
-  );
+  const raw = await fetch(mailpit + '/api/v1/message/' + encodeURIComponent(message.ID) + '/raw', {
+    signal: AbortSignal.timeout(10000),
+  });
   assert.ok(raw.ok, 'Could not retrieve the original captured email');
   await writeFile(outputDir + '/' + name + '.eml', Buffer.from(await raw.arrayBuffer()));
   if (message.HTML) await writeFile(outputDir + '/' + name + '.html', message.HTML);
@@ -149,22 +148,20 @@ export async function expectRealtime(
   const observed = new Promise<Record<string, unknown>>((resolve) => {
     resolveEvent = resolve;
   });
-  const channel = persona.client
-    .channel('uat:' + crypto.randomUUID())
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'chat_messages',
-        filter: 'conversation_id=eq.' + conversationId,
-      },
-      (payload) => {
-        if (payload.eventType === event && 'id' in payload.new && payload.new.id === messageId) {
-          resolveEvent(payload.new);
-        }
-      },
-    );
+  const channel = persona.client.channel('uat:' + crypto.randomUUID()).on(
+    'postgres_changes',
+    {
+      event: '*',
+      schema: 'public',
+      table: 'chat_messages',
+      filter: 'conversation_id=eq.' + conversationId,
+    },
+    (payload) => {
+      if (payload.eventType === event && 'id' in payload.new && payload.new.id === messageId) {
+        resolveEvent(payload.new);
+      }
+    },
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await new Promise<void>((resolve, reject) => {

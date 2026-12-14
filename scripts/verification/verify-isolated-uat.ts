@@ -95,9 +95,8 @@ async function createRequest(): Promise<Created> {
 }
 
 async function reviewLink(request: Created, evidenceName: string) {
-  const mail = await receiveMail(
-    'department@rfp.test',
-    (subject) => subject.includes(request.rfpNumber),
+  const mail = await receiveMail('department@rfp.test', (subject) =>
+    subject.includes(request.rfpNumber),
   );
   await saveMail(mail, evidenceName);
   const link = mail.HTML.match(/\/review\/([^"'?]+)\?action=approve/u);
@@ -310,7 +309,8 @@ try {
   assert.ok(queue.data.some((item) => item.template_key === 'finance_review_required'));
   assert.ok(
     queue.data.every(
-      (item) => item.status === 'cancelled' ||
+      (item) =>
+        item.status === 'cancelled' ||
         (item.status === 'sent' && item.provider_message_id && item.sent_at),
     ),
     'All eligible workflow notifications must have confirmed SMTP acceptance',
@@ -321,7 +321,13 @@ try {
   await mkdir(outputDir, { recursive: true });
   await writeFile(
     outputDir + '/report.json',
-    JSON.stringify({ completed, passed, mailboxes, environment: 'isolated local Supabase and SMTP' }, null, 2),
+    JSON.stringify(
+      { completed, passed, mailboxes, environment: 'isolated local Supabase and SMTP' },
+      null,
+      2,
+    ),
   );
-  console.log(JSON.stringify({ completed, checksPassed: passed.length, mailboxesOpened: mailboxes.length }));
+  console.log(
+    JSON.stringify({ completed, checksPassed: passed.length, mailboxesOpened: mailboxes.length }),
+  );
 }

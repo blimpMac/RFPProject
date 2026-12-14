@@ -14,7 +14,11 @@ import {
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
-import { mergeChatHistory, redactChatMessage, type ChatInsert } from '../../../shared/chat-behavior';
+import {
+  mergeChatHistory,
+  redactChatMessage,
+  type ChatInsert,
+} from '../../../shared/chat-behavior';
 import {
   chatUploadMimeType,
   isAllowedChatFileName,
@@ -25,7 +29,12 @@ import {
   STAFF_CHAT_MAX_TOTAL_BYTES as MAX_TOTAL_BYTES,
 } from '../../../shared/chat-attachment-policy';
 import { avatarText, formatFileSize, formatTime } from './chat-display';
-import type { ChatAttachment, ChatConversation, ChatMessage, ChatMessagesResponse } from './chat-types';
+import type {
+  ChatAttachment,
+  ChatConversation,
+  ChatMessage,
+  ChatMessagesResponse,
+} from './chat-types';
 
 type ConversationWindowProps = {
   selectedConversation: ChatConversation;
@@ -356,10 +365,7 @@ export function ConversationWindow({
     }
     if (
       combined.some(
-        (file) =>
-          file.size < 1 ||
-          file.size > MAX_FILE_BYTES ||
-          !isAllowedChatFileName(file.name),
+        (file) => file.size < 1 || file.size > MAX_FILE_BYTES || !isAllowedChatFileName(file.name),
       )
     ) {
       setError('One or more files are unsupported or exceed the 20 MB per-file limit.');
