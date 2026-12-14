@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
 import { buildSlaDryRun } from '../../../shared/domain/sla-dry-run.js';
 import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
@@ -390,6 +391,29 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         throw new HttpError(403, 'Your approver account has no department assignment.');
       }
       query = query.in('normalized_department', departments);
+      const logistics = await db
+        .from('department_approving_heads')
+        .select('normalized_department,position')
+        .eq('user_id', staff.user.id);
+      if (logistics.error) throw logistics.error;
+      const tierFilters = (logistics.data || [])
+        .filter((row) => isLogisticsDepartment(row.normalized_department))
+        .map((row) => {
+          const department = row.normalized_department.replace(/"/gu, '');
+          const operator = row.position === 1 ? 'lte' : 'gt';
+          return `and(normalized_department.eq."${department}",amount.${operator}.30000)`;
+        });
+      const ordinary = departments.filter((item) => !isLogisticsDepartment(item));
+      if (tierFilters.length) {
+        if (ordinary.length) {
+          tierFilters.push(
+            `normalized_department.in.(${ordinary.map((item) => JSON.stringify(item)).join(',')})`,
+          );
+        }
+        query = query.or(tierFilters.join(','));
+      } else if (!ordinary.length) {
+        query = query.eq('id', '00000000-0000-0000-0000-000000000000');
+      }
     }
     if (key === 'logs' && isDepartmentOnly(staff.roles)) {
       const departments = await getAssignedDepartments(db, staff.user.id);
