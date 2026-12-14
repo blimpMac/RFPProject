@@ -354,8 +354,15 @@ export function FinanceSlaSection({
                   <th role="columnheader" scope="col">
                     Approved at
                   </th>
-                  <th role="columnheader" scope="col">
-                    Elapsed (business days)
+                  <th
+                    role="columnheader"
+                    scope="col"
+                    aria-label="Elapsed (business days)"
+                    title="Elapsed (business days)"
+                    className="sla-detail-days-heading"
+                  >
+                    <span>Business</span>
+                    <span>days</span>
                   </th>
                   <th role="columnheader" scope="col">
                     SLA result

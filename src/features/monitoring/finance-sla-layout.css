@@ -76,6 +76,8 @@
   font-size: 0.65rem;
   line-height: 1.35;
   letter-spacing: 0;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .sla-detail-table thead th {
@@ -119,7 +121,12 @@
 }
 
 .sla-detail-table-expanded th:nth-last-child(2) {
-  width: 4%;
+  width: 6.5%;
+}
+
+.sla-detail-days-heading > span {
+  display: block;
+  white-space: nowrap;
 }
 
 .sla-detail-table td:nth-last-child(2) {

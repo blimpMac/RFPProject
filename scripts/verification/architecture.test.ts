@@ -629,3 +629,20 @@ test('SLA detail rows use compact dates and do not repeat unassigned head placeh
   assert.ok(css.includes('.admin-shell #main-content .sla-detail-table'));
   assert.ok(css.includes('vertical-align: top'));
 });
+
+test('SLA duration heading reserves space for whole words', () => {
+  const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
+  const css = read('src/features/monitoring/finance-sla-layout.css');
+  assert.ok(sla.includes('aria-label="Elapsed (business days)"'));
+  assert.ok(sla.includes('<span>Business</span>'));
+  assert.ok(sla.includes('<span>days</span>'));
+  assert.ok(css.includes('.sla-detail-table-expanded th:nth-last-child(2) {\n  width: 6.5%;'));
+  const header = css.slice(
+    css.indexOf('.sla-detail-table th {'),
+    css.indexOf('.sla-detail-table thead th'),
+  );
+  assert.ok(header.includes('overflow-wrap: normal'));
+  assert.ok(header.includes('word-break: normal'));
+  const duration = css.slice(css.indexOf('.sla-detail-days-heading > span {'));
+  assert.ok(duration.includes('white-space: nowrap'));
+});
