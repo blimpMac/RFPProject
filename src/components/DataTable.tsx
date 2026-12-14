@@ -40,6 +40,8 @@ type DataTableProps = {
   title: string;
   loadExportRows?: () => Promise<Row[]>;
   toolbarActions?: ReactNode;
+  allowExport?: boolean;
+  fixedPageSize?: boolean;
 };
 
 const statusKeys = new Set([
@@ -134,6 +136,8 @@ export function DataTable({
   title,
   loadExportRows,
   toolbarActions,
+  allowExport = true,
+  fixedPageSize = false,
 }: DataTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState('');
@@ -354,23 +358,27 @@ export function DataTable({
             </div>
           )}
         </div>
-        <Button
-          className="min-w-0"
-          variant="secondary"
-          disabled={exporting}
-          onClick={() => void csv()}
-        >
-          <Download size={16} />
-          CSV
-        </Button>
-        <Button
-          className="min-w-0"
-          variant="secondary"
-          disabled={exporting}
-          onClick={() => void xlsx()}
-        >
-          {exporting ? 'Exporting…' : 'XLSX'}
-        </Button>
+        {allowExport && (
+          <>
+            <Button
+              className="min-w-0"
+              variant="secondary"
+              disabled={exporting}
+              onClick={() => void csv()}
+            >
+              <Download size={16} />
+              CSV
+            </Button>
+            <Button
+              className="min-w-0"
+              variant="secondary"
+              disabled={exporting}
+              onClick={() => void xlsx()}
+            >
+              {exporting ? 'Exporting…' : 'XLSX'}
+            </Button>
+          </>
+        )}
         {toolbarActions}
       </div>
       {exportError && (
@@ -460,19 +468,21 @@ export function DataTable({
           {search ? ' · filtered view' : ''}
         </span>
         <div className="flex min-w-0 items-center gap-2">
-          <label className="whitespace-nowrap">
-            Rows{' '}
-            <select
-              className="input !min-h-11 !w-auto !py-1 !pl-2 !pr-8"
-              aria-label="Rows per page"
-              value={pageSize}
-              onChange={(event) => onPageSize(Number(event.target.value))}
-            >
-              {[25, 50, 100, 200].map((size) => (
-                <option key={size}>{size}</option>
-              ))}
-            </select>
-          </label>
+          {!fixedPageSize && (
+            <label className="whitespace-nowrap">
+              Rows{' '}
+              <select
+                className="input !min-h-11 !w-auto !py-1 !pl-2 !pr-8"
+                aria-label="Rows per page"
+                value={pageSize}
+                onChange={(event) => onPageSize(Number(event.target.value))}
+              >
+                {[25, 50, 100, 200].map((size) => (
+                  <option key={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="hidden text-xs sm:inline">Page {page}</span>
           <button
             type="button"

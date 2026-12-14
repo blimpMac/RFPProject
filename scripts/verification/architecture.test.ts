@@ -565,3 +565,21 @@ test('chat attachment validation shares one policy across browser and server', (
   assert.ok(policy.includes('classifyChatAttachment'));
   assert.equal(window.includes('function safeFileName'), false);
 });
+
+test('monitoring uses read-only examples only in empty actual periods and retains true exports', () => {
+  const page = read('src/pages/MonitoringPage.tsx');
+  const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
+  const dashboard = read('src/pages/DashboardPage.tsx');
+  const dashboardRoute = read('server/routes/staff/dashboard.ts');
+  assert.ok(page.includes('result.count === 0'));
+  assert.ok(page.includes("roles.includes('super_administrator')"));
+  assert.ok(page.includes('allowExport={false}'));
+  assert.ok(page.includes('!data?.rows.length'));
+  assert.equal(page.includes('setSlaSource'), false);
+  assert.equal(page.includes("'Approval log'"), false);
+  assert.equal(dashboard.includes('Recently submitted'), false);
+  assert.equal(dashboardRoute.includes('recentActivity:'), false);
+  assert.ok(sla.includes('const SLA_PAGE_SIZE = 10'));
+  assert.ok(sla.includes('visibleRows.map'));
+  assert.ok(sla.includes('All Finance reviewers'));
+});
