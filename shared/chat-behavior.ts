@@ -49,10 +49,10 @@ export function parseChatInsert(value: unknown): ChatInsert | null {
   return {
     id: row.id,
     conversationId: row.conversation_id,
-    senderId: row.sender_id,
+    senderId: typeof row.sender_id === 'string' ? row.sender_id : null,
     body: row.body,
     messageType: row.message_type,
-    codeLanguage: row.code_language,
+    codeLanguage: typeof row.code_language === 'string' ? row.code_language : null,
     createdAt: row.created_at,
     ...(typeof row.unsent_at === 'string' ? { unsentAt: row.unsent_at } : {}),
   };

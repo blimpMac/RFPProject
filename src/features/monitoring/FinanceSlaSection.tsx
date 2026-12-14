@@ -293,25 +293,45 @@ export function FinanceSlaSection({
                 className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70"
               >
                 <tr role="row">
-                  <th role="columnheader" scope="col">RFP #</th>
+                  <th role="columnheader" scope="col">
+                    RFP #
+                  </th>
                   {presentation && (
                     <>
-                      <th role="columnheader" scope="col">Department / approver</th>
-                      <th role="columnheader" scope="col">Request type</th>
+                      <th role="columnheader" scope="col">
+                        Department / approver
+                      </th>
+                      <th role="columnheader" scope="col">
+                        Request type
+                      </th>
                       <th role="columnheader" scope="col" className="sla-detail-memo">
                         Payee / memo
                       </th>
-                      <th role="columnheader" scope="col">Amount</th>
+                      <th role="columnheader" scope="col">
+                        Amount
+                      </th>
                     </>
                   )}
-                  <th role="columnheader" scope="col">Finance employee</th>
+                  <th role="columnheader" scope="col">
+                    Finance employee
+                  </th>
                   {presentation && (
-                    <th role="columnheader" scope="col">Eligible email alerts</th>
+                    <th role="columnheader" scope="col">
+                      Eligible email alerts
+                    </th>
                   )}
-                  <th role="columnheader" scope="col">Received by Finance</th>
-                  <th role="columnheader" scope="col">Approved at</th>
-                  <th role="columnheader" scope="col">Elapsed (business days)</th>
-                  <th role="columnheader" scope="col">SLA result</th>
+                  <th role="columnheader" scope="col">
+                    Received by Finance
+                  </th>
+                  <th role="columnheader" scope="col">
+                    Approved at
+                  </th>
+                  <th role="columnheader" scope="col">
+                    Elapsed (business days)
+                  </th>
+                  <th role="columnheader" scope="col">
+                    SLA result
+                  </th>
                 </tr>
               </thead>
               <tbody role="rowgroup" className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -448,10 +468,6 @@ function SlaStatus({ status }: { status: FinanceSlaEntry['status'] }) {
     unmeasurable: 'Not measurable',
   }[status];
   return (
-    <span
-      className={`sla-result-badge rounded-full border font-semibold ${classes}`}
-    >
-      {label}
-    </span>
+    <span className={`sla-result-badge rounded-full border font-semibold ${classes}`}>{label}</span>
   );
 }
