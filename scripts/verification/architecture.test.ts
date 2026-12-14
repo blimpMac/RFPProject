@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { mergeChatHistory, openChatWindow } from '../../src/features/chat/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const lineCount = (path: string) => read(path).split(/\r?\n/).length;
@@ -335,4 +336,29 @@ test('Staff Chat is mounted only in the authenticated workspace and uses the res
   assert.ok(migration.includes('staff_chat_typing_send'));
   assert.ok(migration.includes('grant select on public.chat_messages to authenticated'));
   assert.ok(migration.includes("bucket_id = 'staff-chat-files'"));
+});
+
+test('staff messenger keeps two independent conversation windows in activity order', () => {
+  const first = { id: 'first' };
+  const second = { id: 'second' };
+  const third = { id: 'third' };
+  assert.deepEqual(openChatWindow([], first), [first]);
+  assert.deepEqual(openChatWindow([first, second], first), [second, first]);
+  assert.deepEqual(openChatWindow([first, second], third), [second, third]);
+});
+
+test('staff messenger history deduplicates refreshes and retains chronological order', () => {
+  const first = { id: 'one', createdAt: '2026-12-14T00:00:00Z', body: 'first' };
+  const second = { id: 'two', createdAt: '2026-12-14T00:00:01Z', body: 'second' };
+  const refreshed = { ...first, body: 'updated' };
+  assert.deepEqual(mergeChatHistory([second, first], [refreshed]), [refreshed, second]);
+});
+
+test('staff messenger read receipts are tied to the last observed conversation message', () => {
+  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const routes = read('server/routes/chat.ts');
+  assert.ok(widget.includes("document.visibilityState === 'visible'"));
+  assert.ok(widget.includes('throughMessageId: messageId'));
+  assert.ok(routes.includes(".eq('id', throughMessageId)"));
+  assert.ok(routes.includes(".lt('last_read_at', readAt)"));
 });

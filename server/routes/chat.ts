@@ -152,6 +152,11 @@ async function conversationSummary(
     lastMessageSenderId: recentMessage.data?.sender_id || null,
     unreadCount: unread.count || 0,
     participants: otherPeople,
+    readReceipts: Object.fromEntries(
+      participantRows
+        .filter((participant) => participant.user_id !== userId)
+        .map((participant) => [participant.user_id, participant.last_read_at]),
+    ),
   };
 }
 
@@ -505,14 +510,30 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     ensureMethod(event, 'POST');
     const conversationId = z.uuid().parse(segments[2]);
     await assertConversationMember(db, conversationId, staff.user.id);
-    const now = new Date().toISOString();
+    const { throughMessageId } = z
+      .object({ throughMessageId: z.uuid().optional() })
+      .parse(readJson(event));
+    let readAt = new Date().toISOString();
+    if (throughMessageId) {
+      const message = await db
+        .from('chat_messages')
+        .select('created_at')
+        .eq('conversation_id', conversationId)
+        .eq('id', throughMessageId)
+        .maybeSingle();
+      if (message.error) throw message.error;
+      if (!message.data) throw new HttpError(404, 'Message not found in this conversation.');
+      readAt = message.data.created_at;
+    }
+    // Never let a delayed browser request move the read cursor backwards.
     const result = await db
       .from('chat_participants')
-      .update({ last_read_at: now })
+      .update({ last_read_at: readAt })
       .eq('conversation_id', conversationId)
-      .eq('user_id', staff.user.id);
+      .eq('user_id', staff.user.id)
+      .lt('last_read_at', readAt);
     if (result.error) throw result.error;
-    return json(200, { ok: true, readAt: now });
+    return json(200, { ok: true, readAt });
   }
   throw new HttpError(404, 'Staff Chat route not found.');
 };
