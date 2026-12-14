@@ -39,14 +39,42 @@ type EmployeeSummary = {
   amountRecords: number;
 };
 
-const localTime = (value: string | null) =>
-  value
-    ? new Intl.DateTimeFormat('en-PH', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: 'Asia/Manila',
-      }).format(new Date(value))
-    : '—';
+const slaDate = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'Asia/Manila',
+});
+
+const slaTime = new Intl.DateTimeFormat('en-PH', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Manila',
+});
+
+function SlaTimestamp({ value }: { value: string | null }) {
+  if (!value) return <span>—</span>;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return <span>—</span>;
+  return (
+    <time dateTime={value} className="sla-detail-timestamp">
+      <span>{slaDate.format(date)}</span>
+      <span className="sla-detail-secondary">{slaTime.format(date)}</span>
+    </time>
+  );
+}
+
+function companyLabel(company?: string) {
+  if (company === 'Greenlight Power Inc.') return 'Greenlight Power';
+  if (company === 'Greenmetal Electric Manufacturing Corp.') return 'Greenmetal Electric';
+  return company;
+}
+
+function departmentHeadLabel(row: FinanceSlaEntry) {
+  if (row.headAssigned !== false) return row.departmentHead || '—';
+  const tier = row.departmentHead?.match(/tier ([12])/iu)?.[1];
+  return tier ? `Tier ${tier} · unassigned` : 'Unassigned head';
+}
 
 const employeeKey = (row: FinanceSlaEntry) =>
   row.employeeId || row.employeeEmail.toLowerCase() || row.employeeName;
@@ -275,8 +303,8 @@ export function FinanceSlaSection({
           <h3 className="font-semibold">Request-level SLA details</h3>
           <p className="mt-1 text-xs text-slate-500">
             {presentation
-              ? 'Each row shows a fictional request and the current Finance checklist matches. Eligible alerts are calculated, not sent.'
-              : 'Each row represents a Finance employee approval event. Requests without a recorded Finance handoff are marked Not measurable and excluded from the compliance rate.'}
+              ? 'Illustrative requests · Notification matches only; no emails sent.'
+              : 'Approval events without a recorded handoff are excluded from SLA compliance.'}
           </p>
         </div>
         {filteredRows.length ? (
@@ -337,55 +365,81 @@ export function FinanceSlaSection({
               <tbody role="rowgroup" className="divide-y divide-slate-100 dark:divide-slate-800">
                 {visibleRows.map((row) => (
                   <tr key={row.approvalId} role="row">
-                    <td role="cell" data-label="RFP #" className="font-semibold">
+                    <td
+                      role="cell"
+                      data-label="RFP #"
+                      className="sla-detail-reference font-semibold"
+                    >
                       {row.rfpNumber}
                     </td>
                     {presentation && (
                       <>
                         <td role="cell" data-label="Department / approver">
-                          {row.department}
-                          <p className="text-xs text-slate-500">{row.company}</p>
-                          <p className="mt-1 text-xs">{row.departmentHead}</p>
-                          {!row.headAssigned && (
-                            <p className="text-xs text-amber-700 dark:text-amber-300">
-                              Account assignment pending
+                          <p className="font-medium">{row.department}</p>
+                          {row.company && (
+                            <p className="sla-detail-secondary" title={row.company}>
+                              <span aria-hidden="true">{companyLabel(row.company)}</span>
+                              <span className="sr-only">{row.company}</span>
                             </p>
                           )}
+                          <p
+                            className={
+                              row.headAssigned === false
+                                ? 'sla-detail-head text-amber-700 dark:text-amber-300'
+                                : 'sla-detail-head'
+                            }
+                            title={row.departmentHead}
+                          >
+                            {departmentHeadLabel(row)}
+                          </p>
                         </td>
                         <td role="cell" data-label="Request type">
                           {row.rfpType}
-                          <p className="text-xs text-slate-500">{row.requestType}</p>
+                          <p className="sla-detail-secondary">{row.requestType}</p>
                         </td>
                         <td role="cell" data-label="Payee / memo">
                           <p className="font-medium">{row.payee}</p>
-                          <p className="mt-1 leading-relaxed text-slate-600 dark:text-slate-300">
-                            {row.purpose}
-                          </p>
+                          <p className="sla-detail-memo-text">{row.purpose}</p>
                         </td>
-                        <td role="cell" data-label="Amount" className="tabular-nums">
+                        <td
+                          role="cell"
+                          data-label="Amount"
+                          className="sla-detail-amount tabular-nums"
+                        >
                           {formatAmount(Number(row.amount))}
                         </td>
                       </>
                     )}
                     <td role="cell" data-label="Finance employee">
                       <p className="font-medium">{row.employeeName}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">{row.employeeEmail || '—'}</p>
+                      {row.employeeEmail && (
+                        <p className="sla-detail-secondary">{row.employeeEmail}</p>
+                      )}
                     </td>
                     {presentation && (
                       <td role="cell" data-label="Eligible email alerts">
-                        {row.notificationRecipients?.length
-                          ? row.notificationRecipients.join(', ')
-                          : 'None — shared queue'}
+                        {row.notificationRecipients?.length ? (
+                          row.notificationRecipients.join(', ')
+                        ) : (
+                          <span
+                            className="sla-detail-secondary"
+                            title="No eligible email recipients"
+                          >
+                            Shared queue
+                          </span>
+                        )}
                       </td>
                     )}
                     <td role="cell" data-label="Received by Finance" className="tabular-nums">
-                      {localTime(row.receivedAt)}
+                      <SlaTimestamp value={row.receivedAt} />
                     </td>
                     <td role="cell" data-label="Approved at" className="tabular-nums">
-                      {localTime(row.approvedAt)}
+                      <SlaTimestamp value={row.approvedAt} />
                     </td>
                     <td role="cell" data-label="Elapsed (business days)" className="tabular-nums">
-                      {businessDays(row.elapsedBusinessDays)}
+                      <span aria-label={businessDays(row.elapsedBusinessDays)}>
+                        {row.elapsedBusinessDays ?? '—'}
+                      </span>
                     </td>
                     <td role="cell" data-label="SLA result">
                       <SlaStatus status={row.status} />

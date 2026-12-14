@@ -616,3 +616,16 @@ test('request SLA details fit their container and retain every field on narrow s
   assert.ok(sla.includes('const SLA_PAGE_SIZE = 10'));
   assert.ok(sla.includes('visibleRows.map'));
 });
+
+test('SLA detail rows use compact dates and do not repeat unassigned head placeholders', () => {
+  const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
+  const css = read('src/features/monitoring/finance-sla-layout.css');
+  assert.ok(sla.includes('function SlaTimestamp'));
+  assert.ok(sla.includes('function departmentHeadLabel'));
+  assert.ok(sla.includes('Unassigned head'));
+  assert.equal(sla.includes('Account assignment pending'), false);
+  assert.ok(sla.includes('title={row.company}'));
+  assert.ok(css.includes('.sla-detail-table-expanded th:nth-child(2)'));
+  assert.ok(css.includes('.admin-shell #main-content .sla-detail-table'));
+  assert.ok(css.includes('vertical-align: top'));
+});
