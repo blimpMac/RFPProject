@@ -5,6 +5,7 @@ import { Button, Spinner } from '../components/ui';
 import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
+import { SlaDryRunSection } from '../features/monitoring/SlaDryRunSection';
 import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
 import { currentManilaMonthYear } from '../../shared/utils/manila-month';
 
@@ -66,6 +67,7 @@ export function MonitoringPage() {
     return true;
   });
   const [tab, setTab] = useState(available[0]?.[0] || 'requests');
+  const [slaDryRun, setSlaDryRun] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
@@ -172,10 +174,24 @@ export function MonitoringPage() {
       ) : error ? (
         <p className="rounded bg-red-50 p-4 text-red-700">{error}</p>
       ) : tab === 'finance-sla' ? (
-        <FinanceSlaSection
-          rows={(data?.rows || []) as unknown as FinanceSlaEntry[]}
-          targetBusinessDays={data?.targetBusinessDays ?? 3}
-        />
+        <div className="space-y-4">
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm font-medium">
+              {slaDryRun ? 'Simulated SLA dataset' : 'Live employee performance'}
+            </p>
+            <Button variant="secondary" onClick={() => setSlaDryRun((value) => !value)}>
+              {slaDryRun ? 'Return to live SLA' : 'View 24-request dry run'}
+            </Button>
+          </div>
+          {slaDryRun ? (
+            <SlaDryRunSection targetBusinessDays={data?.targetBusinessDays ?? 3} />
+          ) : (
+            <FinanceSlaSection
+              rows={(data?.rows || []) as unknown as FinanceSlaEntry[]}
+              targetBusinessDays={data?.targetBusinessDays ?? 3}
+            />
+          )}
+        </div>
       ) : (
         <div className={`monitoring-data-table monitoring-data-table-${tab}`}>
           <DataTable
