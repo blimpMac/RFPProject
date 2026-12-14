@@ -1,3 +1,4 @@
+import { isLogisticsDepartment, logisticsApprovalPosition } from '../../../shared/domain/logistics-approval.js';
 import { departmentDecisionRoles } from '../../domain/access.js';
 import { flushEmailQueueForRequest } from '../../email/service.js';
 import { requireStaff } from '../../lib/auth.js';
@@ -17,17 +18,20 @@ export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db })
     const input = departmentRereviewSchema.parse(readJson(event));
     const request = await db
       .from('rfp_requests')
-      .select('department,final_status')
+      .select('department,final_status,amount')
       .eq('id', input.requestId)
       .single();
     if (request.error || !request.data) throw new HttpError(404, 'Request not found.');
     {
-      const assignment = await db
+      let assignmentQuery = db
         .from('department_approving_heads')
         .select('id')
         .eq('normalized_department', normalizeDepartment(request.data.department))
-        .eq('user_id', staff.user.id)
-        .maybeSingle();
+        .eq('user_id', staff.user.id);
+      if (isLogisticsDepartment(request.data.department)) {
+        assignmentQuery = assignmentQuery.eq('position', logisticsApprovalPosition(Number(request.data.amount)));
+      }
+      const assignment = await assignmentQuery.maybeSingle();
       if (assignment.error || !assignment.data) {
         throw new HttpError(403, 'You are not assigned as an approving head for this department.');
       }

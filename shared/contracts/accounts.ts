@@ -10,6 +10,7 @@ export type StaffUser = {
   fullName: string | null;
   department: string | null;
   assignedDepartments: string[];
+  logisticsPosition?: 1 | 2 | null;
   active: boolean;
   accessLevel: AccessLevel | null;
   /** null = Finance Manager has not configured this member; no request alerts are sent. */

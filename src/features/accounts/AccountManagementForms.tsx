@@ -1,3 +1,4 @@
+import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval';
 import { useState } from 'react';
 import { BellRing, Trash2 } from 'lucide-react';
 import type { AccessLevel, StaffUser } from '../../../shared/contracts/accounts';
@@ -111,6 +112,10 @@ export function AccountForm({
     editing ? value.accessLevel || '' : 'staff',
   );
   const [department, setDepartment] = useState(editing ? value.department || '' : '');
+  const [logisticsPosition, setLogisticsPosition] = useState<1 | 2 | ''>(
+    editing ? value.logisticsPosition || '' : '',
+  );
+  const logistics = isLogisticsDepartment(department);
   const [active, setActive] = useState(editing ? value.active : true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -139,6 +144,7 @@ export function AccountForm({
         fullName,
         accessLevel,
         department: accessLevel === 'approver' ? department : undefined,
+        logisticsPosition: logistics && logisticsPosition ? logisticsPosition : undefined,
       };
       if (editing) await patch('staff-users', { ...body, userId: value.id, active });
       else await post('staff-users', { ...body, email });
@@ -186,11 +192,14 @@ export function AccountForm({
               id="account-department"
               required
               value={department}
-              onChange={(event) => setDepartment(event.target.value)}
+              onChange={(event) => {
+                setDepartment(event.target.value);
+                setLogisticsPosition('');
+              }}
             >
               <option value="">Select department</option>
               {headDepartments.map((item) => {
-                const occupied = occupiedDepartments.has(normalizeDepartment(item));
+                const occupied = !isLogisticsDepartment(item) && occupiedDepartments.has(normalizeDepartment(item));
                 return (
                   <option key={item} value={item} disabled={occupied}>
                     {item}
@@ -200,8 +209,26 @@ export function AccountForm({
               })}
             </select>
             <p className="mt-1 text-xs text-slate-500">
-              Only one Department Head can be assigned to each department. Changing this selection
-              transfers the account and releases its previous department.
+              Departments have one head, except Logistics which has two explicit amount tiers.
+            </p>
+          </div>
+        )}
+        {accessLevel === 'approver' && logistics && (
+          <div className="field">
+            <label htmlFor="logistics-tier">Logistics approval tier</label>
+            <select
+              id="logistics-tier"
+              className="input"
+              required
+              value={logisticsPosition}
+              onChange={(event) => setLogisticsPosition(event.target.value ? Number(event.target.value) as 1 | 2 : '')}
+            >
+              <option value="">Choose the approved authority limit</option>
+              <option value="1">Up to PHP 30,000 (inclusive)</option>
+              <option value="2">Above PHP 30,000</option>
+            </select>
+            <p className="text-xs text-slate-500">
+              Confirm the authorized tier before saving. The other tier is not replaced.
             </p>
           </div>
         )}
@@ -226,7 +253,7 @@ export function AccountForm({
               !accessLevel ||
               !fullName ||
               !email ||
-              (accessLevel === 'approver' && !department)
+              (accessLevel === 'approver' && (!department || (logistics && !logisticsPosition)))
             }
           >
             {busy ? <Spinner /> : editing ? 'Save changes' : 'Send invite'}

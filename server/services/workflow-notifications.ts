@@ -1,3 +1,5 @@
+import { isLogisticsDepartment, logisticsApprovalPosition } from '../../shared/domain/logistics-approval.js';
+import { resolveReviewProfile } from './department-review-routing.js';
 import { randomToken, seal, sha256 } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
 import { adminClient } from '../lib/supabase.js';
@@ -72,7 +74,7 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
   }
   const request = await db
     .from('rfp_requests')
-    .select('id,final_status,normalized_department')
+    .select('id,final_status,normalized_department,amount,approver_email')
     .eq('id', token.request_id)
     .single();
   const profile = await db
@@ -85,7 +87,7 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
   const [roleRows, assignments] = userId
     ? await Promise.all([
         db.from('user_roles').select('role').eq('user_id', userId),
-        db.from('department_approving_heads').select('normalized_department').eq('user_id', userId),
+        db.from('department_approving_heads').select('normalized_department,position').eq('user_id', userId),
       ])
     : [
         { data: [], error: null },
@@ -100,9 +102,14 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
     requestDepartment: request.data?.normalized_department || '',
     profile: profile.data,
     roles: (roleRows.data || []).map((row) => row.role),
-    assignedDepartments: (assignments.data || []).map((row) => row.normalized_department),
+    assignedDepartments: (assignments.data || [])
+      .filter((row) =>
+        !isLogisticsDepartment(request.data?.normalized_department || '') ||
+        row.position === logisticsApprovalPosition(Number(request.data?.amount)),
+      )
+      .map((row) => row.normalized_department),
   });
-  if (!eligible) {
+  if (!eligible || (isLogisticsDepartment(request.data?.normalized_department || '') && request.data?.approver_email?.toLowerCase() !== token.reviewer_email.toLowerCase())) {
     await db
       .from('approval_tokens')
       .update({ revoked_at: new Date().toISOString() })
@@ -121,45 +128,9 @@ export async function refreshPendingDepartmentReviews(
   const keys = [...new Set(departmentKeys.filter(Boolean))];
   const refreshed: string[] = [];
   for (const departmentKey of keys) {
-    const assignment = await db
-      .from('department_approving_heads')
-      .select('user_id')
-      .eq('normalized_department', departmentKey)
-      .limit(1)
-      .maybeSingle();
-    if (assignment.error) throw assignment.error;
-    const profile = assignment.data?.user_id
-      ? await db
-          .from('profiles')
-          .select('id,email,full_name,active')
-          .eq('id', assignment.data.user_id)
-          .eq('active', true)
-          .maybeSingle()
-      : { data: null, error: null };
-    if (profile.error) throw profile.error;
-    if (requestIds?.length && !profile.data?.email) {
-      throw new HttpError(
-        409,
-        'Assign an active Department Head before regenerating the review link.',
-      );
-    }
-    if (requestIds?.length && profile.data?.id) {
-      const role = await db
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', profile.data.id)
-        .eq('role', 'department_approver')
-        .maybeSingle();
-      if (role.error) throw role.error;
-      if (!role.data)
-        throw new HttpError(
-          409,
-          'The assigned Department Head needs the Department Approver role.',
-        );
-    }
     let pendingQuery = db
       .from('rfp_requests')
-      .select('id,rfp_number,version')
+      .select('id,rfp_number,version,amount,approver_id')
       .eq('normalized_department', departmentKey)
       .eq('final_status', 'Pending Department Approval');
     // Only rotate the requested RFP's token in the administrator retry tool.
@@ -167,17 +138,29 @@ export async function refreshPendingDepartmentReviews(
     const requests = await pendingQuery;
     if (requests.error) throw requests.error;
     for (const request of requests.data || []) {
+      const profile = await resolveReviewProfile(db, departmentKey, Number(request.amount));
+      if (!profile && requestIds?.length) {
+        throw new HttpError(409, 'Assign an active Department Head for this request before regenerating its review link.');
+      }
       await cancelPendingDepartmentReview(db, request.id);
-      if (!profile.data?.email) continue;
+      if (!profile) continue;
+      const legacy = await db
+        .from('approvers')
+        .select('id')
+        .eq('normalized_department', departmentKey)
+        .eq('active', true)
+        .limit(1)
+        .maybeSingle();
+      if (legacy.error) throw legacy.error;
       const reviewToken = randomToken();
       const expiresAt = new Date(Date.now() + reviewTokenHours * 60 * 60_000).toISOString();
       const nextVersion = Number(request.version || 1) + 1;
       const updated = await db
         .from('rfp_requests')
         .update({
-          approver_id: profile.data.id,
-          approver_email: profile.data.email.toLowerCase(),
-          approving_head: profile.data.full_name || profile.data.email,
+          approver_id: legacy.data?.id || request.approver_id,
+          approver_email: profile.email.toLowerCase(),
+          approving_head: profile.full_name || profile.email,
           version: nextVersion,
         })
         .eq('id', request.id)
@@ -190,14 +173,14 @@ export async function refreshPendingDepartmentReviews(
       const token = await db.from('approval_tokens').insert({
         request_id: request.id,
         token_hash: sha256(reviewToken),
-        reviewer_email: profile.data.email.toLowerCase(),
+        reviewer_email: profile.email.toLowerCase(),
         expires_at: expiresAt,
       });
       if (token.error) throw token.error;
       const notification = await db.from('email_notifications').insert({
         request_id: request.id,
         template_key: 'supervisor_review',
-        recipient_email: profile.data.email.toLowerCase(),
+        recipient_email: profile.email.toLowerCase(),
         subject: `Review required: ${request.rfp_number}`,
         payload: { reviewTokenCiphertext: seal(reviewToken) },
         deduplication_key: `${request.id}:supervisor_review:head-change:${nextVersion}`,

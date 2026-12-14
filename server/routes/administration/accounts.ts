@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
 import type { StaffUser } from '../../../shared/contracts/accounts.js';
 import { isValidFinanceEmailType } from '../../../shared/constants/finance-email-types.js';
 import { isLegacyProtectedStaffEmail } from '../../domain/access.js';
@@ -46,6 +47,7 @@ const staffAccountSchema = z.discriminatedUnion('accessLevel', [
     fullName: z.string().min(2).max(160),
     accessLevel: z.literal('approver'),
     department: z.string().min(1).max(100),
+    logisticsPosition: z.union([z.literal(1), z.literal(2)]).optional(),
   }),
 ]);
 
@@ -147,7 +149,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
         [
           db.from('user_roles').select('user_id,role'),
           db.from('profiles').select('*'),
-          db.from('department_approving_heads').select('user_id,department').order('position'),
+          db.from('department_approving_heads').select('user_id,department,position').order('position'),
           db.from('it_administrators').select('user_id').eq('active', true),
           db.from('finance_email_preferences').select('user_id,allowed_types'),
         ],
@@ -192,6 +194,9 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
             fullName: profile?.full_name || null,
             department: profile?.department || null,
             assignedDepartments: departmentsByUser.get(user.id) || [],
+            logisticsPosition: ((headResult.data || []).find(
+              (row) => row.user_id === user.id && isLogisticsDepartment(row.department),
+            )?.position ?? null) as 1 | 2 | null,
             active: profile?.active ?? true,
             accessLevel: roles.includes('department_approver')
               ? 'approver'
@@ -213,7 +218,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       const email = input.email.toLowerCase();
       const department =
         input.accessLevel === 'approver'
-          ? await resolveDepartmentHeadTarget(db, input.department)
+          ? await resolveDepartmentHeadTarget(db, input.department, undefined, input.logisticsPosition)
           : FINANCE_DEPARTMENT;
       const invitedUser = await inviteStaffUser(db, {
         email,
@@ -247,6 +252,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
             input.fullName,
             email,
             department,
+            input.logisticsPosition,
           );
           await refreshDepartmentReviewers(
             await refreshPendingDepartmentReviews(db, departments, config.REVIEW_TOKEN_HOURS),
@@ -280,6 +286,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
           accessLevel: z.enum(['staff', 'approver']),
           department: z.string().max(100).optional(),
           active: z.boolean(),
+          logisticsPosition: z.union([z.literal(1), z.literal(2)]).optional(),
         })
         .refine((value) => value.accessLevel !== 'approver' || Boolean(value.department?.trim()), {
           message: 'Department is required for Department Heads.',
@@ -301,7 +308,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       }
       const department =
         input.accessLevel === 'approver'
-          ? await resolveDepartmentHeadTarget(db, input.department || '', input.userId)
+          ? await resolveDepartmentHeadTarget(db, input.department || '', input.userId, input.logisticsPosition)
           : FINANCE_DEPARTMENT;
       const removedRoles = await db.from('user_roles').delete().eq('user_id', input.userId);
       if (removedRoles.error) throw removedRoles.error;
@@ -324,6 +331,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
           input.fullName,
           target.data.user.email,
           department,
+          input.logisticsPosition,
         );
         await refreshDepartmentReviewers(
           await refreshPendingDepartmentReviews(db, departments, config.REVIEW_TOKEN_HOURS),

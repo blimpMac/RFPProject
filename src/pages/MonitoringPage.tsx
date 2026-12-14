@@ -54,6 +54,7 @@ type Result = {
   page: number;
   pageSize: number;
   targetBusinessDays?: number;
+  dryRunRows?: ReturnType<typeof import('../../shared/domain/sla-dry-run').buildSlaDryRun>;
 };
 export function MonitoringPage() {
   const { roles } = useAuth();
@@ -184,7 +185,10 @@ export function MonitoringPage() {
             </Button>
           </div>
           {slaDryRun ? (
-            <SlaDryRunSection targetBusinessDays={data?.targetBusinessDays ?? 3} />
+            <SlaDryRunSection
+              rows={data?.dryRunRows || []}
+              targetBusinessDays={data?.targetBusinessDays ?? 3}
+            />
           ) : (
             <FinanceSlaSection
               rows={(data?.rows || []) as unknown as FinanceSlaEntry[]}

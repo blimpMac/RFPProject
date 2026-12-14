@@ -1,19 +1,24 @@
-import { useMemo } from 'react';
-import { buildSlaDryRun } from '../../../shared/domain/sla-dry-run';
+import type { buildSlaDryRun } from '../../../shared/domain/sla-dry-run';
 import { FinanceSlaSection } from './FinanceSlaSection';
 
 const amount = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
-export function SlaDryRunSection({ targetBusinessDays }: { targetBusinessDays: number }) {
-  const rows = useMemo(() => buildSlaDryRun(targetBusinessDays), [targetBusinessDays]);
+export function SlaDryRunSection({
+  rows,
+  targetBusinessDays,
+}: {
+  rows: ReturnType<typeof buildSlaDryRun>;
+  targetBusinessDays: number;
+}) {
   return (
     <div className="space-y-5">
       <section className="card border-amber-300 p-5 dark:border-amber-800">
         <h3 className="text-lg font-semibold">SLA dry run — simulated data only</h3>
         <p className="mt-2 text-sm leading-6 text-slate-500">
-          {rows.length} fictional requests cover all 11 RFP types, three Finance reviewers, several
-          department heads and the Logistics threshold. These are not submitted, payable or real
-          employee performance records. No emails are sent.
+          {rows.length} fictional requests use the current Finance reviewers and configured heads
+          where available. All 11 RFP types, both urgency types and the Logistics threshold are
+          represented. Simulated timing and amounts are not actual employee performance. No
+          requests are submitted, payable or emailed.
         </p>
       </section>
       <FinanceSlaSection rows={rows} targetBusinessDays={targetBusinessDays} />
@@ -23,8 +28,19 @@ export function SlaDryRunSection({ targetBusinessDays }: { targetBusinessDays: n
           <table className="w-full min-w-[1180px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800">
               <tr>
-                {['Test reference', 'Company / department', 'Request type', 'Payee / purpose', 'Amount', 'Department head', 'Finance reviewer', 'SLA'].map((label) => (
-                  <th key={label} className="px-4 py-3 font-semibold">{label}</th>
+                {[
+                  'Test reference',
+                  'Company / department',
+                  'Request type',
+                  'Payee / purpose',
+                  'Amount',
+                  'Department head',
+                  'Finance reviewer',
+                  'SLA',
+                ].map((label) => (
+                  <th key={label} className="px-4 py-3 font-semibold">
+                    {label}
+                  </th>
                 ))}
               </tr>
             </thead>

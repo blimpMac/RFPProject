@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { buildSlaDryRun } from '../../../shared/domain/sla-dry-run.js';
 import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
@@ -93,6 +94,38 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       Number.isFinite(configuredTarget) && configuredTarget >= 0
         ? Math.min(30, Math.floor(configuredTarget))
         : 3;
+
+    const [reviewerRoles, headRows] = await Promise.all([
+      db.from('user_roles').select('user_id').eq('role', 'finance_reviewer'),
+      db.from('department_approving_heads').select('department,user_id,position'),
+    ]);
+    if (reviewerRoles.error) throw reviewerRoles.error;
+    if (headRows.error) throw headRows.error;
+    const reviewerIds = new Set((reviewerRoles.data || []).map((row) => row.user_id));
+    const simulationIds = [
+      ...new Set([...reviewerIds, ...(headRows.data || []).map((row) => row.user_id)]),
+    ];
+    const activeSimulationProfiles = simulationIds.length
+      ? await db.from('profiles').select('id,full_name').in('id', simulationIds).eq('active', true)
+      : { data: [], error: null };
+    if (activeSimulationProfiles.error) throw activeSimulationProfiles.error;
+    const simulationProfiles = new Map(
+      (activeSimulationProfiles.data || []).map((profile) => [profile.id, profile.full_name]),
+    );
+    const dryRunRows = buildSlaDryRun(
+      targetBusinessDays,
+      [...reviewerIds]
+        .filter((id) => simulationProfiles.has(id))
+        .map((id) => ({ id, name: simulationProfiles.get(id) || 'Finance reviewer' }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      (headRows.data || [])
+        .filter((row) => simulationProfiles.has(row.user_id))
+        .map((row) => ({
+          department: row.department,
+          position: row.position,
+          name: simulationProfiles.get(row.user_id) || 'Department Head',
+        })),
+    );
 
     type FinanceSlaLog = {
       id: string;
@@ -242,6 +275,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       rows,
       count: rows.length,
       targetBusinessDays,
+      dryRunRows,
       unmeasurableCount: rows.filter((row) => row.status === 'unmeasurable').length,
     });
   }

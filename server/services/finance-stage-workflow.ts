@@ -1,3 +1,5 @@
+import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
+import { resolveReviewProfile } from './department-review-routing.js';
 import { HttpError } from '../lib/http.js';
 import { manilaReceiptSchedule } from '../../shared/utils/processing-sla.js';
 import { adminClient } from '../lib/supabase.js';
@@ -55,6 +57,10 @@ export function isFinanceStageAction(action: string) {
 
 async function departmentHeadEmails(db: DatabaseClient, request: RequestRow) {
   const normalizedDepartment = asText(request.normalized_department);
+  if (isLogisticsDepartment(normalizedDepartment)) {
+    const profile = await resolveReviewProfile(db, normalizedDepartment, Number(request.amount));
+    return profile ? uniqueEmails([profile.email]) : [];
+  }
   const assignments = normalizedDepartment
     ? await db
         .from('department_approving_heads')

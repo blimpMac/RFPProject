@@ -1,3 +1,4 @@
+import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
 import { HttpError } from '../lib/http.js';
 import { normalizeDepartment } from '../lib/staff-access.js';
 import { adminClient } from '../lib/supabase.js';
@@ -14,6 +15,7 @@ export async function resolveDepartmentHeadTarget(
   db: DatabaseClient,
   department: string,
   excludeUserId?: string,
+  logisticsPosition?: 1 | 2,
 ) {
   const settings = await db
     .from('system_settings')
@@ -33,6 +35,21 @@ export async function resolveDepartmentHeadTarget(
       409,
       'Finance does not use a separate Department Head. The Super Administrator is the Finance Head.',
     );
+  }
+
+  if (isLogisticsDepartment(configured)) {
+    if (!logisticsPosition) throw new HttpError(400, 'Select the Logistics approval tier.');
+    const slot = await db
+      .from('department_approving_heads')
+      .select('user_id')
+      .eq('normalized_department', targetKey)
+      .eq('position', logisticsPosition)
+      .maybeSingle();
+    if (slot.error) throw slot.error;
+    if (slot.data && slot.data.user_id !== excludeUserId) {
+      throw new HttpError(409, 'That Logistics approval tier is already assigned.');
+    }
+    return configured;
   }
 
   const roles = await db.from('user_roles').select('user_id').eq('role', 'department_approver');
@@ -108,11 +125,22 @@ export async function clearDepartmentHeadAssignments(db: DatabaseClient, userId:
     ...new Set((assigned.data || []).map((row) => row.normalized_department).filter(Boolean)),
   ];
   for (const departmentKey of departments) {
-    const removed = await db
+    const removal = db
       .from('department_approving_heads')
       .delete()
       .eq('normalized_department', departmentKey);
+    const logistics = isLogisticsDepartment(departmentKey);
+    const removed = await (logistics ? removal.eq('user_id', userId) : removal);
     if (removed.error) throw removed.error;
+    if (logistics) {
+      const remaining = await db
+        .from('department_approving_heads')
+        .select('id')
+        .eq('normalized_department', departmentKey)
+        .limit(1);
+      if (remaining.error) throw remaining.error;
+      if (remaining.data?.length) continue;
+    }
     await deactivateLegacyApprover(db, departmentKey);
   }
   return departments;
@@ -125,18 +153,23 @@ export async function assignDepartmentHead(
   fullName: string,
   email: string,
   department: string,
+  logisticsPosition?: 1 | 2,
 ) {
+  const logistics = isLogisticsDepartment(department);
+  if (logistics && !logisticsPosition) throw new HttpError(400, 'Select the Logistics approval tier.');
   const previousDepartments = await clearDepartmentHeadAssignments(db, userId);
   const departmentKey = normalizeDepartment(department);
-  const cleared = await db
-    .from('department_approving_heads')
-    .delete()
-    .eq('normalized_department', departmentKey);
-  if (cleared.error) throw cleared.error;
+  if (!logistics) {
+    const cleared = await db
+      .from('department_approving_heads')
+      .delete()
+      .eq('normalized_department', departmentKey);
+    if (cleared.error) throw cleared.error;
+  }
   const inserted = await db.from('department_approving_heads').insert({
     department,
     user_id: userId,
-    position: 1,
+    position: logistics ? logisticsPosition : 1,
     created_by: actorUserId,
   });
   if (inserted.error) throw inserted.error;

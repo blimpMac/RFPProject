@@ -47,32 +47,43 @@ const scenarios: Scenario[] = [
   { department: 'Executives', rfpType: 'Opex - non PO transactions', payee: 'Demo Corporate Services', purpose: 'Quarterly compliance and business registration fees', amount: 56000, finance: 2, elapsed: 1 },
 ];
 
-const employees = ['Demo Finance Reviewer A', 'Demo Finance Reviewer B', 'Demo Finance Reviewer C'];
+export type SlaReviewer = { id: string; name: string };
+export type SlaHead = { department: string; position: number; name: string };
 
-export function buildSlaDryRun(targetBusinessDays: number) {
+export function buildSlaDryRun(
+  targetBusinessDays: number,
+  reviewers: SlaReviewer[],
+  heads: SlaHead[] = [],
+) {
+  if (!reviewers.length) return [];
+  const normalized = (value: string) => value.toLowerCase().trim();
   return scenarios.map((scenario, index) => {
     const key = 'UAT-SLA-' + String(index + 1).padStart(3, '0');
     const submittedAt = new Date(Date.UTC(2026, 10, 2 + (index % 12), 1)).toISOString();
     const receivedAt = addManilaBusinessDays(submittedAt, index % 3);
     const approvedAt = addManilaBusinessDays(receivedAt, scenario.elapsed);
-    const employeeName = employees[scenario.finance];
+    const employee = reviewers[index % reviewers.length];
     const tier = isLogisticsDepartment(scenario.department)
       ? logisticsApprovalPosition(scenario.amount)
       : null;
+    const head = heads.find(
+      (item) => normalized(item.department) === normalized(scenario.department) &&
+        item.position === (tier ?? 1),
+    );
     return {
       ...scenario,
       company: index % 3 === 0 ? 'Greenmetal Electric Manufacturing Corp.' : 'Greenlight Power Inc.',
       requestType: scenario.urgency || 'Regular',
-      departmentHead: tier
-        ? 'Demo Logistics Head ' + tier
-        : 'Demo ' + scenario.department + ' Head',
+      departmentHead: head?.name || (tier
+        ? 'Unassigned Logistics tier ' + tier + ' (simulated)'
+        : 'Demo ' + scenario.department + ' Head'),
       submittedAt,
       approvalId: key + '-approval',
       requestId: key,
       rfpNumber: key,
-      employeeId: 'uat-finance-' + scenario.finance,
-      employeeName,
-      employeeEmail: 'reviewer-' + scenario.finance + '@rfp.test',
+      employeeId: 'uat-finance-' + employee.id,
+      employeeName: employee.name,
+      employeeEmail: 'Simulation only',
       receivedAt,
       approvedAt,
       deadlineAt: addManilaBusinessDays(receivedAt, targetBusinessDays),
