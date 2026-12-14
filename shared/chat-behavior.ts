@@ -52,3 +52,23 @@ export function parseChatInsert(value: unknown): ChatInsert | null {
     createdAt: row.created_at,
   };
 }
+
+export type ChatAttachmentPreviewKind = 'image' | 'pdf' | 'text' | 'details';
+
+export function chatAttachmentPreviewKind(file: {
+  fileName: string;
+  mimeType: string;
+  kind: string;
+  sizeBytes: number;
+}): ChatAttachmentPreviewKind {
+  const name = file.fileName.toLowerCase();
+  const mime = file.mimeType.toLowerCase().split(';', 1)[0].trim();
+  if (file.kind === 'image' && ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime)) {
+    return 'image';
+  }
+  if (name.endsWith('.pdf') && mime === 'application/pdf') return 'pdf';
+  // Source files (including HTML and XML) are shown as escaped text, never executed.
+  const textFile = file.kind === 'code' || /\.(txt|md|csv)$/u.test(name);
+  if (textFile && file.sizeBytes <= 1024 * 1024) return 'text';
+  return 'details';
+}

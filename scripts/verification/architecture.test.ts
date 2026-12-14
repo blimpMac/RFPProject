@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { mergeChatHistory, openChatWindow, parseChatInsert } from '../../shared/chat-behavior.js';
+import {
+  chatAttachmentPreviewKind,
+  mergeChatHistory,
+  openChatWindow,
+  parseChatInsert,
+} from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const lineCount = (path: string) => read(path).split(/\r?\n/).length;
@@ -397,4 +402,72 @@ test('staff messenger uses one fixed panel size and optimistic message IDs', () 
   assert.ok(widget.includes('parseChatInsert(payload.new)'));
   assert.ok(widget.includes('clientMessageId: optimistic.id'));
   assert.ok(routes.includes('clientMessageId: z.uuid().optional()'));
+});
+
+test('chat attachment previews allow only supported inline types and escaped text', () => {
+  const file = { fileName: 'photo.png', mimeType: 'image/png', kind: 'image', sizeBytes: 1024 };
+  assert.equal(chatAttachmentPreviewKind(file), 'image');
+  assert.equal(
+    chatAttachmentPreviewKind({
+      ...file,
+      fileName: 'report.pdf',
+      mimeType: 'application/pdf',
+      kind: 'file',
+    }),
+    'pdf',
+  );
+  assert.equal(
+    chatAttachmentPreviewKind({
+      ...file,
+      fileName: 'source.html',
+      mimeType: 'text/html',
+      kind: 'code',
+    }),
+    'text',
+  );
+  assert.equal(
+    chatAttachmentPreviewKind({
+      ...file,
+      fileName: 'report.docx',
+      mimeType: 'application/octet-stream',
+      kind: 'file',
+    }),
+    'details',
+  );
+  assert.equal(
+    chatAttachmentPreviewKind({
+      ...file,
+      fileName: 'fake.pdf',
+      mimeType: 'text/html',
+      kind: 'file',
+    }),
+    'details',
+  );
+  assert.equal(
+    chatAttachmentPreviewKind({
+      ...file,
+      fileName: 'source.js',
+      mimeType: 'text/plain',
+      kind: 'code',
+      sizeBytes: 2 * 1024 * 1024,
+    }),
+    'details',
+  );
+});
+
+test('chat attachment viewer stays in the website and reauthorizes private downloads', () => {
+  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const modal = read('src/features/chat/ChatAttachmentPreview.tsx');
+  const routes = read('server/routes/chat.ts');
+  assert.ok(widget.includes('<ChatAttachmentPreview'));
+  assert.ok(widget.includes('onClick={() => setAttachmentPreview(attachment)}'));
+  assert.ok(modal.includes('dialog.showModal()'));
+  assert.ok(modal.includes("path + '?mode=download'"));
+  assert.ok(modal.includes('link.download = attachment.fileName'));
+  assert.equal(modal.includes('target="_blank"'), false);
+  assert.ok(routes.includes("segments[3] === 'attachments'"));
+  assert.ok(routes.includes('await assertConversationMember(db, conversationId, staff.user.id)'));
+  assert.ok(routes.includes(".eq('id', item.message_id)"));
+  assert.ok(routes.includes(".eq('conversation_id', conversationId)"));
+  assert.ok(routes.includes('{ download: item.file_name }'));
 });

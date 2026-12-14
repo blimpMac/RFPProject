@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { chatAttachmentPreviewKind } from '../../shared/chat-behavior.js';
 import { requireStaff } from '../lib/auth.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
 import type { DatabaseClient, RouteHandler } from './context.js';
@@ -330,6 +331,60 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
   }
 
   const segments = route.split('/');
+  if (
+    segments.length === 5 &&
+    segments[0] === 'chat' &&
+    segments[1] === 'conversations' &&
+    segments[3] === 'attachments'
+  ) {
+    ensureMethod(event, 'GET');
+    const conversationId = z.uuid().parse(segments[2]);
+    const attachmentId = z.uuid().parse(segments[4]);
+    await assertConversationMember(db, conversationId, staff.user.id);
+    const attachment = await db
+      .from('chat_attachments')
+      .select('id,message_id,storage_path,file_name,mime_type,size_bytes,kind')
+      .eq('id', attachmentId)
+      .maybeSingle();
+    if (attachment.error) throw attachment.error;
+    if (!attachment.data) throw new HttpError(404, 'Attachment not found in this conversation.');
+    const item = attachment.data;
+    // A valid attachment ID alone must never grant access to another conversation's file.
+    const parent = await db
+      .from('chat_messages')
+      .select('id')
+      .eq('id', item.message_id)
+      .eq('conversation_id', conversationId)
+      .maybeSingle();
+    if (parent.error) throw parent.error;
+    if (!parent.data) throw new HttpError(404, 'Attachment not found in this conversation.');
+
+    const mode = z
+      .enum(['preview', 'download'])
+      .default('preview')
+      .parse(event.queryStringParameters?.mode);
+    const previewKind = chatAttachmentPreviewKind({
+      fileName: item.file_name,
+      mimeType: item.mime_type,
+      kind: item.kind,
+      sizeBytes: item.size_bytes,
+    });
+    if (mode === 'download' || previewKind !== 'details') {
+      // Never issue a navigable inline URL for HTML, source code, Office files or archives.
+      const inline = mode === 'preview' && (previewKind === 'image' || previewKind === 'pdf');
+      const signed = await db.storage
+        .from(STAFF_CHAT_BUCKET)
+        .createSignedUrl(
+          item.storage_path,
+          signedUrlTtlSeconds,
+          inline ? undefined : { download: item.file_name },
+        );
+      if (signed.error) throw signed.error;
+      return json(200, { ok: true, previewKind, url: signed.data.signedUrl });
+    }
+    return json(200, { ok: true, previewKind, url: null });
+  }
+
   if (
     segments.length === 4 &&
     segments[0] === 'chat' &&

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   Code2,
-  Download,
+  Eye,
   FileText,
   LoaderCircle,
   MessageCircle,
@@ -11,7 +11,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
+import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { useAuth } from '../../components/AuthProvider';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
@@ -780,7 +780,7 @@ function ConversationWindow({
   const [typingName, setTypingName] = useState('');
   const [searching, setSearching] = useState(false);
   const [messageSearch, setMessageSearch] = useState('');
-  const [imagePreview, setImagePreview] = useState<ChatAttachment | null>(null);
+  const [attachmentPreview, setAttachmentPreview] = useState<ChatAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -984,15 +984,6 @@ function ConversationWindow({
     ).length;
     return seen && seen === receipts.length ? 'Seen' : seen ? 'Seen by ' + seen : 'Sent';
   };
-
-  useEffect(() => {
-    if (!imagePreview) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setImagePreview(null);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [imagePreview]);
 
   const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const incoming = Array.from(event.target.files || []);
@@ -1219,8 +1210,9 @@ function ConversationWindow({
                       <button
                         type="button"
                         className="block max-w-full text-left"
-                        onClick={() => setImagePreview(attachment)}
-                        title="Open image preview"
+                        onClick={() => setAttachmentPreview(attachment)}
+                        title={'Preview ' + attachment.fileName}
+                        aria-label={'Preview ' + attachment.fileName}
                       >
                         <img
                           src={attachment.url}
@@ -1229,12 +1221,13 @@ function ConversationWindow({
                         />
                       </button>
                     ) : (
-                      <a
-                        href={attachment.url}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => setAttachmentPreview(attachment)}
+                        title={'Preview ' + attachment.fileName}
+                        aria-label={'Preview ' + attachment.fileName}
                         className={
-                          'flex items-center gap-2 rounded-lg border px-3 py-2 ' +
+                          'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left ' +
                           (own
                             ? 'border-white/20 bg-white/10 text-white'
                             : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100')
@@ -1247,8 +1240,8 @@ function ConversationWindow({
                             {formatFileSize(attachment.sizeBytes)}
                           </small>
                         </span>
-                        <Download size={14} />
-                      </a>
+                        <Eye size={14} className="shrink-0" />
+                      </button>
                     )}
                   </div>
                 ))}
@@ -1393,41 +1386,14 @@ function ConversationWindow({
           </button>
         </div>
       </div>
-      {imagePreview &&
-        visible &&
-        createPortal(
-          <div
-            className="staff-chat-preview fixed inset-0 z-[2000] flex items-center justify-center bg-black/80 p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Image preview"
-          >
-            <button
-              type="button"
-              className="absolute right-4 top-4 rounded-full bg-white p-2 text-slate-900"
-              aria-label="Close image preview"
-              onClick={() => setImagePreview(null)}
-            >
-              <X size={22} />
-            </button>
-            <div className="staff-chat-preview-content max-w-full text-center">
-              <img
-                src={imagePreview.url}
-                alt={imagePreview.fileName}
-                className="max-h-[80dvh] max-w-[90vw] rounded-lg object-contain"
-              />
-              <a
-                href={imagePreview.url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 block text-sm text-white underline"
-              >
-                {imagePreview.fileName}
-              </a>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {attachmentPreview && visible && (
+        <ChatAttachmentPreview
+          key={attachmentPreview.id}
+          conversationId={conversationId}
+          attachment={attachmentPreview}
+          onClose={() => setAttachmentPreview(null)}
+        />
+      )}
     </section>
   );
 }

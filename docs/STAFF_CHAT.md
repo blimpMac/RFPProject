@@ -28,7 +28,7 @@ The server checks eligibility for every chat API request. Conversation creation 
 - Live message updates and typing indicators through Supabase Realtime.
 - Online indicators based on the existing staff heartbeat (`staff_presence`); online means a heartbeat in the last three minutes.
 - Text, code snippets, images and file attachments.
-- Image previews and short-lived signed download links for private files.
+- Every chat attachment opens an in-site modal with filename, file size, an upper-right Download button and a Close button. Images, PDFs and text/source files up to 1 MB have inline previews; Office files and archives show file details with download. Links are freshly signed and conversation membership is checked each time a preview or download is requested.
 
 ## File handling
 
