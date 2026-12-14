@@ -806,7 +806,13 @@ function ConversationWindow({
           knownMessageIdsRef.current = new Set([...(knownMessageIdsRef.current || []), row.id]);
         }
       }),
-    [conversationId, currentUserId, fullName, selectedConversation.participants, subscribeToMessages],
+    [
+      conversationId,
+      currentUserId,
+      fullName,
+      selectedConversation.participants,
+      subscribeToMessages,
+    ],
   );
 
   useEffect(() => {
