@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import './finance-sla-layout.css';
 
 export type FinanceSlaEntry = {
   approvalId: string;
@@ -279,42 +280,49 @@ export function FinanceSlaSection({
           </p>
         </div>
         {filteredRows.length ? (
-          <div className="overflow-x-auto">
+          <div className="sla-detail-layout">
             <table
+              role="table"
+              aria-label="Request-level SLA details"
               className={
-                presentation
-                  ? 'w-full min-w-[1540px] text-left text-sm'
-                  : 'w-full min-w-[900px] text-left text-sm'
+                presentation ? 'sla-detail-table sla-detail-table-expanded' : 'sla-detail-table'
               }
             >
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">RFP #</th>
+              <thead
+                role="rowgroup"
+                className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70"
+              >
+                <tr role="row">
+                  <th role="columnheader" scope="col">RFP #</th>
                   {presentation && (
                     <>
-                      <th className="px-4 py-3 font-semibold">Department / approver</th>
-                      <th className="px-4 py-3 font-semibold">Request type</th>
-                      <th className="px-4 py-3 font-semibold">Payee / memo</th>
-                      <th className="px-4 py-3 font-semibold">Amount</th>
+                      <th role="columnheader" scope="col">Department / approver</th>
+                      <th role="columnheader" scope="col">Request type</th>
+                      <th role="columnheader" scope="col" className="sla-detail-memo">
+                        Payee / memo
+                      </th>
+                      <th role="columnheader" scope="col">Amount</th>
                     </>
                   )}
-                  <th className="px-4 py-3 font-semibold">Finance employee</th>
+                  <th role="columnheader" scope="col">Finance employee</th>
                   {presentation && (
-                    <th className="px-4 py-3 font-semibold">Eligible email alerts</th>
+                    <th role="columnheader" scope="col">Eligible email alerts</th>
                   )}
-                  <th className="px-4 py-3 font-semibold">Received by Finance</th>
-                  <th className="px-4 py-3 font-semibold">Approved at</th>
-                  <th className="px-4 py-3 font-semibold">Elapsed</th>
-                  <th className="px-5 py-3 font-semibold">SLA result</th>
+                  <th role="columnheader" scope="col">Received by Finance</th>
+                  <th role="columnheader" scope="col">Approved at</th>
+                  <th role="columnheader" scope="col">Elapsed (business days)</th>
+                  <th role="columnheader" scope="col">SLA result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody role="rowgroup" className="divide-y divide-slate-100 dark:divide-slate-800">
                 {visibleRows.map((row) => (
-                  <tr key={row.approvalId}>
-                    <td className="px-5 py-3 font-semibold">{row.rfpNumber}</td>
+                  <tr key={row.approvalId} role="row">
+                    <td role="cell" data-label="RFP #" className="font-semibold">
+                      {row.rfpNumber}
+                    </td>
                     {presentation && (
                       <>
-                        <td className="px-4 py-3">
+                        <td role="cell" data-label="Department / approver">
                           {row.department}
                           <p className="text-xs text-slate-500">{row.company}</p>
                           <p className="mt-1 text-xs">{row.departmentHead}</p>
@@ -324,38 +332,42 @@ export function FinanceSlaSection({
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td role="cell" data-label="Request type">
                           {row.rfpType}
                           <p className="text-xs text-slate-500">{row.requestType}</p>
                         </td>
-                        <td className="min-w-[260px] px-4 py-3">
+                        <td role="cell" data-label="Payee / memo">
                           <p className="font-medium">{row.payee}</p>
-                          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                          <p className="mt-1 leading-relaxed text-slate-600 dark:text-slate-300">
                             {row.purpose}
                           </p>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                        <td role="cell" data-label="Amount" className="tabular-nums">
                           {formatAmount(Number(row.amount))}
                         </td>
                       </>
                     )}
-                    <td className="px-4 py-3">
+                    <td role="cell" data-label="Finance employee">
                       <p className="font-medium">{row.employeeName}</p>
                       <p className="mt-0.5 text-xs text-slate-500">{row.employeeEmail || '—'}</p>
                     </td>
                     {presentation && (
-                      <td className="px-4 py-3 text-xs">
+                      <td role="cell" data-label="Eligible email alerts">
                         {row.notificationRecipients?.length
                           ? row.notificationRecipients.join(', ')
                           : 'None — shared queue'}
                       </td>
                     )}
-                    <td className="px-4 py-3 text-xs tabular-nums">{localTime(row.receivedAt)}</td>
-                    <td className="px-4 py-3 text-xs tabular-nums">{localTime(row.approvedAt)}</td>
-                    <td className="px-4 py-3 text-xs tabular-nums">
+                    <td role="cell" data-label="Received by Finance" className="tabular-nums">
+                      {localTime(row.receivedAt)}
+                    </td>
+                    <td role="cell" data-label="Approved at" className="tabular-nums">
+                      {localTime(row.approvedAt)}
+                    </td>
+                    <td role="cell" data-label="Elapsed (business days)" className="tabular-nums">
                       {businessDays(row.elapsedBusinessDays)}
                     </td>
-                    <td className="px-5 py-3">
+                    <td role="cell" data-label="SLA result">
                       <SlaStatus status={row.status} />
                     </td>
                   </tr>
@@ -437,7 +449,7 @@ function SlaStatus({ status }: { status: FinanceSlaEntry['status'] }) {
   }[status];
   return (
     <span
-      className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${classes}`}
+      className={`sla-result-badge rounded-full border font-semibold ${classes}`}
     >
       {label}
     </span>

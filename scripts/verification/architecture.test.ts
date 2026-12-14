@@ -583,3 +583,36 @@ test('monitoring uses read-only examples only in empty actual periods and retain
   assert.ok(sla.includes('visibleRows.map'));
   assert.ok(sla.includes('All Finance reviewers'));
 });
+
+test('request SLA details fit their container and retain every field on narrow screens', () => {
+  const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
+  const css = read('src/features/monitoring/finance-sla-layout.css');
+  const details = sla.slice(sla.indexOf('Request-level SLA details'));
+  assert.ok(details.includes('sla-detail-table-expanded'));
+  assert.equal(details.includes('overflow-x-auto'), false);
+  assert.equal(details.includes('min-w-[1540px]'), false);
+  assert.equal(details.includes('min-w-[260px]'), false);
+  for (const label of [
+    'RFP #',
+    'Department / approver',
+    'Request type',
+    'Payee / memo',
+    'Amount',
+    'Finance employee',
+    'Eligible email alerts',
+    'Received by Finance',
+    'Approved at',
+    'Elapsed (business days)',
+    'SLA result',
+  ]) {
+    assert.ok(details.includes('data-label="' + label + '"'));
+  }
+  assert.ok(css.includes('table-layout: fixed'));
+  assert.ok(css.includes('@container sla-details'));
+  assert.ok(css.includes('content: attr(data-label)'));
+  assert.ok(css.includes('overflow-wrap: anywhere'));
+  const badge = css.slice(css.indexOf('.sla-result-badge {'), css.indexOf('/* At narrower'));
+  assert.ok(badge.includes('white-space: nowrap'));
+  assert.ok(sla.includes('const SLA_PAGE_SIZE = 10'));
+  assert.ok(sla.includes('visibleRows.map'));
+});
