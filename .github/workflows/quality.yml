@@ -19,3 +19,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Inspect formatting differences on validation failure
+        if: failure()
+        run: |
+          npm run format
+          git diff -- api scripts server src docs .github
+          npm run typecheck
+          npm run lint
+          npm test

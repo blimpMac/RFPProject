@@ -12,6 +12,14 @@ import {
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const lineCount = (path: string) => read(path).split(/\r?\n/).length;
+const readChatWidget = () =>
+  [
+    'src/features/chat/StaffChatWidget.tsx',
+    'src/features/chat/ConversationWindow.tsx',
+    'src/features/chat/ChatNotificationToast.tsx',
+  ]
+    .map(read)
+    .join('\n');
 
 test('staff route stays a thin dispatcher', () => {
   const staff = read('server/routes/staff.ts');
@@ -321,7 +329,7 @@ test('RFP Monitor month/year selectors filter the live request list and all-page
 
 test('Staff Chat is mounted only in the authenticated workspace and uses the restricted chat API', () => {
   const layout = read('src/layouts/AdminLayout.tsx');
-  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const widget = readChatWidget();
   const api = read('server/api.ts');
   const routes = read('server/routes/chat.ts');
   const migration = read('supabase/migrations/20261211000200_staff_messenger_chat.sql');
@@ -362,7 +370,7 @@ test('staff messenger history deduplicates refreshes and retains chronological o
 });
 
 test('staff messenger read receipts are tied to the last observed conversation message', () => {
-  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const widget = readChatWidget();
   const routes = read('server/routes/chat.ts');
   assert.ok(widget.includes("document.visibilityState === 'visible'"));
   assert.ok(widget.includes('throughMessageId: messageId'));
@@ -395,7 +403,7 @@ test('chat database insert payloads are usable without a history reload', () => 
 });
 
 test('staff messenger uses one fixed panel size and optimistic message IDs', () => {
-  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const widget = readChatWidget();
   const motion = read('src/features/chat/staff-chat-motion.css');
   const routes = read('server/routes/chat.ts');
   assert.ok(motion.includes('width: min(400px, calc(100vw - 2rem))'));
@@ -458,7 +466,7 @@ test('chat attachment previews allow only supported inline types and escaped tex
 });
 
 test('chat attachment viewer stays in the website and reauthorizes private downloads', () => {
-  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const widget = readChatWidget();
   const modal = read('src/features/chat/ChatAttachmentPreview.tsx');
   const routes = read('server/routes/chat.ts');
   assert.ok(widget.includes('<ChatAttachmentPreview'));
@@ -517,7 +525,7 @@ test('chat notifications deduplicate messages and show only the newest three', (
 
 test('unsend is restricted to the authenticated sender and removed files stay hidden', () => {
   const route = read('server/routes/chat.ts');
-  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const widget = readChatWidget();
   const unsend = route.slice(
     route.indexOf("segments[3] === 'unsend'"),
     route.indexOf("segments[3] === 'attachments'"),
@@ -536,4 +544,24 @@ test('unsend is restricted to the authenticated sender and removed files stay hi
   assert.ok(widget.includes('Unsend for everyone'));
   assert.ok(widget.includes('senderName} sent a message'));
   assert.ok(widget.includes('row.senderId !== currentUserId'));
+});
+
+test('legacy account-management URLs redirect to the consolidated screen', () => {
+  const app = read('src/App.tsx');
+  assert.ok(app.includes('path="approver-management"'));
+  assert.ok(app.includes('path="approving-heads"'));
+  assert.ok(app.includes('to="../account-management"'));
+  assert.equal(app.includes('ApproverManagementPage'), false);
+  assert.equal(app.includes('ApprovingHeadsPage'), false);
+});
+
+test('chat attachment validation shares one policy across browser and server', () => {
+  const policy = read('shared/chat-attachment-policy.ts');
+  const window = read('src/features/chat/ConversationWindow.tsx');
+  const service = read('server/services/staff-chat.ts');
+  assert.ok(window.includes('shared/chat-attachment-policy'));
+  assert.ok(service.includes('shared/chat-attachment-policy.js'));
+  assert.ok(policy.includes('isAllowedChatFileName'));
+  assert.ok(policy.includes('classifyChatAttachment'));
+  assert.equal(window.includes('function safeFileName'), false);
 });

@@ -19,3 +19,7 @@ migration-archive/
 *.csv
 *.zip
 supabase/.temp/
+
+# Python tools generate these locally; never track compiled interpreter caches.
+__pycache__/
+*.py[cod]

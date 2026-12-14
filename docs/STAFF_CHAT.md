@@ -34,6 +34,8 @@ The server checks eligibility for every chat API request. Conversation creation 
 
 ## File handling
 
+The browser and server share the attachment policy in `shared/chat-attachment-policy.ts`. The server still verifies every uploaded object and conversation membership.
+
 - Up to 10 attachments per message.
 - Maximum 20 MB per file and 50 MB combined per message.
 - Supported images: JPG, PNG, WebP and GIF.

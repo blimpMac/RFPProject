@@ -51,20 +51,21 @@ function smtpTransport() {
   };
 }
 
-export async function deliverNotification(notification: Notification) {
+async function deliverNotification(notification: Notification) {
   const { c, transport } = smtpTransport();
   const db = adminClient();
-  const { data: request, error } = await db
-    .from('rfp_requests')
-    .select('*')
-    .eq('id', notification.request_id)
-    .single();
-  if (error) throw error;
-  const { data: rows } = await db
-    .from('request_attachments')
-    .select('*')
-    .eq('request_id', notification.request_id)
-    .eq('status', 'available');
+  const [requestResult, attachmentResult] = await Promise.all([
+    db.from('rfp_requests').select('*').eq('id', notification.request_id).single(),
+    db
+      .from('request_attachments')
+      .select('id,storage_path,mime_type,size_bytes,original_filename')
+      .eq('request_id', notification.request_id)
+      .eq('status', 'available'),
+  ]);
+  if (requestResult.error) throw requestResult.error;
+  if (attachmentResult.error) throw attachmentResult.error;
+  const request = requestResult.data;
+  const rows = attachmentResult.data;
   const attachments: { filename: string; content: Buffer; cid: string; contentType?: string }[] =
     [];
   const links: { name: string; url?: string; cid?: string }[] = [];

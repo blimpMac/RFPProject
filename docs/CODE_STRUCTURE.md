@@ -72,3 +72,9 @@ All responsive controls must be checked at a 360-pixel viewport and at desktop w
 ## Operational scripts
 
 Destructive scripts must default to dry-run behavior, identify counts before execution, require an explicit execution flag, protect required accounts, and verify the final state. Never place credentials in source files or console output; load them from the local environment.
+
+## Chat and delivery maintenance
+
+The chat dock owns the conversation directory, global Realtime subscription and notifications. `ConversationWindow` owns a single conversation and its draft, attachments, search and message selection. `ChatNotificationToast` owns the popup lifecycle. Shared attachment limits, supported extensions, filename normalization and upload MIME rules live in `shared/chat-attachment-policy.ts` and are reused by both the browser and server. The server remains authoritative for access and file validation.
+
+Older account-management routes remain as redirects to the active consolidated page; the former unreferenced page components are removed. Retain historical database migrations, operational recovery tools and audit exclusions because they remain necessary for reproducible databases and historical records.
