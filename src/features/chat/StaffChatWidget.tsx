@@ -16,6 +16,7 @@ import { useAuth } from '../../components/AuthProvider';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 import { mergeChatHistory, openChatWindow } from '../../../shared/chat-behavior';
+import './staff-chat-motion.css';
 
 const CHAT_BUCKET = 'staff-chat-files';
 const MAX_FILES = 10;
@@ -434,7 +435,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       <div className={(open ? 'flex' : 'hidden') + ' max-w-[calc(100vw-2rem)] items-end gap-3'}>
         {showDirectory && (
           <section
-            className="flex h-[min(570px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-2rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className="staff-chat-panel flex h-[min(570px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-2rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             aria-label="Staff Messenger"
           >
             {showNewChat ? (
@@ -684,7 +685,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       </div>
       <button
         type="button"
-        className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#173f6b] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#102f52] focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300"
+        className="staff-chat-launcher relative flex h-14 w-14 items-center justify-center rounded-full bg-[#173f6b] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#102f52] focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300"
         onClick={() => {
           if (open && pinned) {
             setPinned(false);
@@ -698,9 +699,14 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
         aria-expanded={open}
         title="Staff Chat"
       >
-        {open ? <X size={23} /> : <MessageCircle size={24} />}
+        <span key={String(open)} className="staff-chat-launcher-icon grid place-items-center">
+          {open ? <X size={23} /> : <MessageCircle size={24} />}
+        </span>
         {unreadTotal > 0 && (
-          <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white">
+          <span
+            key={unreadTotal}
+            className="staff-chat-badge absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white"
+          >
             {unreadTotal > 99 ? '99+' : unreadTotal}
           </span>
         )}
@@ -738,6 +744,8 @@ function ConversationWindow({
   onUpdate,
 }: ConversationWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [newMessageIds, setNewMessageIds] = useState<string[]>([]);
+  const knownMessageIdsRef = useRef<Set<string> | null>(null);
   const [body, setBody] = useState('');
   const [codeMode, setCodeMode] = useState(false);
   const [codeLanguage, setCodeLanguage] = useState('typescript');
@@ -770,6 +778,15 @@ function ConversationWindow({
       .then(async (result) => {
         if (!active) return;
         const incoming = result.messages || [];
+        const known = knownMessageIdsRef.current;
+        if (known) {
+          const added = incoming.filter((message) => !known.has(message.id));
+          if (added.length) setNewMessageIds(added.map((message) => message.id));
+        }
+        knownMessageIdsRef.current = new Set([
+          ...(known || []),
+          ...incoming.map((message) => message.id),
+        ]);
         setMessages((current) => mergeChatHistory(current, incoming));
         const latest = incoming[incoming.length - 1];
         if (
@@ -870,13 +887,19 @@ function ConversationWindow({
     }
   };
 
+  useEffect(() => {
+    if (!newMessageIds.length) return;
+    const timer = window.setTimeout(() => setNewMessageIds([]), 450);
+    return () => window.clearTimeout(timer);
+  }, [newMessageIds]);
+
   const latestId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (!visible || searching) return;
     const frame = window.requestAnimationFrame(() => {
       messageListRef.current?.scrollTo({
         top: messageListRef.current.scrollHeight,
-        behavior: 'smooth',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -997,7 +1020,7 @@ function ConversationWindow({
       ref={panelRef}
       className={
         (visible ? 'flex' : 'hidden') +
-        ' relative min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-950'
+        ' staff-chat-panel relative min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-950'
       }
       aria-label={'Chat with ' + selectedConversation.title}
       style={{
@@ -1049,7 +1072,7 @@ function ConversationWindow({
       </div>
       {searching && (
         <input
-          className="input mx-3 my-2 !w-auto text-sm"
+          className="staff-chat-reveal input mx-3 my-2 !w-auto text-sm"
           placeholder="Search loaded messages or files"
           aria-label="Search messages"
           value={messageSearch}
@@ -1066,7 +1089,11 @@ function ConversationWindow({
         {visibleMessages.map((message) => {
           const own = message.senderId === currentUserId;
           return (
-            <div key={message.id} className={'flex ' + (own ? 'justify-end' : 'justify-start')}>
+            <div
+              key={message.id}
+              data-new-message={newMessageIds.includes(message.id) && !searching}
+              className={'staff-chat-message flex ' + (own ? 'justify-end' : 'justify-start')}
+            >
               <div
                 className={
                   'max-w-[82%] rounded-2xl px-3 py-2 shadow-sm ' +
@@ -1150,7 +1177,16 @@ function ConversationWindow({
         {searching && messageSearch.trim() && !visibleMessages.length && messages.length > 0 && (
           <p className="py-6 text-center text-sm text-slate-500">No matching messages.</p>
         )}
-        {!messages.length && !loading && (
+        {typingName && !searching && (
+          <div className="staff-chat-reveal flex justify-start" aria-hidden="true">
+            <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-200 bg-white px-4 py-3 text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              <span className="staff-chat-typing-dot" />
+              <span className="staff-chat-typing-dot" />
+              <span className="staff-chat-typing-dot" />
+            </div>
+          </div>
+        )}
+        {!messages.length && !loading && !typingName && (
           <p className="py-10 text-center text-sm text-slate-500">
             This conversation is ready. Send the first message.
           </p>
@@ -1167,7 +1203,7 @@ function ConversationWindow({
             {files.map((file, index) => (
               <span
                 key={file.name + index}
-                className="inline-flex max-w-full items-center gap-2 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="staff-chat-reveal inline-flex max-w-full items-center gap-2 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <span className="max-w-36 truncate">{file.name}</span>
                 <button
@@ -1255,7 +1291,7 @@ function ConversationWindow({
           </div>
           <button
             type="button"
-            className="btn btn-primary !min-h-10 !px-4"
+            className="staff-chat-send btn btn-primary !min-h-10 !px-4"
             disabled={sending || (!body.trim() && !files.length)}
             onClick={() => void sendMessage()}
           >
@@ -1304,7 +1340,7 @@ function ConversationWindow({
         visible &&
         createPortal(
           <div
-            className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/80 p-4"
+            className="staff-chat-preview fixed inset-0 z-[2000] flex items-center justify-center bg-black/80 p-4"
             role="dialog"
             aria-modal="true"
             aria-label="Image preview"
@@ -1317,7 +1353,7 @@ function ConversationWindow({
             >
               <X size={22} />
             </button>
-            <div className="max-w-full text-center">
+            <div className="staff-chat-preview-content max-w-full text-center">
               <img
                 src={imagePreview.url}
                 alt={imagePreview.fileName}
