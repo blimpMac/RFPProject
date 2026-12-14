@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(34);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
@@ -14,13 +14,21 @@ select ok(not has_function_privilege('authenticated','public.touch_updated_at()'
 select col_type_is('public','rfp_requests','amount','numeric(14,2)','money is exact numeric');
 select col_is_pk('public','rfp_requests','id','request UUID is primary key');
 select col_is_unique('public','rfp_requests','rfp_number','human RFP number is unique');
-select policies_are('public','rfp_requests',array['requests_admin_read','requests_finance_read','requests_department_read'],'request access policies are explicit');
-select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_write'],'roles cannot be self-granted');
-select results_eq($$select public.next_rfp_number() ~ '^RFP-[0-9]{4,}$'$$,array[true],'RFP format is preserved');
-select results_eq($$select public.next_rfp_number('Cash Advance (CA)') ~ '^CA-[0-9]{4,}$'$$,array[true],'CA format is supported');
-select results_eq($$select public.next_rfp_number('CA Liquidation') ~ '^CA-[0-9]{4,}$'$$,array[true],'CA liquidation uses the CA sequence');
-select results_eq($$select public.next_rfp_number('Revolving Fund (RF)') ~ '^RF-[0-9]{4,}$'$$,array[true],'RF format is supported');
-select results_eq($$select public.next_rfp_number('RF Liquidation') ~ '^RF-[0-9]{4,}$'$$,array[true],'RF liquidation uses the RF sequence');
+select policies_are('public','rfp_requests',array['requests_staff_read'],'request access policies are consolidated and explicit');
+select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_insert','roles_super_admin_update','roles_super_admin_delete'],'role write policies are explicit');
+-- Assert both policy shape and the active authorization predicates.
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='rfp_requests' and policyname='requests_staff_read' and cmd='SELECT' and roles=array['authenticated']::name[] and qual like '%finance_reviewer%' and qual like '%super_administrator%' and qual like '%department_approver%' and qual like '%normalized_department%' and qual like '%p.active%'),'request reads require eligible finance or matching active department staff');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles' and policyname='roles_super_admin_insert' and cmd='INSERT' and roles=array['authenticated']::name[] and with_check like '%private.has_role%' and with_check like '%super_administrator%'),'only the super administrator may insert roles');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles' and policyname='roles_super_admin_update' and cmd='UPDATE' and roles=array['authenticated']::name[] and qual like '%private.has_role%' and qual like '%super_administrator%' and with_check like '%private.has_role%' and with_check like '%super_administrator%'),'role changes require super administrator on old and new rows');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles' and policyname='roles_super_admin_delete' and cmd='DELETE' and roles=array['authenticated']::name[] and qual like '%private.has_role%' and qual like '%super_administrator%'),'only the super administrator may delete roles');
+select ok(not has_function_privilege('anon','public.next_rfp_number()','EXECUTE'),'anonymous users cannot allocate RFP numbers');
+select ok(not has_function_privilege('authenticated','public.next_rfp_number(text)','EXECUTE'),'staff cannot bypass the server to allocate request numbers');
+-- The year-prefixed sequences have been the contract since November 25.
+select results_eq($$select public.next_rfp_number() ~ ('^RFP-' || extract(year from timezone('Asia/Manila',now()))::int::text || '-[0-9]{4,}$')$$,array[true],'RFP format uses the current Manila year');
+select results_eq($$select public.next_rfp_number('Cash Advance (CA)') ~ ('^CA-' || extract(year from timezone('Asia/Manila',now()))::int::text || '-[0-9]{4,}$')$$,array[true],'CA format is supported');
+select results_eq($$select public.next_rfp_number('CA Liquidation') ~ ('^CA-' || extract(year from timezone('Asia/Manila',now()))::int::text || '-[0-9]{4,}$')$$,array[true],'CA liquidation uses the CA sequence');
+select results_eq($$select public.next_rfp_number('Revolving Fund (RF)') ~ ('^RF-' || extract(year from timezone('Asia/Manila',now()))::int::text || '-[0-9]{4,}$')$$,array[true],'RF format is supported');
+select results_eq($$select public.next_rfp_number('RF Liquidation') ~ ('^RF-' || extract(year from timezone('Asia/Manila',now()))::int::text || '-[0-9]{4,}$')$$,array[true],'RF liquidation uses the RF sequence');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='approval_logs_actor_user_id_fkey'),'SET NULL','approval log actors do not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='department_approving_heads_created_by_fkey'),'SET NULL','department roster creator history does not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='migration_batches_created_by_fkey'),'SET NULL','migration creator history does not block user deletion');
