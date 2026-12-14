@@ -24,6 +24,8 @@ The server checks eligibility for every chat API request. Conversation creation 
 - Authenticated Realtime INSERT events render messages directly. Outgoing messages appear immediately with a Sending status and a shared client/server message ID; private message-ready signals refresh authorized attachment URLs after files are committed. Reconnect and focus refresh history; incoming messages merge by ID. A three-second fallback refresh runs while disconnected.
 - Sent and seen states use the existing server-side participant read cursors.
 - One-to-one direct messages and multi-person group chats.
+- Select up to 100 of your own sent messages and choose Unsend for everyone. The server verifies ownership and replaces the body with a permanent, synchronized removal notice. New attachment preview/download requests are blocked for removed messages; previously issued links can remain valid until expiration and private historical backups remain retained.
+- Incoming messages show clickable top-right notifications naming the sender. Only the newest three are visible, each expires after seven seconds, and the sender does not receive a notification for their own message.
 - Unread counts and per-conversation read cursors.
 - Live message updates and typing indicators through Supabase Realtime.
 - Online indicators based on the existing staff heartbeat (`staff_presence`); online means a heartbeat in the last three minutes.

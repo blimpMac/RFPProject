@@ -19,3 +19,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Diagnose unsend and notification validation on failure
+        if: failure()
+        run: |
+          ./node_modules/.bin/prettier --write src/features/chat/StaffChatWidget.tsx server/routes/chat.ts scripts/verification/architecture.test.ts shared/chat-behavior.ts docs/STAFF_CHAT.md
+          git diff -- src/features/chat/StaffChatWidget.tsx server/routes/chat.ts scripts/verification/architecture.test.ts shared/chat-behavior.ts docs/STAFF_CHAT.md
+          npm run typecheck
+          npm run lint
+          npm test

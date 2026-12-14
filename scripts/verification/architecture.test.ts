@@ -6,6 +6,8 @@ import {
   mergeChatHistory,
   openChatWindow,
   parseChatInsert,
+  pushChatNotification,
+  redactChatMessage,
 } from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -485,4 +487,53 @@ test('digital RFP finance stages remain on one full-width status row', () => {
   assert.ok(status.includes('white-space: nowrap'));
   assert.ok(receipt.includes('aria-label="Finance processing status"'));
   assert.equal(responsive.includes('52mm minmax(0, 1fr) !important'), false);
+});
+
+test('unsent messages cannot be resurrected by an older history response', () => {
+  const original = {
+    id: 'one',
+    createdAt: '2026-12-14T00:00:00Z',
+    body: 'Original text',
+    messageType: 'text' as const,
+    codeLanguage: null,
+    attachments: ['private-file'],
+  };
+  const unsent = redactChatMessage(original, '2026-12-14T00:01:00Z');
+  assert.equal(unsent.body, '');
+  assert.deepEqual(unsent.attachments, []);
+  assert.deepEqual(mergeChatHistory([unsent], [original]), [unsent]);
+  assert.deepEqual(mergeChatHistory([original], [unsent]), [unsent]);
+});
+
+test('chat notifications deduplicate messages and show only the newest three', () => {
+  const first = { id: '1' };
+  const second = { id: '2' };
+  const third = { id: '3' };
+  const fourth = { id: '4' };
+  const current = [third, second, first];
+  assert.deepEqual(pushChatNotification(current, second), current);
+  assert.deepEqual(pushChatNotification(current, fourth), [fourth, third, second]);
+});
+
+test('unsend is restricted to the authenticated sender and removed files stay hidden', () => {
+  const route = read('server/routes/chat.ts');
+  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const unsend = route.slice(
+    route.indexOf("segments[3] === 'unsend'"),
+    route.indexOf("segments[3] === 'attachments'"),
+  );
+  assert.ok(unsend.includes('await assertConversationMember'));
+  assert.ok(unsend.includes(".eq('sender_id', staff.user.id)"));
+  assert.ok(unsend.includes('owned.data.length !== messageIds.length'));
+  assert.ok(unsend.includes("body: '', message_type: 'text', code_language: null"));
+  assert.ok(
+    route.includes(
+      ".eq('id', item.message_id)\n      .eq('conversation_id', conversationId)\n      .is('unsent_at', null)",
+    ),
+  );
+  assert.ok(widget.includes("event: 'UPDATE', schema: 'public', table: 'chat_messages'"));
+  assert.ok(widget.includes('has removed a message'));
+  assert.ok(widget.includes('Unsend for everyone'));
+  assert.ok(widget.includes('senderName} sent a message'));
+  assert.ok(widget.includes('row.senderId !== currentUserId'));
 });

@@ -4,12 +4,16 @@ export function openChatWindow<T extends { id: string }>(current: T[], next: T):
 }
 
 /** Merge server history and realtime refreshes without duplicating or reordering messages. */
-export function mergeChatHistory<T extends { id: string; createdAt: string }>(
+export function mergeChatHistory<T extends { id: string; createdAt: string; unsentAt?: string | null }>(
   current: T[],
   incoming: T[],
 ): T[] {
   const merged = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) merged.set(message.id, message);
+  for (const message of incoming) {
+    const previous = merged.get(message.id);
+    if (previous?.unsentAt && !message.unsentAt) continue;
+    merged.set(message.id, message);
+  }
   return [...merged.values()].sort(
     (left, right) =>
       Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id),
@@ -24,9 +28,10 @@ export type ChatInsert = {
   messageType: 'text' | 'code';
   codeLanguage: string | null;
   createdAt: string;
+  unsentAt?: string | null;
 };
 
-/** Convert only a database INSERT payload to the immediate, attachment-free message shape. */
+/** Convert a database change payload to the immediate, attachment-free message shape. */
 export function parseChatInsert(value: unknown): ChatInsert | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Record<string, unknown>;
@@ -50,6 +55,7 @@ export function parseChatInsert(value: unknown): ChatInsert | null {
     messageType: row.message_type,
     codeLanguage: row.code_language,
     createdAt: row.created_at,
+    ...(typeof row.unsent_at === 'string' ? { unsentAt: row.unsent_at } : {}),
   };
 }
 
@@ -71,4 +77,28 @@ export function chatAttachmentPreviewKind(file: {
   const textFile = file.kind === 'code' || /\.(txt|md|csv)$/u.test(name);
   if (textFile && file.sizeBytes <= 1024 * 1024) return 'text';
   return 'details';
+}
+
+export function redactChatMessage<
+  T extends {
+    body: string;
+    messageType: 'text' | 'code';
+    codeLanguage: string | null;
+    attachments: unknown[];
+    unsentAt?: string | null;
+  },
+>(message: T, unsentAt: string): T & { unsentAt: string } {
+  return {
+    ...message,
+    body: '',
+    messageType: 'text',
+    codeLanguage: null,
+    attachments: [],
+    unsentAt: message.unsentAt || unsentAt,
+  };
+}
+
+export function pushChatNotification<T extends { id: string }>(current: T[], next: T): T[] {
+  if (current.some((item) => item.id === next.id)) return current;
+  return [next, ...current].slice(0, 3);
 }

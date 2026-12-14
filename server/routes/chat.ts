@@ -110,7 +110,7 @@ async function conversationSummary(
       .eq('conversation_id', conversationId),
     db
       .from('chat_messages')
-      .select('id,sender_id,body,message_type,created_at')
+      .select('id,sender_id,body,message_type,created_at,unsent_at')
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -132,12 +132,16 @@ async function conversationSummary(
     .select('id', { count: 'exact', head: true })
     .eq('conversation_id', conversationId)
     .neq('sender_id', userId)
+    .is('unsent_at', null)
     .gt('created_at', lastReadAt);
   if (unread.error) throw unread.error;
   const preview = recentMessage.data
-    ? recentMessage.data.message_type === 'code'
-      ? 'Code snippet'
-      : recentMessage.data.body?.trim() || 'Attachment'
+    ? recentMessage.data.unsent_at
+      ? (directory.byId.get(recentMessage.data.sender_id || '')?.fullName || 'Staff member') +
+        ' has removed a message'
+      : recentMessage.data.message_type === 'code'
+        ? 'Code snippet'
+        : recentMessage.data.body?.trim() || 'Attachment'
     : 'Start a conversation';
   const title =
     conversation.data.kind === 'direct'
@@ -332,6 +336,44 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
 
   const segments = route.split('/');
   if (
+    segments.length === 4 &&
+    segments[0] === 'chat' &&
+    segments[1] === 'conversations' &&
+    segments[3] === 'unsend'
+  ) {
+    ensureMethod(event, 'POST');
+    const conversationId = z.uuid().parse(segments[2]);
+    await assertConversationMember(db, conversationId, staff.user.id);
+    const input = z
+      .object({ messageIds: z.array(z.uuid()).min(1).max(100) })
+      .parse(readJson(event));
+    const messageIds = [...new Set(input.messageIds)];
+    const owned = await db
+      .from('chat_messages')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('sender_id', staff.user.id)
+      .in('id', messageIds);
+    if (owned.error) throw owned.error;
+    if (owned.data.length !== messageIds.length) {
+      throw new HttpError(403, 'You can only remove messages you sent in this conversation.');
+    }
+
+    // One conditional UPDATE, scoped to the authenticated sender and conversation.
+    // Keep a redacted tombstone instead of a DELETE so members receive a filtered live UPDATE.
+    const unsentAt = new Date().toISOString();
+    const result = await db
+      .from('chat_messages')
+      .update({ body: '', message_type: 'text', code_language: null, unsent_at: unsentAt })
+      .eq('conversation_id', conversationId)
+      .eq('sender_id', staff.user.id)
+      .in('id', messageIds)
+      .is('unsent_at', null);
+    if (result.error) throw result.error;
+    return json(200, { ok: true, messageIds, unsentAt });
+  }
+
+  if (
     segments.length === 5 &&
     segments[0] === 'chat' &&
     segments[1] === 'conversations' &&
@@ -355,6 +397,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       .select('id')
       .eq('id', item.message_id)
       .eq('conversation_id', conversationId)
+      .is('unsent_at', null)
       .maybeSingle();
     if (parent.error) throw parent.error;
     if (!parent.data) throw new HttpError(404, 'Attachment not found in this conversation.');
@@ -397,12 +440,15 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       const input = z
         .object({
           before: z.string().datetime().optional(),
+          knownSince: z.string().datetime({ offset: true }).optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         })
         .parse(event.queryStringParameters || {});
       let query = db
         .from('chat_messages')
-        .select('id,conversation_id,sender_id,body,message_type,code_language,created_at,edited_at')
+        .select(
+          'id,conversation_id,sender_id,body,message_type,code_language,created_at,edited_at,unsent_at',
+        )
         .eq('conversation_id', conversationId)
         .order('created_at', { ascending: false })
         .limit(input.limit);
@@ -410,7 +456,9 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       const messages = await query;
       if (messages.error) throw messages.error;
       const messageRows = [...(messages.data || [])].reverse();
-      const messageIds = messageRows.map((message) => message.id);
+      const messageIds = messageRows
+        .filter((message) => !message.unsent_at)
+        .map((message) => message.id);
       const senderIds = [
         ...new Set(
           messageRows.map((message) => message.sender_id).filter((id): id is string => Boolean(id)),
@@ -457,8 +505,25 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
           ...(attachmentsByMessage.get(attachment.messageId) || []),
           attachment,
         ]);
+      // Reconcile older cached messages too when a browser reconnects after an unsend.
+      const oldest = messageRows[0]?.created_at;
+      const olderUnsent =
+        input.knownSince && oldest && Date.parse(input.knownSince) < Date.parse(oldest)
+          ? await db
+              .from('chat_messages')
+              .select('id,unsent_at')
+              .eq('conversation_id', conversationId)
+              .gte('created_at', input.knownSince)
+              .lt('created_at', oldest)
+              .not('unsent_at', 'is', null)
+          : { data: [], error: null };
+      if (olderUnsent.error) throw olderUnsent.error;
       return json(200, {
         ok: true,
+        olderUnsent: (olderUnsent.data || []).map((message) => ({
+          id: message.id,
+          unsentAt: message.unsent_at,
+        })),
         messages: messageRows.map((message) => ({
           id: message.id,
           conversationId: message.conversation_id,
@@ -471,7 +536,8 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
           codeLanguage: message.code_language,
           createdAt: message.created_at,
           editedAt: message.edited_at,
-          attachments: attachmentsByMessage.get(message.id) || [],
+          unsentAt: message.unsent_at,
+          attachments: message.unsent_at ? [] : attachmentsByMessage.get(message.id) || [],
         })),
       });
     }

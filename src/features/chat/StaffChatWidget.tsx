@@ -4,13 +4,16 @@ import {
   Eye,
   FileText,
   LoaderCircle,
+  ListChecks,
   MessageCircle,
   Paperclip,
   Plus,
   Search,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { useAuth } from '../../components/AuthProvider';
 import { get, post } from '../../lib/api';
@@ -19,6 +22,8 @@ import {
   mergeChatHistory,
   openChatWindow,
   parseChatInsert,
+  pushChatNotification,
+  redactChatMessage,
   type ChatInsert,
 } from '../../../shared/chat-behavior';
 import './staff-chat-motion.css';
@@ -136,12 +141,17 @@ type ChatMessage = {
   messageType: 'text' | 'code';
   codeLanguage: string | null;
   createdAt: string;
+  unsentAt?: string | null;
   attachments: ChatAttachment[];
 };
 
 type ChatPeopleResponse = { people: ChatPerson[] };
 type ChatConversationsResponse = { conversations: ChatConversation[] };
-type ChatMessagesResponse = { messages: ChatMessage[] };
+type ChatMessagesResponse = {
+  messages: ChatMessage[];
+  olderUnsent?: Array<{ id: string; unsentAt: string }>;
+};
+type ChatNotification = { id: string; conversationId: string; senderId: string };
 type ChatOnlineResponse = { onlineUserIds: string[]; onlineCount: number };
 
 function safeFileName(name: string) {
@@ -252,6 +262,8 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   const [onlineCount, setOnlineCount] = useState(0);
   const [openChats, setOpenChats] = useState<ChatConversation[]>([]);
+  const [notifications, setNotifications] = useState<ChatNotification[]>([]);
+  const notifiedIds = useRef(new Set<string>());
   const [search, setSearch] = useState('');
   const [showNewChat, setShowNewChat] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
@@ -266,6 +278,9 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const conversationRequest = useRef(0);
   const liveListeners = useRef(new Map<string, (row: ChatInsert) => void>());
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((current) => current.filter((item) => item.id !== id));
+  }, []);
   const unreadTotal = conversations.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
   const loadConversations = useCallback(async () => {
@@ -335,6 +350,34 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
           // The payload is from membership-filtered Postgres Changes, not client Broadcast.
           liveListeners.current.get(row.conversationId)?.(row);
           refreshConversation(row.conversationId);
+          if (row.senderId && row.senderId !== currentUserId && !row.unsentAt) {
+            const seen = notifiedIds.current;
+            if (!seen.has(row.id)) {
+              seen.add(row.id);
+              if (seen.size > 500) {
+                const oldest = seen.values().next().value;
+                if (oldest) seen.delete(oldest);
+              }
+              const notification = {
+                id: row.id,
+                conversationId: row.conversationId,
+                senderId: row.senderId,
+              };
+              setNotifications((current) => pushChatNotification(current, notification));
+              void loadPeople().catch(() => {});
+            }
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_messages' },
+        (payload) => {
+          const row = parseChatInsert(payload.new);
+          if (!row?.unsentAt) return;
+          liveListeners.current.get(row.conversationId)?.(row);
+          dismissNotification(row.id);
+          refreshConversation(row.conversationId);
         },
       );
     void supabase.realtime
@@ -357,7 +400,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [currentUserId, loadConversations, refreshConversation]);
+  }, [currentUserId, dismissNotification, loadConversations, loadPeople, refreshConversation]);
 
   useEffect(() => {
     const refresh = () => {
@@ -412,6 +455,25 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     setError('');
   };
 
+  const openNotification = async (notification: ChatNotification) => {
+    dismissNotification(notification.id);
+    try {
+      const existing = conversations.find((chat) => chat.id === notification.conversationId);
+      if (existing) {
+        selectConversation(existing);
+        return;
+      }
+      const result = await get<ChatConversationsResponse>('chat/conversations');
+      const chat = result.conversations.find((item) => item.id === notification.conversationId);
+      if (chat) selectConversation(chat);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Conversation could not open.');
+      setOpen(true);
+      setPinned(true);
+      setDirectoryOpen(true);
+    }
+  };
+
   const closeConversation = (id: string) => {
     setOpenChats((current) => current.filter((chat) => chat.id !== id));
     if (openChats.length === 1) setDirectoryOpen(true);
@@ -446,294 +508,362 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const displayedChats = showDirectory && panelCount === 1 ? [] : visibleChats;
 
   return (
-    <div
-      className="fixed bottom-4 right-4 z-[90] flex flex-col items-end gap-3"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => {
-        if (!pinned) setOpen(false);
-      }}
-    >
-      <div className={(open ? 'flex' : 'hidden') + ' max-w-[calc(100vw-2rem)] items-end gap-3'}>
-        {showDirectory && (
-          <section
-            className="staff-chat-panel flex shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-            aria-label="Staff Messenger"
-          >
-            {showNewChat ? (
-              <>
-                <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                  <button
-                    type="button"
-                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    onClick={() => setShowNewChat(false)}
-                    aria-label="Back to conversations"
-                  >
-                    ‹
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">New message</h3>
-                    <p className="text-xs text-slate-500">
-                      Choose Finance, Department Head or IT staff.
-                    </p>
-                  </div>
-                </div>
-                <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-800">
-                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
-                    <Search size={16} className="text-slate-400" />
-                    <input
-                      className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
-                      placeholder="Find a staff member"
-                      value={peopleSearch}
-                      onChange={(event) => setPeopleSearch(event.target.value)}
-                    />
-                  </label>
-                  {selectedPeople.length > 1 && (
-                    <input
-                      className="input"
-                      placeholder="Group name (optional)"
-                      value={groupTitle}
-                      onChange={(event) => setGroupTitle(event.target.value)}
-                    />
-                  )}
-                  <p className="text-xs text-slate-500">
-                    {selectedPeople.length
-                      ? selectedPeople.length + ' selected'
-                      : 'Select one person for a private chat, or several for a group.'}
-                  </p>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                  {filteredPeople.map((person) => (
-                    <div
-                      key={person.id}
-                      className="flex items-center gap-2 rounded-xl px-3 py-3 hover:bg-slate-100 dark:hover:bg-slate-800"
+    <>
+      <div
+        className="fixed bottom-4 right-4 z-[90] flex flex-col items-end gap-3"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => {
+          if (!pinned) setOpen(false);
+        }}
+      >
+        <div className={(open ? 'flex' : 'hidden') + ' max-w-[calc(100vw-2rem)] items-end gap-3'}>
+          {showDirectory && (
+            <section
+              className="staff-chat-panel flex shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              aria-label="Staff Messenger"
+            >
+              {showNewChat ? (
+                <>
+                  <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      onClick={() => setShowNewChat(false)}
+                      aria-label="Back to conversations"
                     >
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedPeople.includes(person.id)}
-                          onChange={(event) =>
-                            setSelectedPeople((current) =>
-                              event.target.checked
-                                ? [...current, person.id]
-                                : current.filter((id) => id !== person.id),
-                            )
-                          }
-                        />
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          {avatarText(person.fullName)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <strong className="block truncate text-sm text-slate-800 dark:text-slate-100">
-                            {person.fullName}
-                          </strong>
-                          <small className="block truncate text-xs text-slate-500">
-                            {person.roleLabel}
-                            {person.department ? ' · ' + person.department : ''}
-                          </small>
-                        </span>
-                        {onlineUserIds.includes(person.id) && (
-                          <span
-                            className="h-2.5 w-2.5 rounded-full bg-emerald-500"
-                            title="Online"
-                          />
-                        )}
-                      </label>
-                      <button
-                        type="button"
-                        className="rounded-lg p-2 text-[#173f6b] hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-slate-700"
-                        title={'Chat with ' + person.fullName}
-                        aria-label={'Chat with ' + person.fullName}
-                        disabled={startingChat}
-                        onClick={() => void startConversation([person.id])}
-                      >
-                        <MessageCircle size={18} />
-                      </button>
+                      ‹
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold text-slate-900 dark:text-white">New message</h3>
+                      <p className="text-xs text-slate-500">
+                        Choose Finance, Department Head or IT staff.
+                      </p>
                     </div>
-                  ))}
-                  {!filteredPeople.length && (
-                    <p className="p-6 text-center text-sm text-slate-500">
-                      No matching staff members.
-                    </p>
-                  )}
-                </div>
-                <div className="border-t border-slate-200 p-3 dark:border-slate-800">
-                  <button
-                    type="button"
-                    className="btn btn-primary w-full"
-                    disabled={!selectedPeople.length || startingChat}
-                    onClick={() => void startConversation()}
-                  >
-                    {startingChat ? (
-                      <LoaderCircle size={16} className="animate-spin" />
-                    ) : (
-                      <MessageCircle size={16} />
-                    )}
-                    {startingChat
-                      ? 'Starting…'
-                      : selectedPeople.length > 1
-                        ? 'Create group chat'
-                        : 'Start chat'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-800">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Staff Messages
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500">{onlineCount} online</p>
                   </div>
-                  <button
-                    type="button"
-                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
-                    onClick={() => {
-                      setShowNewChat(true);
-                      setDirectoryOpen(true);
-                    }}
-                    aria-label="New conversation"
-                    title="New conversation"
-                  >
-                    <Plus size={19} />
-                  </button>
-                </div>
-                <div className="border-b border-slate-200 p-3 dark:border-slate-800">
-                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
-                    <Search size={16} className="shrink-0 text-slate-400" />
-                    <input
-                      className="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm outline-none"
-                      placeholder="Search chats"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                    />
-                  </label>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                  {loading && !conversations.length ? (
-                    <p className="p-4 text-sm text-slate-500">Loading chats…</p>
-                  ) : null}
-                  {filteredConversations.map((conversation) => {
-                    const online = conversation.participants.some((person) =>
-                      onlineUserIds.includes(person.id),
-                    );
-                    return (
-                      <button
-                        key={conversation.id}
-                        type="button"
-                        onClick={() => selectConversation(conversation)}
-                        className={
-                          'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ' +
-                          (openChats.some((chat) => chat.id === conversation.id)
-                            ? 'bg-blue-100 dark:bg-slate-800'
-                            : 'hover:bg-white dark:hover:bg-slate-800')
-                        }
+                  <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-800">
+                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+                      <Search size={16} className="text-slate-400" />
+                      <input
+                        className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+                        placeholder="Find a staff member"
+                        value={peopleSearch}
+                        onChange={(event) => setPeopleSearch(event.target.value)}
+                      />
+                    </label>
+                    {selectedPeople.length > 1 && (
+                      <input
+                        className="input"
+                        placeholder="Group name (optional)"
+                        value={groupTitle}
+                        onChange={(event) => setGroupTitle(event.target.value)}
+                      />
+                    )}
+                    <p className="text-xs text-slate-500">
+                      {selectedPeople.length
+                        ? selectedPeople.length + ' selected'
+                        : 'Select one person for a private chat, or several for a group.'}
+                    </p>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                    {filteredPeople.map((person) => (
+                      <div
+                        key={person.id}
+                        className="flex items-center gap-2 rounded-xl px-3 py-3 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
-                        <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#173f6b] text-xs font-bold text-white">
-                          {avatarText(conversation.title)}
-                          {online && (
-                            <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center justify-between gap-2">
-                            <strong className="truncate text-sm text-slate-800 dark:text-slate-100">
-                              {conversation.title}
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedPeople.includes(person.id)}
+                            onChange={(event) =>
+                              setSelectedPeople((current) =>
+                                event.target.checked
+                                  ? [...current, person.id]
+                                  : current.filter((id) => id !== person.id),
+                              )
+                            }
+                          />
+                          <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {avatarText(person.fullName)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <strong className="block truncate text-sm text-slate-800 dark:text-slate-100">
+                              {person.fullName}
                             </strong>
-                            <small className="shrink-0 text-[10px] text-slate-400">
-                              {formatTime(conversation.lastMessageAt)}
+                            <small className="block truncate text-xs text-slate-500">
+                              {person.roleLabel}
+                              {person.department ? ' · ' + person.department : ''}
                             </small>
                           </span>
-                          <span className="mt-1 flex items-center justify-between gap-2">
-                            <span className="truncate text-xs text-slate-500">
-                              {conversation.lastMessage}
-                            </span>
-                            {conversation.unreadCount > 0 && (
-                              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
-                                {conversation.unreadCount}
-                              </span>
+                          {onlineUserIds.includes(person.id) && (
+                            <span
+                              className="h-2.5 w-2.5 rounded-full bg-emerald-500"
+                              title="Online"
+                            />
+                          )}
+                        </label>
+                        <button
+                          type="button"
+                          className="rounded-lg p-2 text-[#173f6b] hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-slate-700"
+                          title={'Chat with ' + person.fullName}
+                          aria-label={'Chat with ' + person.fullName}
+                          disabled={startingChat}
+                          onClick={() => void startConversation([person.id])}
+                        >
+                          <MessageCircle size={18} />
+                        </button>
+                      </div>
+                    ))}
+                    {!filteredPeople.length && (
+                      <p className="p-6 text-center text-sm text-slate-500">
+                        No matching staff members.
+                      </p>
+                    )}
+                  </div>
+                  <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+                    <button
+                      type="button"
+                      className="btn btn-primary w-full"
+                      disabled={!selectedPeople.length || startingChat}
+                      onClick={() => void startConversation()}
+                    >
+                      {startingChat ? (
+                        <LoaderCircle size={16} className="animate-spin" />
+                      ) : (
+                        <MessageCircle size={16} />
+                      )}
+                      {startingChat
+                        ? 'Starting…'
+                        : selectedPeople.length > 1
+                          ? 'Create group chat'
+                          : 'Start chat'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-800">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        Staff Messages
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">{onlineCount} online</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                      onClick={() => {
+                        setShowNewChat(true);
+                        setDirectoryOpen(true);
+                      }}
+                      aria-label="New conversation"
+                      title="New conversation"
+                    >
+                      <Plus size={19} />
+                    </button>
+                  </div>
+                  <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
+                      <Search size={16} className="shrink-0 text-slate-400" />
+                      <input
+                        className="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm outline-none"
+                        placeholder="Search chats"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                    {loading && !conversations.length ? (
+                      <p className="p-4 text-sm text-slate-500">Loading chats…</p>
+                    ) : null}
+                    {filteredConversations.map((conversation) => {
+                      const online = conversation.participants.some((person) =>
+                        onlineUserIds.includes(person.id),
+                      );
+                      return (
+                        <button
+                          key={conversation.id}
+                          type="button"
+                          onClick={() => selectConversation(conversation)}
+                          className={
+                            'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ' +
+                            (openChats.some((chat) => chat.id === conversation.id)
+                              ? 'bg-blue-100 dark:bg-slate-800'
+                              : 'hover:bg-white dark:hover:bg-slate-800')
+                          }
+                        >
+                          <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#173f6b] text-xs font-bold text-white">
+                            {avatarText(conversation.title)}
+                            {online && (
+                              <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
                             )}
                           </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {!loading && !filteredConversations.length && (
-                    <p className="px-4 py-8 text-center text-xs text-slate-500">
-                      No conversations yet. Start a new chat.
-                    </p>
-                  )}
-                </div>
-                <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800">
-                  Signed in as {fullName}
-                </div>
-              </>
-            )}
-            {error && (
-              <p role="alert" className="p-3 text-xs text-red-600">
-                {error}
-              </p>
-            )}
-            {openChats.length > 0 && (
-              <button
-                type="button"
-                className="border-t border-slate-200 p-2 text-xs font-semibold text-blue-700 dark:border-slate-800 dark:text-blue-300"
-                onClick={() => setDirectoryOpen(false)}
-              >
-                Back to open chats
-              </button>
-            )}
-          </section>
-        )}
-        {openChats.map((chat) => (
-          <ConversationWindow
-            key={chat.id}
-            selectedConversation={conversations.find((item) => item.id === chat.id) || chat}
-            currentUserId={currentUserId}
-            fullName={fullName}
-            visible={open && displayedChats.some((item) => item.id === chat.id)}
-            refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
-            subscribeToMessages={subscribeToMessages}
-            onDirectory={() => {
-              setDirectoryOpen(true);
-              setShowNewChat(false);
-            }}
-            onClose={() => closeConversation(chat.id)}
-            onRead={markRead}
-            onUpdate={refreshConversation}
-          />
-        ))}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center justify-between gap-2">
+                              <strong className="truncate text-sm text-slate-800 dark:text-slate-100">
+                                {conversation.title}
+                              </strong>
+                              <small className="shrink-0 text-[10px] text-slate-400">
+                                {formatTime(conversation.lastMessageAt)}
+                              </small>
+                            </span>
+                            <span className="mt-1 flex items-center justify-between gap-2">
+                              <span className="truncate text-xs text-slate-500">
+                                {conversation.lastMessage}
+                              </span>
+                              {conversation.unreadCount > 0 && (
+                                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
+                                  {conversation.unreadCount}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {!loading && !filteredConversations.length && (
+                      <p className="px-4 py-8 text-center text-xs text-slate-500">
+                        No conversations yet. Start a new chat.
+                      </p>
+                    )}
+                  </div>
+                  <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800">
+                    Signed in as {fullName}
+                  </div>
+                </>
+              )}
+              {error && (
+                <p role="alert" className="p-3 text-xs text-red-600">
+                  {error}
+                </p>
+              )}
+              {openChats.length > 0 && (
+                <button
+                  type="button"
+                  className="border-t border-slate-200 p-2 text-xs font-semibold text-blue-700 dark:border-slate-800 dark:text-blue-300"
+                  onClick={() => setDirectoryOpen(false)}
+                >
+                  Back to open chats
+                </button>
+              )}
+            </section>
+          )}
+          {openChats.map((chat) => (
+            <ConversationWindow
+              key={chat.id}
+              selectedConversation={conversations.find((item) => item.id === chat.id) || chat}
+              currentUserId={currentUserId}
+              fullName={fullName}
+              visible={open && displayedChats.some((item) => item.id === chat.id)}
+              refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
+              subscribeToMessages={subscribeToMessages}
+              onDirectory={() => {
+                setDirectoryOpen(true);
+                setShowNewChat(false);
+              }}
+              onClose={() => closeConversation(chat.id)}
+              onRead={markRead}
+              onUpdate={refreshConversation}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          className="staff-chat-launcher relative flex h-14 w-14 items-center justify-center rounded-full bg-[#173f6b] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#102f52] focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300"
+          onClick={() => {
+            if (open && pinned) {
+              setPinned(false);
+              setOpen(false);
+            } else {
+              setPinned(true);
+              setOpen(true);
+            }
+          }}
+          aria-label={open ? 'Close Staff Chat' : 'Open Staff Chat'}
+          aria-expanded={open}
+          title="Staff Chat"
+        >
+          <span key={String(open)} className="staff-chat-launcher-icon grid place-items-center">
+            {open ? <X size={23} /> : <MessageCircle size={24} />}
+          </span>
+          {unreadTotal > 0 && (
+            <span
+              key={unreadTotal}
+              className="staff-chat-badge absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white"
+            >
+              {unreadTotal > 99 ? '99+' : unreadTotal}
+            </span>
+          )}
+          {onlineCount > 0 && !open && (
+            <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-400" />
+          )}
+        </button>
       </div>
+      {createPortal(
+        <div
+          className="pointer-events-none fixed right-4 top-4 z-[1500] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"
+          aria-live="polite"
+          aria-label="New chat notifications"
+        >
+          {notifications.map((notification) => (
+            <ChatNotificationToast
+              key={notification.id}
+              notification={notification}
+              senderName={
+                people.find((person) => person.id === notification.senderId)?.fullName ||
+                'Staff member'
+              }
+              onDismiss={dismissNotification}
+              onOpen={() => void openNotification(notification)}
+            />
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+function ChatNotificationToast({
+  notification,
+  senderName,
+  onDismiss,
+  onOpen,
+}: {
+  notification: ChatNotification;
+  senderName: string;
+  onDismiss: (id: string) => void;
+  onOpen: () => void;
+}) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => onDismiss(notification.id), 7000);
+    return () => window.clearTimeout(timer);
+  }, [notification.id, onDismiss]);
+
+  return (
+    <div className="staff-chat-reveal pointer-events-auto flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900">
       <button
         type="button"
-        className="staff-chat-launcher relative flex h-14 w-14 items-center justify-center rounded-full bg-[#173f6b] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#102f52] focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300"
-        onClick={() => {
-          if (open && pinned) {
-            setPinned(false);
-            setOpen(false);
-          } else {
-            setPinned(true);
-            setOpen(true);
-          }
-        }}
-        aria-label={open ? 'Close Staff Chat' : 'Open Staff Chat'}
-        aria-expanded={open}
-        title="Staff Chat"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
       >
-        <span key={String(open)} className="staff-chat-launcher-icon grid place-items-center">
-          {open ? <X size={23} /> : <MessageCircle size={24} />}
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#173f6b] text-white">
+          <MessageCircle size={20} />
         </span>
-        {unreadTotal > 0 && (
-          <span
-            key={unreadTotal}
-            className="staff-chat-badge absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white"
-          >
-            {unreadTotal > 99 ? '99+' : unreadTotal}
-          </span>
-        )}
-        {onlineCount > 0 && !open && (
-          <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-400" />
-        )}
+        <span className="min-w-0">
+          <strong className="block break-words text-sm text-slate-900 dark:text-white">
+            {senderName} sent a message
+          </strong>
+          <span className="text-xs text-slate-500">Staff Messenger · Just now</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        aria-label="Dismiss notification"
+        onClick={() => onDismiss(notification.id)}
+      >
+        <X size={16} />
       </button>
     </div>
   );
@@ -766,6 +896,10 @@ function ConversationWindow({
 }: ConversationWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingMessage, setPendingMessage] = useState<ChatMessage | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [unsending, setUnsending] = useState(false);
+  const oldestLoadedAtRef = useRef<string | null>(null);
   const [liveMessages, setLiveMessages] = useState<Array<ChatMessage & { sequence: number }>>([]);
   const liveSequence = useRef(0);
   const [newMessageIds, setNewMessageIds] = useState<string[]>([]);
@@ -800,6 +934,13 @@ function ConversationWindow({
             : selectedConversation.participants.find((person) => person.id === row.senderId)
                 ?.fullName || 'Staff member';
         const message = { ...row, senderName, attachments: [], sequence: ++liveSequence.current };
+        if (row.unsentAt) {
+          const removed = redactChatMessage(message, row.unsentAt);
+          setMessages((current) => mergeChatHistory(current, [removed]));
+          setLiveMessages((current) => current.filter((item) => item.id !== row.id));
+          setSelectedMessageIds((current) => current.filter((id) => id !== row.id));
+          return;
+        }
         setLiveMessages((current) => mergeChatHistory(current, [message]));
         if (!knownMessageIdsRef.current?.has(row.id)) {
           setNewMessageIds((current) => [...current, row.id]);
@@ -820,10 +961,23 @@ function ConversationWindow({
     let active = true;
     setLoading(true);
     const observedSequence = liveSequence.current;
-    void get<ChatMessagesResponse>('chat/conversations/' + conversationId + '/messages?limit=60')
+    const knownSince = oldestLoadedAtRef.current;
+    const historyPath =
+      'chat/conversations/' +
+      conversationId +
+      '/messages?limit=60' +
+      (knownSince ? '&knownSince=' + encodeURIComponent(knownSince) : '');
+    void get<ChatMessagesResponse>(historyPath)
       .then(async (result) => {
         if (!active) return;
         const incoming = result.messages || [];
+        const first = incoming[0]?.createdAt;
+        if (first && (!knownSince || Date.parse(first) < Date.parse(knownSince))) {
+          oldestLoadedAtRef.current = first;
+        }
+        const olderUnsent = new Map(
+          (result.olderUnsent || []).map((message) => [message.id, message.unsentAt]),
+        );
         const known = knownMessageIdsRef.current;
         if (known) {
           const added = incoming.filter((message) => !known.has(message.id));
@@ -833,7 +987,15 @@ function ConversationWindow({
           ...(known || []),
           ...incoming.map((message) => message.id),
         ]);
-        setMessages((current) => mergeChatHistory(current, incoming));
+        setMessages((current) =>
+          mergeChatHistory(
+            current.map((message) => {
+              const unsentAt = olderUnsent.get(message.id);
+              return unsentAt ? redactChatMessage(message, unsentAt) : message;
+            }),
+            incoming,
+          ),
+        );
         // The server supplies authorized file URLs and authoritative history. Preserve
         // events that arrived after this request started so a slow fetch cannot hide them.
         setLiveMessages((current) =>
@@ -975,6 +1137,45 @@ function ConversationWindow({
         .includes(term),
     );
   }, [displayedMessages, messageSearch, searching]);
+
+  const selectedMessages = displayedMessages.filter(
+    (message) =>
+      selectedMessageIds.includes(message.id) &&
+      message.senderId === currentUserId &&
+      !message.unsentAt &&
+      pendingMessage?.id !== message.id,
+  );
+
+  const unsendSelected = async () => {
+    if (unsending || !selectedMessages.length) return;
+    const messageIds = selectedMessages.map((message) => message.id);
+    if (!window.confirm('Remove ' + messageIds.length + ' selected message(s) for everyone?')) return;
+    setUnsending(true);
+    setError('');
+    try {
+      const result = await post<{ messageIds: string[]; unsentAt: string }>(
+        'chat/conversations/' + conversationId + '/unsend',
+        { messageIds },
+      );
+      const ids = new Set(result.messageIds);
+      setMessages((current) =>
+        mergeChatHistory(
+          current,
+          selectedMessages
+            .filter((message) => ids.has(message.id))
+            .map((message) => redactChatMessage(message, result.unsentAt)),
+        ),
+      );
+      setLiveMessages((current) => current.filter((message) => !ids.has(message.id)));
+      setSelectedMessageIds([]);
+      setSelecting(false);
+      onUpdate(conversationId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Messages could not be removed.');
+    } finally {
+      setUnsending(false);
+    }
+  };
 
   const receiptLabel = (message: ChatMessage) => {
     if (pendingMessage?.id === message.id) return 'Sending…';
@@ -1136,8 +1337,22 @@ function ConversationWindow({
         <button
           type="button"
           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          onClick={() => {
+            setSelecting((value) => !value);
+            setSelectedMessageIds([]);
+          }}
+          disabled={unsending}
+          aria-pressed={selecting}
+          aria-label="Select messages to unsend"
+          title="Select messages to unsend"
+        >
+          <ListChecks size={18} />
+        </button>
+        <button
+          type="button"
+          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           onClick={onClose}
-          disabled={sending}
+          disabled={sending || unsending}
           title="Close conversation"
           aria-label="Close conversation"
         >
@@ -1153,6 +1368,22 @@ function ConversationWindow({
           onChange={(event) => setMessageSearch(event.target.value)}
         />
       )}
+      {selecting && (
+        <div className="staff-chat-reveal flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            {selectedMessages.length} selected
+          </span>
+          <button
+            type="button"
+            className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+            disabled={!selectedMessages.length || unsending}
+            onClick={() => void unsendSelected()}
+          >
+            {unsending ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
+            Unsend for everyone
+          </button>
+        </div>
+      )}
       <div
         ref={messageListRef}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4 dark:bg-slate-900/40"
@@ -1162,12 +1393,45 @@ function ConversationWindow({
         ) : null}
         {visibleMessages.map((message) => {
           const own = message.senderId === currentUserId;
+          if (message.unsentAt) {
+            return (
+              <div key={message.id} className={'flex ' + (own ? 'justify-end' : 'justify-start')}>
+                <p className="max-w-[90%] rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs italic text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  {message.senderName} has removed a message
+                </p>
+              </div>
+            );
+          }
+          const selectable = selecting && own && pendingMessage?.id !== message.id;
           return (
             <div
               key={message.id}
               data-new-message={newMessageIds.includes(message.id) && !searching}
-              className={'staff-chat-message flex ' + (own ? 'justify-end' : 'justify-start')}
+              className={
+                'staff-chat-message flex items-center gap-2 ' +
+                (own ? 'justify-end' : 'justify-start')
+              }
             >
+              {selectable && (
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0 accent-[#173f6b]"
+                  checked={selectedMessageIds.includes(message.id)}
+                  disabled={
+                    unsending ||
+                    (!selectedMessageIds.includes(message.id) && selectedMessageIds.length >= 100)
+                  }
+                  aria-label={'Select message sent at ' + formatTime(message.createdAt)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setSelectedMessageIds((current) =>
+                      checked
+                        ? [...current, message.id].slice(0, 100)
+                        : current.filter((id) => id !== message.id),
+                    );
+                  }}
+                />
+              )}
               <div
                 className={
                   'max-w-[82%] rounded-2xl px-3 py-2 shadow-sm ' +
@@ -1386,14 +1650,18 @@ function ConversationWindow({
           </button>
         </div>
       </div>
-      {attachmentPreview && visible && (
-        <ChatAttachmentPreview
-          key={attachmentPreview.id}
-          conversationId={conversationId}
-          attachment={attachmentPreview}
-          onClose={() => setAttachmentPreview(null)}
-        />
-      )}
+      {attachmentPreview &&
+        visible &&
+        !displayedMessages.some(
+          (message) => message.id === attachmentPreview.messageId && message.unsentAt,
+        ) && (
+          <ChatAttachmentPreview
+            key={attachmentPreview.id}
+            conversationId={conversationId}
+            attachment={attachmentPreview}
+            onClose={() => setAttachmentPreview(null)}
+          />
+        )}
     </section>
   );
 }
