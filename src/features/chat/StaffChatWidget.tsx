@@ -1149,7 +1149,8 @@ function ConversationWindow({
   const unsendSelected = async () => {
     if (unsending || !selectedMessages.length) return;
     const messageIds = selectedMessages.map((message) => message.id);
-    if (!window.confirm('Remove ' + messageIds.length + ' selected message(s) for everyone?')) return;
+    if (!window.confirm('Remove ' + messageIds.length + ' selected message(s) for everyone?'))
+      return;
     setUnsending(true);
     setError('');
     try {

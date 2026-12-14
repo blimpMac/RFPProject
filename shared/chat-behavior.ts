@@ -4,10 +4,9 @@ export function openChatWindow<T extends { id: string }>(current: T[], next: T):
 }
 
 /** Merge server history and realtime refreshes without duplicating or reordering messages. */
-export function mergeChatHistory<T extends { id: string; createdAt: string; unsentAt?: string | null }>(
-  current: T[],
-  incoming: T[],
-): T[] {
+export function mergeChatHistory<
+  T extends { id: string; createdAt: string; unsentAt?: string | null },
+>(current: T[], incoming: T[]): T[] {
   const merged = new Map(current.map((message) => [message.id, message]));
   for (const message of incoming) {
     const previous = merged.get(message.id);
@@ -69,7 +68,10 @@ export function chatAttachmentPreviewKind(file: {
 }): ChatAttachmentPreviewKind {
   const name = file.fileName.toLowerCase();
   const mime = file.mimeType.toLowerCase().split(';', 1)[0].trim();
-  if (file.kind === 'image' && ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime)) {
+  if (
+    file.kind === 'image' &&
+    ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime)
+  ) {
     return 'image';
   }
   if (name.endsWith('.pdf') && mime === 'application/pdf') return 'pdf';
