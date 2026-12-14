@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { mergeChatHistory, openChatWindow } from '../../src/features/chat/chat-behavior.js';
+import { mergeChatHistory, openChatWindow } from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const lineCount = (path: string) => read(path).split(/\r?\n/).length;

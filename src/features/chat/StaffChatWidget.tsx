@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../components/AuthProvider';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
-import { mergeChatHistory, openChatWindow } from './chat-behavior';
+import { mergeChatHistory, openChatWindow } from '../../../shared/chat-behavior';
 
 const CHAT_BUCKET = 'staff-chat-files';
 const MAX_FILES = 10;

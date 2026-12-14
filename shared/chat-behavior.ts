@@ -12,7 +12,6 @@ export function mergeChatHistory<T extends { id: string; createdAt: string }>(
   for (const message of incoming) merged.set(message.id, message);
   return [...merged.values()].sort(
     (left, right) =>
-      Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
-      left.id.localeCompare(right.id),
+      Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id),
   );
 }
