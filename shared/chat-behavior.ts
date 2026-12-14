@@ -15,3 +15,40 @@ export function mergeChatHistory<T extends { id: string; createdAt: string }>(
       Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id),
   );
 }
+
+export type ChatInsert = {
+  id: string;
+  conversationId: string;
+  senderId: string | null;
+  body: string;
+  messageType: 'text' | 'code';
+  codeLanguage: string | null;
+  createdAt: string;
+};
+
+/** Convert only a database INSERT payload to the immediate, attachment-free message shape. */
+export function parseChatInsert(value: unknown): ChatInsert | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  if (
+    typeof row.id !== 'string' ||
+    typeof row.conversation_id !== 'string' ||
+    (row.sender_id !== null && typeof row.sender_id !== 'string') ||
+    typeof row.body !== 'string' ||
+    (row.message_type !== 'text' && row.message_type !== 'code') ||
+    (row.code_language !== null && typeof row.code_language !== 'string') ||
+    typeof row.created_at !== 'string' ||
+    !Number.isFinite(Date.parse(row.created_at))
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    senderId: row.sender_id,
+    body: row.body,
+    messageType: row.message_type,
+    codeLanguage: row.code_language,
+    createdAt: row.created_at,
+  };
+}

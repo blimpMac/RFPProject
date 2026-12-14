@@ -1,5 +1,7 @@
 /* Motion is intentionally limited to the messenger and avoids layout animations. */
 .staff-chat-panel {
+  width: min(400px, calc(100vw - 2rem));
+  height: min(520px, calc(100dvh - 6rem));
   transform-origin: bottom right;
   animation: staff-chat-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

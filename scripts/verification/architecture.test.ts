@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { mergeChatHistory, openChatWindow } from '../../shared/chat-behavior.js';
+import { mergeChatHistory, openChatWindow, parseChatInsert } from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const lineCount = (path: string) => read(path).split(/\r?\n/).length;
@@ -361,4 +361,40 @@ test('staff messenger read receipts are tied to the last observed conversation m
   assert.ok(widget.includes('throughMessageId: messageId'));
   assert.ok(routes.includes(".eq('id', throughMessageId)"));
   assert.ok(routes.includes(".lt('last_read_at', readAt)"));
+});
+
+test('chat database insert payloads are usable without a history reload', () => {
+  const row = {
+    id: 'message',
+    conversation_id: 'conversation',
+    sender_id: 'sender',
+    body: 'Hello',
+    message_type: 'text',
+    code_language: null,
+    created_at: '2026-12-14T00:00:00Z',
+  };
+  assert.deepEqual(parseChatInsert(row), {
+    id: 'message',
+    conversationId: 'conversation',
+    senderId: 'sender',
+    body: 'Hello',
+    messageType: 'text',
+    codeLanguage: null,
+    createdAt: row.created_at,
+  });
+  assert.equal(parseChatInsert({ ...row, message_type: 'invalid' }), null);
+  assert.equal(parseChatInsert({ ...row, created_at: 'invalid' }), null);
+  assert.equal(parseChatInsert(null), null);
+});
+
+test('staff messenger uses one fixed panel size and optimistic message IDs', () => {
+  const widget = read('src/features/chat/StaffChatWidget.tsx');
+  const motion = read('src/features/chat/staff-chat-motion.css');
+  const routes = read('server/routes/chat.ts');
+  assert.ok(motion.includes('width: min(400px, calc(100vw - 2rem))'));
+  assert.ok(motion.includes('height: min(520px, calc(100dvh - 6rem))'));
+  assert.equal(widget.includes('resizeRef'), false);
+  assert.ok(widget.includes('parseChatInsert(payload.new)'));
+  assert.ok(widget.includes('clientMessageId: optimistic.id'));
+  assert.ok(routes.includes('clientMessageId: z.uuid().optional()'));
 });

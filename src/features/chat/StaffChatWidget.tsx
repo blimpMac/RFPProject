@@ -15,7 +15,12 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../components/AuthProvider';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
-import { mergeChatHistory, openChatWindow } from '../../../shared/chat-behavior';
+import {
+  mergeChatHistory,
+  openChatWindow,
+  parseChatInsert,
+  type ChatInsert,
+} from '../../../shared/chat-behavior';
 import './staff-chat-motion.css';
 
 const CHAT_BUCKET = 'staff-chat-files';
@@ -260,6 +265,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const conversationRequest = useRef(0);
+  const liveListeners = useRef(new Map<string, (row: ChatInsert) => void>());
   const unreadTotal = conversations.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
   const loadConversations = useCallback(async () => {
@@ -278,6 +284,13 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     setOnlineCount(result.onlineCount || 0);
   }, []);
 
+  const subscribeToMessages = useCallback((id: string, receive: (row: ChatInsert) => void) => {
+    liveListeners.current.set(id, receive);
+    return () => {
+      if (liveListeners.current.get(id) === receive) liveListeners.current.delete(id);
+    };
+  }, []);
+
   const refreshConversation = useCallback(
     (id: string) => {
       setRefreshVersions((current) => ({ ...current, [id]: (current[id] || 0) + 1 }));
@@ -289,7 +302,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const markRead = useCallback(
     async (conversationId: string, messageId: string) => {
       await post('chat/conversations/' + conversationId + '/read', { throughMessageId: messageId });
-      await loadConversations();
+      void loadConversations().catch(() => {});
     },
     [loadConversations],
   );
@@ -317,8 +330,11 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
         (payload) => {
-          const row = payload.new as { conversation_id?: string };
-          if (row.conversation_id) refreshConversation(row.conversation_id);
+          const row = parseChatInsert(payload.new);
+          if (!row) return;
+          // The payload is from membership-filtered Postgres Changes, not client Broadcast.
+          liveListeners.current.get(row.conversationId)?.(row);
+          refreshConversation(row.conversationId);
         },
       );
     void supabase.realtime
@@ -440,7 +456,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       <div className={(open ? 'flex' : 'hidden') + ' max-w-[calc(100vw-2rem)] items-end gap-3'}>
         {showDirectory && (
           <section
-            className="staff-chat-panel flex h-[min(520px,calc(100dvh-6rem))] w-[min(400px,calc(100vw-2rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className="staff-chat-panel flex shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             aria-label="Staff Messenger"
           >
             {showNewChat ? (
@@ -677,7 +693,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
             fullName={fullName}
             visible={open && displayedChats.some((item) => item.id === chat.id)}
             refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
-            panelWidth={panelWidth}
+            subscribeToMessages={subscribeToMessages}
             onDirectory={() => {
               setDirectoryOpen(true);
               setShowNewChat(false);
@@ -729,7 +745,7 @@ type ConversationWindowProps = {
   fullName: string;
   visible: boolean;
   refreshVersion: number;
-  panelWidth: number;
+  subscribeToMessages: (id: string, receive: (row: ChatInsert) => void) => () => void;
   onDirectory: () => void;
   onClose: () => void;
   onRead: (conversationId: string, messageId: string) => Promise<void>;
@@ -742,13 +758,16 @@ function ConversationWindow({
   fullName,
   visible,
   refreshVersion,
-  panelWidth,
+  subscribeToMessages,
   onDirectory,
   onClose,
   onRead,
   onUpdate,
 }: ConversationWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pendingMessage, setPendingMessage] = useState<ChatMessage | null>(null);
+  const [liveMessages, setLiveMessages] = useState<Array<ChatMessage & { sequence: number }>>([]);
+  const liveSequence = useRef(0);
   const [newMessageIds, setNewMessageIds] = useState<string[]>([]);
   const knownMessageIdsRef = useRef<Set<string> | null>(null);
   const [body, setBody] = useState('');
@@ -772,10 +791,29 @@ function ConversationWindow({
   const sendingRef = useRef(false);
   const conversationId = selectedConversation.id;
 
+  useEffect(
+    () =>
+      subscribeToMessages(conversationId, (row) => {
+        const senderName =
+          row.senderId === currentUserId
+            ? fullName
+            : selectedConversation.participants.find((person) => person.id === row.senderId)
+                ?.fullName || 'Staff member';
+        const message = { ...row, senderName, attachments: [], sequence: ++liveSequence.current };
+        setLiveMessages((current) => mergeChatHistory(current, [message]));
+        if (!knownMessageIdsRef.current?.has(row.id)) {
+          setNewMessageIds((current) => [...current, row.id]);
+          knownMessageIdsRef.current = new Set([...(knownMessageIdsRef.current || []), row.id]);
+        }
+      }),
+    [conversationId, currentUserId, fullName, selectedConversation.participants, subscribeToMessages],
+  );
+
   useEffect(() => {
     if (!visible) return;
     let active = true;
     setLoading(true);
+    const observedSequence = liveSequence.current;
     void get<ChatMessagesResponse>('chat/conversations/' + conversationId + '/messages?limit=60')
       .then(async (result) => {
         if (!active) return;
@@ -790,6 +828,11 @@ function ConversationWindow({
           ...incoming.map((message) => message.id),
         ]);
         setMessages((current) => mergeChatHistory(current, incoming));
+        // The server supplies authorized file URLs and authoritative history. Preserve
+        // events that arrived after this request started so a slow fetch cannot hide them.
+        setLiveMessages((current) =>
+          current.filter((message) => message.sequence > observedSequence),
+        );
         const latest = incoming[incoming.length - 1];
         if (
           latest &&
@@ -896,7 +939,15 @@ function ConversationWindow({
     return () => window.clearTimeout(timer);
   }, [newMessageIds]);
 
-  const latestId = messages[messages.length - 1]?.id;
+  const displayedMessages = useMemo(
+    () =>
+      mergeChatHistory(
+        pendingMessage ? [pendingMessage] : [],
+        mergeChatHistory<ChatMessage>(liveMessages, messages),
+      ),
+    [liveMessages, messages, pendingMessage],
+  );
+  const latestId = displayedMessages[displayedMessages.length - 1]?.id;
   useEffect(() => {
     if (!visible || searching) return;
     const frame = window.requestAnimationFrame(() => {
@@ -910,16 +961,17 @@ function ConversationWindow({
 
   const visibleMessages = useMemo(() => {
     const term = searching ? messageSearch.trim().toLowerCase() : '';
-    if (!term) return messages;
-    return messages.filter((message) =>
+    if (!term) return displayedMessages;
+    return displayedMessages.filter((message) =>
       [message.body, message.senderName, ...message.attachments.map((file) => file.fileName)]
         .join(' ')
         .toLowerCase()
         .includes(term),
     );
-  }, [messageSearch, messages, searching]);
+  }, [displayedMessages, messageSearch, searching]);
 
   const receiptLabel = (message: ChatMessage) => {
+    if (pendingMessage?.id === message.id) return 'Sending…';
     const receipts = Object.values(selectedConversation.readReceipts || {});
     const seen = receipts.filter(
       (value) => Date.parse(value) >= Date.parse(message.createdAt),
@@ -970,6 +1022,20 @@ function ConversationWindow({
     sendingRef.current = true;
     setSending(true);
     setError('');
+    const optimistic: ChatMessage = {
+      id: crypto.randomUUID(),
+      conversationId,
+      senderId: currentUserId,
+      senderName: fullName,
+      body,
+      messageType: codeMode ? 'code' : 'text',
+      codeLanguage: codeMode ? codeLanguage : null,
+      createdAt: new Date().toISOString(),
+      attachments: [],
+    };
+    setPendingMessage(optimistic);
+    setNewMessageIds((current) => [...current, optimistic.id]);
+    broadcastTyping(false);
     const uploadedPaths: string[] = [];
     let submitted = false;
     try {
@@ -992,13 +1058,20 @@ function ConversationWindow({
         uploadedPaths.push(path);
         attachments.push({ storagePath: path, fileName: name, mimeType, sizeBytes: file.size });
       }
-      await post('chat/conversations/' + selectedConversation.id + '/messages', {
-        body,
-        messageType: codeMode ? 'code' : 'text',
-        codeLanguage: codeMode ? codeLanguage : undefined,
-        attachments,
-      });
+      const response = await post<{ messageId: string; createdAt: string }>(
+        'chat/conversations/' + selectedConversation.id + '/messages',
+        {
+          clientMessageId: optimistic.id,
+          body,
+          messageType: codeMode ? 'code' : 'text',
+          codeLanguage: codeMode ? codeLanguage : undefined,
+          attachments,
+        },
+      );
       submitted = true;
+      const confirmed = { ...optimistic, id: response.messageId, createdAt: response.createdAt };
+      setMessages((current) => mergeChatHistory([confirmed], current));
+      setPendingMessage(null);
       void typingChannelRef.current?.send({
         type: 'broadcast',
         event: 'message-ready',
@@ -1018,6 +1091,7 @@ function ConversationWindow({
       }
       setError(cause instanceof Error ? cause.message : 'The message could not be sent.');
     } finally {
+      setPendingMessage(null);
       sendingRef.current = false;
       setSending(false);
     }
@@ -1030,10 +1104,6 @@ function ConversationWindow({
         ' staff-chat-panel relative min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-950'
       }
       aria-label={'Chat with ' + selectedConversation.title}
-      style={{
-        width: panelWidth,
-        height: 'min(520px, calc(100dvh - 6rem))',
-      }}
     >
       <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
         <button
@@ -1090,7 +1160,7 @@ function ConversationWindow({
         ref={messageListRef}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4 dark:bg-slate-900/40"
       >
-        {loading && !messages.length ? (
+        {loading && !displayedMessages.length ? (
           <p className="text-center text-sm text-slate-500">Loading messages…</p>
         ) : null}
         {visibleMessages.map((message) => {
@@ -1130,6 +1200,13 @@ function ConversationWindow({
                       {message.body}
                     </p>
                   ))}
+                {!message.body && !message.attachments.length && (
+                  <p className="text-sm opacity-75">
+                    {pendingMessage?.id === message.id
+                      ? 'Sending attachment…'
+                      : 'Loading attachment…'}
+                  </p>
+                )}
                 {message.attachments.map((attachment) => (
                   <div key={attachment.id} className="mt-2">
                     {attachment.kind === 'image' ? (
@@ -1181,9 +1258,12 @@ function ConversationWindow({
             </div>
           );
         })}
-        {searching && messageSearch.trim() && !visibleMessages.length && messages.length > 0 && (
-          <p className="py-6 text-center text-sm text-slate-500">No matching messages.</p>
-        )}
+        {searching &&
+          messageSearch.trim() &&
+          !visibleMessages.length &&
+          displayedMessages.length > 0 && (
+            <p className="py-6 text-center text-sm text-slate-500">No matching messages.</p>
+          )}
         {typingName && !searching && (
           <div className="staff-chat-reveal flex justify-start" aria-hidden="true">
             <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-200 bg-white px-4 py-3 text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
@@ -1193,7 +1273,7 @@ function ConversationWindow({
             </div>
           </div>
         )}
-        {!messages.length && !loading && !typingName && (
+        {!displayedMessages.length && !loading && !typingName && (
           <p className="py-10 text-center text-sm text-slate-500">
             This conversation is ready. Send the first message.
           </p>

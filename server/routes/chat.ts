@@ -423,6 +423,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     ensureMethod(event, 'POST');
     const input = z
       .object({
+        clientMessageId: z.uuid().optional(),
         body: z.string().max(20000).default(''),
         messageType: z.enum(['text', 'code']).default('text'),
         codeLanguage: z.string().trim().max(40).optional(),
@@ -455,6 +456,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     const insertedMessage = await db
       .from('chat_messages')
       .insert({
+        ...(input.clientMessageId ? { id: input.clientMessageId } : {}),
         conversation_id: conversationId,
         sender_id: staff.user.id,
         body: input.body,
