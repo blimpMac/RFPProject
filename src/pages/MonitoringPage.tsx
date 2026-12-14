@@ -189,7 +189,9 @@ export function MonitoringPage() {
                 <select
                   className="input w-auto"
                   value={slaSource}
-                  onChange={(event) => setSlaSource(event.target.value === 'actual' ? 'actual' : 'presentation')}
+                  onChange={(event) =>
+                    setSlaSource(event.target.value === 'actual' ? 'actual' : 'presentation')
+                  }
                 >
                   <option value="presentation">Presentation</option>
                   <option value="actual">Actual records</option>
@@ -198,7 +200,11 @@ export function MonitoringPage() {
             </div>
           )}
           <FinanceSlaSection
-            rows={presentation ? (data?.presentationRows || []) : ((data?.rows || []) as unknown as FinanceSlaEntry[])}
+            rows={
+              presentation
+                ? data?.presentationRows || []
+                : ((data?.rows || []) as unknown as FinanceSlaEntry[])
+            }
             targetBusinessDays={data?.targetBusinessDays ?? 3}
             presentation={presentation}
           />

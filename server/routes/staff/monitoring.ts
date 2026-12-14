@@ -111,7 +111,11 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         ...new Set([...reviewerIds, ...(headRows.data || []).map((row) => row.user_id)]),
       ];
       const activeProfiles = presentationIds.length
-        ? await db.from('profiles').select('id,full_name').in('id', presentationIds).eq('active', true)
+        ? await db
+            .from('profiles')
+            .select('id,full_name')
+            .in('id', presentationIds)
+            .eq('active', true)
         : { data: [], error: null };
       if (activeProfiles.error) throw activeProfiles.error;
       const profileNames = new Map(

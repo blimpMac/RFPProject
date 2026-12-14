@@ -218,7 +218,9 @@ export function FinanceSlaSection({
       <section className="card overflow-hidden">
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h3 className="font-semibold">
-            {presentation ? 'Illustrative approved amount per Finance employee' : 'Approved amount per Finance employee'}
+            {presentation
+              ? 'Illustrative approved amount per Finance employee'
+              : 'Approved amount per Finance employee'}
           </h3>
           <p className="mt-1 text-xs text-slate-500">
             Total request value is attributed to the employee on the latest Finance approval for
@@ -273,7 +275,13 @@ export function FinanceSlaSection({
         </div>
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className={presentation ? 'w-full min-w-[1540px] text-left text-sm' : 'w-full min-w-[900px] text-left text-sm'}>
+            <table
+              className={
+                presentation
+                  ? 'w-full min-w-[1540px] text-left text-sm'
+                  : 'w-full min-w-[900px] text-left text-sm'
+              }
+            >
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70">
                 <tr>
                   <th className="px-5 py-3 font-semibold">RFP #</th>
