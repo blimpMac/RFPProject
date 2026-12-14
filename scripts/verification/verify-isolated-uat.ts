@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { sendEmailPreview } from '../../server/email/service.js';
+import { renderEmailPreview, type EmailTemplateKey } from '../../server/email/templates.js';
+import {
+  api,
+  createPersona,
+  db,
+  expectRealtime,
+  outputDir,
+  publicClient,
+  receiveMail,
+  saveMail,
+  site,
+} from './isolated-uat-support.js';
+
+const passed: string[] = [];
+const mailboxes: Array<{ address: string; template: string; subject: string }> = [];
+const pass = (name: string) => {
+  passed.push(name);
+  console.log('UAT PASS: ' + name);
+};
+const requestData = {
+  requestorName: 'UAT Requestor',
+  requestorEmail: 'requestor@rfp.test',
+  company: 'Greenlight Power Inc.',
+  department: 'UAT Verification',
+  projectClass: 'SOF12345678',
+  rfpType: 'Trade Suppliers',
+  requestType: 'Regular',
+  supplierPayee: 'UAT Sample Vendor',
+  purposeDescription: 'Isolated acceptance test; no production financial record.',
+  amount: 123.45,
+  requiredPaymentDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+  approvingHead: 'UAT Department',
+  attachmentChecklist: ['Supporting document'],
+  liquidationExpenses: [],
+};
+type RequestResult = { request: { id: string; rfp_number: string; final_status: string } };
+type Created = { requestId: string; trackingToken: string; rfpNumber: string };
+type MessageHistory = {
+  messages: Array<{
+    id: string;
+    body: string;
+    unsentAt: string | null;
+    attachments: Array<{ id: string; fileName: string }>;
+  }>;
+};
+
+async function createRequest(): Promise<Created> {
+  const bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5uUAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const started = await api<{
+    requestId: string;
+    trackingToken: string;
+    uploads: Array<{ id: string; path: string; token: string }>;
+  }>('submissions/start', {
+    body: {
+      request: requestData,
+      attachments: [{ name: 'uat-support.png', type: 'image/png', size: bytes.length }],
+      idempotencyKey: crypto.randomUUID(),
+    },
+  });
+  assert.equal(started.uploads.length, 1);
+  const upload = started.uploads[0];
+  const result = await publicClient()
+    .storage.from('rfp-attachments')
+    .uploadToSignedUrl(upload.path, upload.token, bytes, { contentType: 'image/png' });
+  if (result.error) throw result.error;
+  await api('submissions/attachment-complete', {
+    body: {
+      requestId: started.requestId,
+      trackingToken: started.trackingToken,
+      attachmentId: upload.id,
+    },
+  });
+  const finalized = await api<{ rfpNumber: string; delivery: { sent: number; failed: number } }>(
+    'submissions/finalize',
+    {
+      body: { requestId: started.requestId, trackingToken: started.trackingToken },
+    },
+  );
+  assert.ok(finalized.delivery.sent >= 2, 'Submission receipt and review email must be accepted');
+  assert.equal(finalized.delivery.failed, 0);
+  const tracked = await api<RequestResult>('track/' + started.trackingToken);
+  assert.equal(tracked.request.final_status, 'Pending Department Approval');
+  assert.equal(tracked.request.id, started.requestId);
+  return {
+    requestId: started.requestId,
+    trackingToken: started.trackingToken,
+    rfpNumber: finalized.rfpNumber,
+  };
+}
+
+async function reviewLink(request: Created, evidenceName: string) {
+  const mail = await receiveMail(
+    'department@rfp.test',
+    (subject) => subject.includes(request.rfpNumber),
+  );
+  await saveMail(mail, evidenceName);
+  const link = mail.HTML.match(/\/review\/([^"'?]+)\?action=approve/u);
+  assert.ok(link, 'Department review email must contain the actual approval link');
+  return 'review/' + decodeURIComponent(link[1]);
+}
+
+let completed = false;
+try {
+  const requestor = await createPersona('requestor', 'UAT Requestor');
+  const department = await createPersona('department', 'UAT Department', 'department_approver');
+  const finance = await createPersona('finance', 'UAT Finance', 'finance_reviewer');
+  const head = await createPersona('finance-head', 'UAT Finance Head', 'super_administrator');
+  const it = await createPersona('it', 'UAT IT', 'it_administrator');
+  pass('Five isolated dummy accounts signed in');
+
+  const cases = [
+    [requestor, 'submission_received'],
+    [department, 'supervisor_review'],
+    [finance, 'finance_review_required'],
+    [head, 'finance_head_review_required'],
+    [it, 'payment_completed'],
+  ] as const;
+  for (const [index, [person, template]] of cases.entries()) {
+    const key: EmailTemplateKey = template;
+    const expected = '[PREVIEW] ' + renderEmailPreview(key, site).subject;
+    const messageId = await sendEmailPreview(key, person.email);
+    assert.ok(messageId, 'SMTP must return a message ID');
+    const message = await receiveMail(person.email, (subject) => subject === expected);
+    await saveMail(message, String(index + 1).padStart(2, '0') + '-' + person.email.split('@')[0]);
+    mailboxes.push({ address: person.email, template: key, subject: message.Subject });
+    pass('SMTP inbox opened and message inspected: ' + person.email);
+  }
+
+  const settings = await db
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'submission_options')
+    .single();
+  if (settings.error) throw settings.error;
+  const existing = settings.data.value as { departments?: string[] };
+  const updated = await db
+    .from('system_settings')
+    .update({
+      value: {
+        ...existing,
+        departments: [...new Set([...(existing.departments || []), requestData.department])],
+      },
+    })
+    .eq('key', 'submission_options');
+  if (updated.error) throw updated.error;
+  for (const result of [
+    await db.from('approvers').insert({
+      department: requestData.department,
+      approver_name: department.name,
+      approver_email: department.email,
+      active: true,
+    }),
+    await db.from('department_approving_heads').insert({
+      department: requestData.department,
+      user_id: department.id,
+      position: 1,
+    }),
+    await db.from('finance_email_preferences').upsert({
+      user_id: finance.id,
+      allowed_types: ['trade_suppliers'],
+    }),
+  ]) {
+    if (result.error) throw result.error;
+  }
+  await api('chat/conversations', { status: 401 });
+  await api('chat/conversations', { session: requestor.session, status: 403 });
+  pass('Anonymous and unassigned accounts cannot access staff chat');
+
+  const { conversation } = await api<{ conversation: { id: string } }>('chat/conversations', {
+    body: { participantIds: [finance.id] },
+    session: department.session,
+    status: 201,
+  });
+  const chat = 'chat/conversations/' + conversation.id;
+  const messageId = crypto.randomUUID();
+  const file = Buffer.from('Isolated UAT chat attachment', 'utf8');
+  const storagePath = department.id + '/' + crypto.randomUUID() + '/uat.txt';
+  const uploaded = await department.client.storage
+    .from('staff-chat-files')
+    .upload(storagePath, file, { contentType: 'text/plain' });
+  if (uploaded.error) throw uploaded.error;
+  const live = await expectRealtime(finance, conversation.id, 'INSERT', messageId, () =>
+    api(chat + '/messages', {
+      body: {
+        clientMessageId: messageId,
+        body: 'Isolated realtime test',
+        attachments: [
+          { storagePath, fileName: 'uat.txt', mimeType: 'text/plain', sizeBytes: file.length },
+        ],
+      },
+      session: department.session,
+      status: 201,
+    }),
+  );
+  assert.equal(live.body, 'Isolated realtime test');
+  const history = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  const sent = history.messages.find((message) => message.id === messageId);
+  assert.ok(sent);
+  assert.equal(sent.attachments.length, 1);
+  const attachment = chat + '/attachments/' + sent.attachments[0].id;
+  const download = await api<{ url: string }>(attachment + '?mode=download', {
+    session: finance.session,
+  });
+  const downloaded = await fetch(download.url);
+  assert.ok(downloaded.ok);
+  assert.equal(await downloaded.text(), file.toString());
+  await api(chat + '/messages', { session: it.session, status: 404 });
+  await api(chat + '/unsend', {
+    body: { messageIds: [messageId] },
+    session: finance.session,
+    status: 403,
+  });
+  const removed = await expectRealtime(finance, conversation.id, 'UPDATE', messageId, () =>
+    api(chat + '/unsend', {
+      body: { messageIds: [messageId] },
+      session: department.session,
+    }),
+  );
+  assert.equal(removed.body, '');
+  assert.ok(removed.unsent_at);
+  const after = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  assert.ok(after.messages.find((message) => message.id === messageId)?.unsentAt);
+  assert.deepEqual(after.messages.find((message) => message.id === messageId)?.attachments, []);
+  await api(attachment + '?mode=download', { session: finance.session, status: 404 });
+  pass('Realtime message INSERT and UPDATE, file download, sender-only unsend and membership');
+
+  const created = await createRequest();
+  pass('RFP submission, signed attachment upload, finalize, public tracking and email queue');
+  const receipt = await receiveMail(requestor.email, (subject) =>
+    subject.includes(created.rfpNumber),
+  );
+  await saveMail(receipt, 'workflow-submission-receipt');
+  const review = await reviewLink(created, 'workflow-department-review');
+  const pending = await api<RequestResult>(review);
+  assert.equal(pending.request.id, created.requestId);
+  const approved = await api<RequestResult>(review, {
+    body: { decision: 'approve', remarks: 'Isolated approval' },
+  });
+  assert.equal(approved.request.final_status, 'Pending Finance Review');
+  const financeNotice = await receiveMail(finance.email, (subject) =>
+    subject.includes(created.rfpNumber),
+  );
+  await saveMail(financeNotice, 'workflow-finance-review');
+  pass('Opened a delivered review email, approved it and received the Finance alert');
+
+  const financeBody = {
+    requestId: created.requestId,
+    action: 'member_approve',
+    remarks: 'Isolated finance approval',
+    originalsReceivedDate: new Date().toISOString().slice(0, 10),
+    documentVerification: 'Complete',
+  };
+  await api('finance/action', { body: financeBody, session: department.session, status: 403 });
+  await api('finance/action', { body: financeBody, session: head.session, status: 403 });
+  await api('finance/action', { body: financeBody, session: it.session, status: 403 });
+  const checked = await api<RequestResult>('finance/action', {
+    body: financeBody,
+    session: finance.session,
+  });
+  assert.equal(checked.request.final_status, 'Check Approval');
+  for (const [action, expected] of [
+    ['check_releasing', 'Check Releasing'],
+    ['check_released', 'Check Released'],
+  ]) {
+    const result = await api<RequestResult>('finance/action', {
+      body: { requestId: created.requestId, action, remarks: 'Isolated stage test' },
+      session: finance.session,
+    });
+    assert.equal(result.request.final_status, expected);
+  }
+  pass('Finance role restrictions, approval, check releasing and check release');
+
+  const returned = await createRequest();
+  const returnReview = await reviewLink(returned, 'workflow-return-review');
+  const correction = await api<RequestResult>(returnReview, {
+    body: { decision: 'return', remarks: 'Correct the sample invoice number' },
+  });
+  assert.equal(correction.request.final_status, 'Returned to Requestor');
+  const returnMail = await receiveMail(
+    requestor.email,
+    (subject) => subject.includes(returned.rfpNumber) && /return|correction/i.test(subject),
+  );
+  await saveMail(returnMail, 'workflow-return-to-requestor');
+  const link = returnMail.HTML.match(/resubmit\?access=([^"'&\s]+)/u);
+  assert.ok(link, 'Returned request must include a resubmission link');
+  const resubmitted = await api<RequestResult>('resubmission/save', {
+    body: {
+      accessToken: decodeURIComponent(link[1]),
+      rfpNumber: returned.rfpNumber,
+      correctionNote: 'Corrected isolated UAT invoice',
+      corrections: { ...requestData, supplierPayee: 'Corrected sample vendor' },
+    },
+  });
+  assert.equal(resubmitted.request.final_status, 'Pending Department Approval');
+  assert.equal(resubmitted.request.rfp_number, returned.rfpNumber);
+  pass('Department return email opened, correction resubmitted under the same reference');
+
+  const queue = await db
+    .from('email_notifications')
+    .select('template_key,status,provider_message_id,sent_at')
+    .in('request_id', [created.requestId, returned.requestId]);
+  if (queue.error) throw queue.error;
+  assert.ok(queue.data.some((item) => item.template_key === 'submission_received'));
+  assert.ok(queue.data.some((item) => item.template_key === 'finance_review_required'));
+  assert.ok(
+    queue.data.every(
+      (item) => item.status === 'cancelled' ||
+        (item.status === 'sent' && item.provider_message_id && item.sent_at),
+    ),
+    'All eligible workflow notifications must have confirmed SMTP acceptance',
+  );
+  pass('Workflow email queue persisted sent/provider evidence');
+  completed = true;
+} finally {
+  await mkdir(outputDir, { recursive: true });
+  await writeFile(
+    outputDir + '/report.json',
+    JSON.stringify({ completed, passed, mailboxes, environment: 'isolated local Supabase and SMTP' }, null, 2),
+  );
+  console.log(JSON.stringify({ completed, checksPassed: passed.length, mailboxesOpened: mailboxes.length }));
+}
