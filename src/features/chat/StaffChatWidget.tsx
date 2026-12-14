@@ -510,7 +510,10 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
                           </small>
                         </span>
                         {onlineUserIds.includes(person.id) && (
-                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" title="Online" />
+                          <span
+                            className="h-2.5 w-2.5 rounded-full bg-emerald-500"
+                            title="Online"
+                          />
                         )}
                       </label>
                       <button
@@ -1021,9 +1024,7 @@ function ConversationWindow({
           <p className="truncate text-xs text-slate-500" aria-live="polite">
             {typingName
               ? typingName + ' is typing…'
-              : selectedConversation.participants
-                  .map((person) => person.fullName)
-                  .join(', ')}
+              : selectedConversation.participants.map((person) => person.fullName).join(', ')}
           </p>
         </div>
         <button
@@ -1065,10 +1066,7 @@ function ConversationWindow({
         {visibleMessages.map((message) => {
           const own = message.senderId === currentUserId;
           return (
-            <div
-              key={message.id}
-              className={'flex ' + (own ? 'justify-end' : 'justify-start')}
-            >
+            <div key={message.id} className={'flex ' + (own ? 'justify-end' : 'justify-start')}>
               <div
                 className={
                   'max-w-[82%] rounded-2xl px-3 py-2 shadow-sm ' +
@@ -1125,15 +1123,9 @@ function ConversationWindow({
                             : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100')
                         }
                       >
-                        {attachment.kind === 'code' ? (
-                          <Code2 size={17} />
-                        ) : (
-                          <FileText size={17} />
-                        )}
+                        {attachment.kind === 'code' ? <Code2 size={17} /> : <FileText size={17} />}
                         <span className="min-w-0 flex-1">
-                          <strong className="block truncate text-xs">
-                            {attachment.fileName}
-                          </strong>
+                          <strong className="block truncate text-xs">{attachment.fileName}</strong>
                           <small className="text-[10px] opacity-70">
                             {formatFileSize(attachment.sizeBytes)}
                           </small>
@@ -1145,12 +1137,11 @@ function ConversationWindow({
                 ))}
                 <p
                   className={
-                    'mt-1 text-right text-[10px] ' +
-                    (own ? 'text-white/60' : 'text-slate-400')
+                    'mt-1 text-right text-[10px] ' + (own ? 'text-white/60' : 'text-slate-400')
                   }
                 >
                   {formatTime(message.createdAt)}
-                      {own && <span className="ml-2">{receiptLabel(message)}</span>}
+                  {own && <span className="ml-2">{receiptLabel(message)}</span>}
                 </p>
               </div>
             </div>
@@ -1182,9 +1173,7 @@ function ConversationWindow({
                 <button
                   type="button"
                   onClick={() =>
-                    setFiles((current) =>
-                      current.filter((_, itemIndex) => itemIndex !== index),
-                    )
+                    setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
                   }
                   aria-label={'Remove ' + file.name}
                 >
@@ -1270,11 +1259,7 @@ function ConversationWindow({
             disabled={sending || (!body.trim() && !files.length)}
             onClick={() => void sendMessage()}
           >
-            {sending ? (
-              <LoaderCircle size={16} className="animate-spin" />
-            ) : (
-              <Send size={16} />
-            )}
+            {sending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}
             Send
           </button>
         </div>

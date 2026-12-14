@@ -19,11 +19,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: Diagnose formatter output on failed validation
-        if: failure()
-        run: |
-          ./node_modules/.bin/prettier --write src/features/chat/StaffChatWidget.tsx
-          git diff -- src/features/chat/StaffChatWidget.tsx
-          npm run typecheck
-          npm run lint
-          npm test
