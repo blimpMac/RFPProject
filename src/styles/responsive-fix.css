@@ -629,7 +629,7 @@ svg {
   }
 
   .digital-rfp-processing-row {
-    grid-template-columns: 52mm minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   .digital-rfp-approval-strip {
@@ -678,19 +678,17 @@ svg {
     page-break-inside: avoid;
   }
 
-  /* The five Finance processing statuses must wrap within the available
-     column instead of running into the reference field or page edge. */
+  /* Keep the finance stages together on a single full-width row. */
   .digital-rfp-print-page .digital-rfp-processing-status {
     min-width: 0;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center;
-    align-content: center;
-    row-gap: 1mm;
+    overflow: visible;
   }
 
   .digital-rfp-print-page .digital-rfp-processing-status .digital-rfp-check-item {
-    white-space: normal !important;
-    max-width: 100%;
+    white-space: nowrap !important;
+    flex-shrink: 0;
   }
 
   .digital-rfp-print-page .digital-rfp-check-item > span:last-child,

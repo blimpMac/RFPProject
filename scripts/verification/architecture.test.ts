@@ -471,3 +471,18 @@ test('chat attachment viewer stays in the website and reauthorizes private downl
   assert.ok(routes.includes(".eq('conversation_id', conversationId)"));
   assert.ok(routes.includes('{ download: item.file_name }'));
 });
+
+test('digital RFP finance stages remain on one full-width status row', () => {
+  const receipt = read('src/components/DigitalRfpReceipt.tsx');
+  const styles = read('src/styles/digital-rfp.css');
+  const responsive = read('src/styles/responsive-fix.css');
+  const row = styles.match(/\.digital-rfp-processing-row\s*\{([^}]+)\}/)?.[1] || '';
+  const status = styles.match(/\.digital-rfp-processing-status\s*\{([^}]+)\}/)?.[1] || '';
+
+  assert.ok(row.includes('grid-template-columns: minmax(0, 1fr)'));
+  assert.ok(status.includes('flex-wrap: nowrap'));
+  assert.ok(status.includes('overflow-x: auto'));
+  assert.ok(status.includes('white-space: nowrap'));
+  assert.ok(receipt.includes('aria-label="Finance processing status"'));
+  assert.equal(responsive.includes('52mm minmax(0, 1fr) !important'), false);
+});

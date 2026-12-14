@@ -273,7 +273,12 @@ export function DigitalRfpReceipt({
             />
           </div>
           <div className="digital-rfp-processing-row">
-            <div className="digital-rfp-processing-status">
+            <div
+              className="digital-rfp-processing-status"
+              role="group"
+              aria-label="Finance processing status"
+              tabIndex={0}
+            >
               <span className="digital-rfp-processing-label">Status</span>
               {financeStages.map((stage, index) => (
                 <CheckItem
