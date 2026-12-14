@@ -22,9 +22,7 @@ jobs:
         with:
           version: latest
       - name: Start local Supabase and apply migrations
-        env:
-          IMGPROXY_USE_ETAG: 'false'
-        run: supabase start
+        run: supabase start -x imgproxy
       - name: Run pgTAP database tests
         run: supabase test db
       - name: Stop local Supabase

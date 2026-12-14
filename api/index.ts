@@ -1,5 +1,6 @@
 import { handler as applicationHandler } from '../server/api.js';
 import type { ApplicationEvent, ApplicationResponse } from '../server/lib/http.js';
+import { GET as backupStaffChat } from './cron/backup-staff-chat.js';
 import { GET as cleanupUploads } from './cron/cleanup-uploads.js';
 import { GET as processEmailQueue } from './cron/process-email-queue.js';
 
@@ -21,6 +22,7 @@ async function dispatch(request: Request): Promise<Response> {
 
   if (path === 'cron/process-email-queue') return processEmailQueue(request);
   if (path === 'cron/cleanup-uploads') return cleanupUploads(request);
+  if (path === 'cron/backup-staff-chat') return backupStaffChat(request);
 
   const queryStringParameters: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {

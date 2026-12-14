@@ -48,6 +48,28 @@ Migration: `20261211000200_staff_messenger_chat.sql`
 - In Supabase Dashboard → Realtime Settings, disable **Allow public access** so private-channel authorization is enforced.
 - Online state reuses the authenticated one-minute staff heartbeat and is returned only to eligible chat users.
 
+## Monthly private backups
+
+- Supabase checks daily at 08:10 Manila time and creates one immutable snapshot per calendar
+  month of conversations, participants, messages and attachment metadata. The first
+  snapshot is created when the backup migration is applied.
+- Vercel calls the authenticated `/api/cron/backup-staff-chat` job daily (09:20 Manila
+  time, within the Hobby scheduling window). It copies actual attachment files to the
+  private `staff-chat-backups` bucket, once per attachment ID, and retries incomplete
+  work on subsequent days. An interrupted claim is eligible again after ten minutes.
+- Backup metadata is in the non-exposed `private.staff_chat_backup_runs`,
+  `private.staff_chat_backup_rows`, and `private.staff_chat_backup_objects` tables.
+  Ordinary staff and anonymous clients cannot access these records or the backup bucket.
+- A monthly snapshot is marked complete only when its attachment copies exist and
+  their byte sizes match the source attachment metadata. No live messages or prior
+  backups are deleted. Monitor incomplete runs, failed cron jobs and storage quota.
+- For recovery, an authorized database operator can inspect the selected monthly
+  snapshot, restore the four tables in dependency order to a separate recovery
+  environment, and copy the archived attachment objects back to their original paths
+  from the captured metadata. Verify restored data before modifying production.
+- These are in-project logical backups, not off-site disaster recovery. A separate
+  protected external archive is required to survive deletion of the entire Supabase project.
+
 ## Release checklist
 
 - [ ] Apply all repository migrations through `20261211000200_staff_messenger_chat.sql` to the intended Supabase project.
