@@ -157,16 +157,16 @@ export function FinanceSlaSection({
       <section className="card space-y-4 p-5 sm:p-6">
         {presentation && (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            Illustrative records only. No actual Finance approvals are recorded yet. The amounts
-            and approval timings are fictional, not employee performance or payment authorizations.
+            Illustrative records only. No actual Finance approvals are recorded yet. The amounts and
+            approval timings are fictional, not employee performance or payment authorizations.
           </p>
         )}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold">Finance employee SLA performance</h3>
             <p className="mt-1 text-sm leading-6 text-slate-500">
-              The {targetBusinessDays}-business-day target starts at the latest Department
-              approval handoff. Non-working days are excluded.
+              The {targetBusinessDays}-business-day target starts at the latest Department approval
+              handoff. Non-working days are excluded.
             </p>
           </div>
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
@@ -384,7 +384,9 @@ export function FinanceSlaSection({
             >
               <ChevronLeft size={17} />
             </button>
-            <span className="text-xs text-slate-500">Page {currentPage} of {pageCount}</span>
+            <span className="text-xs text-slate-500">
+              Page {currentPage} of {pageCount}
+            </span>
             <button
               type="button"
               className="focus-ring table-page-button disabled:opacity-40"

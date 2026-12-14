@@ -36,7 +36,6 @@ const defaults: Record<string, string[]> = {
     'amount',
     'match_status',
   ],
-
 };
 type Result = {
   rows: Record<string, unknown>[];
@@ -88,7 +87,8 @@ export function MonitoringPage() {
           const examples = await get<Result>('monitoring/finance-sla');
           const range = manilaMonthRange(requestPeriod.year, requestPeriod.month);
           result.exampleRequests = (examples.presentationRows || []).filter(
-            (row) => row.submittedAt && row.submittedAt >= range.start && row.submittedAt < range.end,
+            (row) =>
+              row.submittedAt && row.submittedAt >= range.start && row.submittedAt < range.end,
           );
         }
         if (sequence !== loadSequence.current) return;
