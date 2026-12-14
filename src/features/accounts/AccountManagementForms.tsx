@@ -199,7 +199,9 @@ export function AccountForm({
             >
               <option value="">Select department</option>
               {headDepartments.map((item) => {
-                const occupied = !isLogisticsDepartment(item) && occupiedDepartments.has(normalizeDepartment(item));
+                const occupied =
+                  !isLogisticsDepartment(item) &&
+                  occupiedDepartments.has(normalizeDepartment(item));
                 return (
                   <option key={item} value={item} disabled={occupied}>
                     {item}
@@ -221,7 +223,11 @@ export function AccountForm({
               className="input"
               required
               value={logisticsPosition}
-              onChange={(event) => setLogisticsPosition(event.target.value ? Number(event.target.value) as 1 | 2 : '')}
+              onChange={(event) =>
+                setLogisticsPosition(
+                  event.target.value ? (Number(event.target.value) as 1 | 2) : '',
+                )
+              }
             >
               <option value="">Choose the approved authority limit</option>
               <option value="1">Up to PHP 30,000 (inclusive)</option>

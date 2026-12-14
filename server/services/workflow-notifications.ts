@@ -1,4 +1,7 @@
-import { isLogisticsDepartment, logisticsApprovalPosition } from '../../shared/domain/logistics-approval.js';
+import {
+  isLogisticsDepartment,
+  logisticsApprovalPosition,
+} from '../../shared/domain/logistics-approval.js';
 import { resolveReviewProfile } from './department-review-routing.js';
 import { randomToken, seal, sha256 } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
@@ -87,7 +90,10 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
   const [roleRows, assignments] = userId
     ? await Promise.all([
         db.from('user_roles').select('role').eq('user_id', userId),
-        db.from('department_approving_heads').select('normalized_department,position').eq('user_id', userId),
+        db
+          .from('department_approving_heads')
+          .select('normalized_department,position')
+          .eq('user_id', userId),
       ])
     : [
         { data: [], error: null },
@@ -103,13 +109,18 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
     profile: profile.data,
     roles: (roleRows.data || []).map((row) => row.role),
     assignedDepartments: (assignments.data || [])
-      .filter((row) =>
-        !isLogisticsDepartment(request.data?.normalized_department || '') ||
-        row.position === logisticsApprovalPosition(Number(request.data?.amount)),
+      .filter(
+        (row) =>
+          !isLogisticsDepartment(request.data?.normalized_department || '') ||
+          row.position === logisticsApprovalPosition(Number(request.data?.amount)),
       )
       .map((row) => row.normalized_department),
   });
-  if (!eligible || (isLogisticsDepartment(request.data?.normalized_department || '') && request.data?.approver_email?.toLowerCase() !== token.reviewer_email.toLowerCase())) {
+  if (
+    !eligible ||
+    (isLogisticsDepartment(request.data?.normalized_department || '') &&
+      request.data?.approver_email?.toLowerCase() !== token.reviewer_email.toLowerCase())
+  ) {
     await db
       .from('approval_tokens')
       .update({ revoked_at: new Date().toISOString() })
@@ -140,7 +151,10 @@ export async function refreshPendingDepartmentReviews(
     for (const request of requests.data || []) {
       const profile = await resolveReviewProfile(db, departmentKey, Number(request.amount));
       if (!profile && requestIds?.length) {
-        throw new HttpError(409, 'Assign an active Department Head for this request before regenerating its review link.');
+        throw new HttpError(
+          409,
+          'Assign an active Department Head for this request before regenerating its review link.',
+        );
       }
       await cancelPendingDepartmentReview(db, request.id);
       if (!profile) continue;

@@ -25,7 +25,10 @@ test('isolated SLA scenarios cover all request types and mixed performance', () 
   ]);
   assert.equal(rows.length, 24);
   assert.equal(new Set(rows.map((row) => row.requestId)).size, 24);
-  assert.deepEqual([...new Set(rows.map((row) => row.rfpType))].sort(), [...rfpRequestTypes].sort());
+  assert.deepEqual(
+    [...new Set(rows.map((row) => row.rfpType))].sort(),
+    [...rfpRequestTypes].sort(),
+  );
   assert.equal(new Set(rows.map((row) => row.employeeId)).size, 3);
   assert.ok(rows.some((row) => row.status === 'outside'));
   assert.ok(rows.some((row) => row.status === 'within'));

@@ -17,8 +17,8 @@ export function SlaDryRunSection({
         <p className="mt-2 text-sm leading-6 text-slate-500">
           {rows.length} fictional requests use the current Finance reviewers and configured heads
           where available. All 11 RFP types, both urgency types and the Logistics threshold are
-          represented. Simulated timing and amounts are not actual employee performance. No
-          requests are submitted, payable or emailed.
+          represented. Simulated timing and amounts are not actual employee performance. No requests
+          are submitted, payable or emailed.
         </p>
       </section>
       <FinanceSlaSection rows={rows} targetBusinessDays={targetBusinessDays} />
@@ -60,7 +60,9 @@ export function SlaDryRunSection({
                     {row.payee}
                     <p className="text-xs text-slate-500">{row.purpose}</p>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 tabular-nums">{amount.format(row.amount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                    {amount.format(row.amount)}
+                  </td>
                   <td className="px-4 py-3">{row.departmentHead}</td>
                   <td className="px-4 py-3">{row.employeeName}</td>
                   <td className="px-4 py-3">

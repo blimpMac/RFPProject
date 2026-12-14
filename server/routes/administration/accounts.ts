@@ -149,7 +149,10 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
         [
           db.from('user_roles').select('user_id,role'),
           db.from('profiles').select('*'),
-          db.from('department_approving_heads').select('user_id,department,position').order('position'),
+          db
+            .from('department_approving_heads')
+            .select('user_id,department,position')
+            .order('position'),
           db.from('it_administrators').select('user_id').eq('active', true),
           db.from('finance_email_preferences').select('user_id,allowed_types'),
         ],
@@ -218,7 +221,12 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       const email = input.email.toLowerCase();
       const department =
         input.accessLevel === 'approver'
-          ? await resolveDepartmentHeadTarget(db, input.department, undefined, input.logisticsPosition)
+          ? await resolveDepartmentHeadTarget(
+              db,
+              input.department,
+              undefined,
+              input.logisticsPosition,
+            )
           : FINANCE_DEPARTMENT;
       const invitedUser = await inviteStaffUser(db, {
         email,
@@ -308,7 +316,12 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       }
       const department =
         input.accessLevel === 'approver'
-          ? await resolveDepartmentHeadTarget(db, input.department || '', input.userId, input.logisticsPosition)
+          ? await resolveDepartmentHeadTarget(
+              db,
+              input.department || '',
+              input.userId,
+              input.logisticsPosition,
+            )
           : FINANCE_DEPARTMENT;
       const removedRoles = await db.from('user_roles').delete().eq('user_id', input.userId);
       if (removedRoles.error) throw removedRoles.error;

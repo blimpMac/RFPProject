@@ -1,4 +1,7 @@
-import { isLogisticsDepartment, logisticsApprovalPosition } from '../../../shared/domain/logistics-approval.js';
+import {
+  isLogisticsDepartment,
+  logisticsApprovalPosition,
+} from '../../../shared/domain/logistics-approval.js';
 import { departmentDecisionRoles } from '../../domain/access.js';
 import { flushEmailQueueForRequest } from '../../email/service.js';
 import { requireStaff } from '../../lib/auth.js';
@@ -29,7 +32,10 @@ export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db })
         .eq('normalized_department', normalizeDepartment(request.data.department))
         .eq('user_id', staff.user.id);
       if (isLogisticsDepartment(request.data.department)) {
-        assignmentQuery = assignmentQuery.eq('position', logisticsApprovalPosition(Number(request.data.amount)));
+        assignmentQuery = assignmentQuery.eq(
+          'position',
+          logisticsApprovalPosition(Number(request.data.amount)),
+        );
       }
       const assignment = await assignmentQuery.maybeSingle();
       if (assignment.error || !assignment.data) {

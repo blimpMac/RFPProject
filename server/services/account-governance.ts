@@ -156,7 +156,8 @@ export async function assignDepartmentHead(
   logisticsPosition?: 1 | 2,
 ) {
   const logistics = isLogisticsDepartment(department);
-  if (logistics && !logisticsPosition) throw new HttpError(400, 'Select the Logistics approval tier.');
+  if (logistics && !logisticsPosition)
+    throw new HttpError(400, 'Select the Logistics approval tier.');
   const previousDepartments = await clearDepartmentHeadAssignments(db, userId);
   const departmentKey = normalizeDepartment(department);
   if (!logistics) {
