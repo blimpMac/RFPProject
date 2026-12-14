@@ -625,7 +625,7 @@ test('SLA detail rows use compact dates and do not repeat unassigned head placeh
   assert.ok(sla.includes('Unassigned head'));
   assert.equal(sla.includes('Account assignment pending'), false);
   assert.ok(sla.includes('title={row.company}'));
-  assert.ok(css.includes('.sla-detail-table-expanded th:nth-child(2)'));
+  assert.ok(css.includes('.sla-detail-table-expanded th.sla-detail-memo'));
   assert.ok(css.includes('.admin-shell #main-content .sla-detail-table'));
   assert.ok(css.includes('vertical-align: top'));
 });
@@ -636,13 +636,23 @@ test('SLA duration heading reserves space for whole words', () => {
   assert.ok(sla.includes('aria-label="Elapsed (business days)"'));
   assert.ok(sla.includes('<span>Business</span>'));
   assert.ok(sla.includes('<span>days</span>'));
-  assert.ok(css.includes('.sla-detail-table-expanded th:nth-last-child(2) {\n  width: 6.5%;'));
+  assert.ok(css.includes('.sla-detail-table th:nth-last-child(2) {\n  width: 5rem;'));
   const header = css.slice(
     css.indexOf('.sla-detail-table th {'),
-    css.indexOf('.sla-detail-table thead th'),
+    css.indexOf('.admin-shell #main-content .sla-detail-table thead th'),
   );
   assert.ok(header.includes('overflow-wrap: normal'));
   assert.ok(header.includes('word-break: normal'));
   const duration = css.slice(css.indexOf('.sla-detail-days-heading > span {'));
   assert.ok(duration.includes('white-space: nowrap'));
+});
+
+test('SLA table distributes ordinary columns equally with consistent cell gutters', () => {
+  const css = read('src/features/monitoring/finance-sla-layout.css');
+  assert.ok(css.includes('table-layout: fixed'));
+  assert.ok(css.includes('padding: 0.7rem clamp(0.5rem, 0.65cqi, 0.875rem)'));
+  assert.ok(css.includes('th.sla-detail-memo {\n  width: 17%;'));
+  assert.ok(css.includes('th:last-child {\n  width: 8rem;'));
+  assert.equal(/th:nth-child\(\d+\)\s*\{\s*width:/u.test(css), false);
+  assert.ok(css.includes('.sla-detail-table :is(th, td):last-child'));
 });

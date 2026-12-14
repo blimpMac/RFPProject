@@ -18,7 +18,7 @@
 .sla-detail-table :is(th, td) {
   box-sizing: border-box;
   min-width: 0;
-  padding: 0.6rem 0.4rem;
+  padding: 0.7rem clamp(0.5rem, 0.65cqi, 0.875rem);
   overflow-wrap: anywhere;
   word-break: normal;
   white-space: normal;
@@ -80,48 +80,30 @@
   word-break: normal;
 }
 
+.admin-shell #main-content .sla-detail-table thead th,
 .sla-detail-table thead th {
   vertical-align: middle;
 }
 
-/* Reserve width for identifiers, names and dates. The memo takes the remaining
-   space rather than forcing every column to use the same width. */
-.sla-detail-table-expanded th:nth-child(1) {
-  width: 9.5%;
+/* Fixed table layout gives all ordinary columns an equal share of the
+   remaining width. Only the memo and compact status columns reserve space.
+   This keeps the horizontal gutters consistent as the sidebar changes width. */
+.sla-detail-table-expanded th.sla-detail-memo {
+  width: 17%;
 }
 
-.sla-detail-table-expanded th:nth-child(2) {
-  width: 13%;
-}
-
-.sla-detail-table-expanded th:nth-child(3) {
-  width: 7.5%;
-}
-
-.sla-detail-table-expanded th:nth-child(5) {
-  width: 8.5%;
+.sla-detail-table-expanded th:nth-child(5),
+.sla-detail-table .sla-detail-amount {
   text-align: right;
 }
 
-.sla-detail-table-expanded th:nth-child(6) {
-  width: 9.5%;
-}
-
-.sla-detail-table-expanded th:nth-child(7) {
-  width: 6.5%;
-}
-
-.sla-detail-table-expanded th:nth-child(8),
-.sla-detail-table-expanded th:nth-child(9) {
-  width: 7.5%;
-}
-
 .sla-detail-table th:nth-last-child(2) {
-  text-align: center;
+  width: 5rem;
 }
 
-.sla-detail-table-expanded th:nth-last-child(2) {
-  width: 6.5%;
+.sla-detail-table :is(th, td):nth-last-child(2),
+.sla-detail-table :is(th, td):last-child {
+  text-align: center;
 }
 
 .sla-detail-days-heading > span {
@@ -129,12 +111,8 @@
   white-space: nowrap;
 }
 
-.sla-detail-table td:nth-last-child(2) {
-  text-align: center;
-}
-
 .sla-detail-table th:last-child {
-  width: 7.5rem;
+  width: 8rem;
 }
 
 .sla-result-badge {
