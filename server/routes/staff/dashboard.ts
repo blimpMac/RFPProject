@@ -71,18 +71,6 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
         ? [(new Date(reviewedAt).getTime() - new Date(request.submitted_at).getTime()) / 36e5]
         : [];
     });
-    let logsQuery = db
-      .from('approval_logs')
-      .select('*')
-      .not('rfp_number', 'in', controlledUatRfpFilter)
-      .order('occurred_at', { ascending: false })
-      .limit(500);
-    if (departmentOnly) {
-      logsQuery = requestIds.length
-        ? logsQuery.in('request_id', requestIds)
-        : logsQuery.eq('request_id', '00000000-0000-0000-0000-000000000000');
-    }
-    const logs = await logsQuery;
     const configuredDepartments = Array.isArray(
       (submissionOptions.data?.value as { departments?: unknown } | null)?.departments,
     )
@@ -136,7 +124,6 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
       },
       departments,
       requests: dashboardRequests,
-      recentActivity: (logs.data || []).slice(0, 8),
     });
   }
 

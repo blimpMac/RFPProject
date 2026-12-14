@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export type FinanceSlaEntry = {
   approvalId: string;
@@ -13,6 +14,7 @@ export type FinanceSlaEntry = {
   deadlineAt: string | null;
   elapsedBusinessDays: number | null;
   status: 'within' | 'outside' | 'unmeasurable';
+  submittedAt?: string;
   company?: string;
   department?: string;
   rfpType?: string;
@@ -45,6 +47,11 @@ const localTime = (value: string | null) =>
       }).format(new Date(value))
     : '—';
 
+const employeeKey = (row: FinanceSlaEntry) =>
+  row.employeeId || row.employeeEmail.toLowerCase() || row.employeeName;
+
+const SLA_PAGE_SIZE = 10;
+
 const businessDays = (value: number | null) =>
   value === null ? '—' : `${value} business day${value === 1 ? '' : 's'}`;
 
@@ -57,10 +64,30 @@ export function FinanceSlaSection({
   targetBusinessDays: number;
   presentation?: boolean;
 }) {
+  const [reviewer, setReviewer] = useState('');
+  const [page, setPage] = useState(1);
+  const reviewerOptions = useMemo(
+    () =>
+      [...new Map(rows.map((row) => [employeeKey(row), row.employeeName]))].sort((a, b) =>
+        a[1].localeCompare(b[1]),
+      ),
+    [rows],
+  );
+  const selectedReviewer = reviewerOptions.some(([id]) => id === reviewer) ? reviewer : '';
+  const filteredRows = useMemo(
+    () => rows.filter((row) => !selectedReviewer || employeeKey(row) === selectedReviewer),
+    [rows, selectedReviewer],
+  );
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / SLA_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visibleRows = filteredRows.slice(
+    (currentPage - 1) * SLA_PAGE_SIZE,
+    currentPage * SLA_PAGE_SIZE,
+  );
   const employees = useMemo(() => {
     const grouped = new Map<string, EmployeeSummary>();
-    for (const row of rows) {
-      const key = row.employeeId || row.employeeEmail.toLowerCase() || row.employeeName;
+    for (const row of filteredRows) {
+      const key = employeeKey(row);
       const current = grouped.get(key) || {
         key,
         name: row.employeeName,
@@ -85,7 +112,7 @@ export function FinanceSlaSection({
       if (!latestApprovalByRequest.has(requestKey)) latestApprovalByRequest.set(requestKey, row);
     }
     for (const row of latestApprovalByRequest.values()) {
-      const key = row.employeeId || row.employeeEmail.toLowerCase() || row.employeeName;
+      const key = employeeKey(row);
       const employee = grouped.get(key);
       if (!employee) continue;
       employee.approvedRequests += 1;
@@ -105,7 +132,7 @@ export function FinanceSlaSection({
       }
     }
     return [...grouped.values()].sort((left, right) => left.name.localeCompare(right.name));
-  }, [rows]);
+  }, [rows, filteredRows]);
 
   const formatAmount = (amount: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount);
@@ -128,15 +155,38 @@ export function FinanceSlaSection({
   return (
     <div className="space-y-5">
       <section className="card space-y-4 p-5 sm:p-6">
-        <div>
-          <h3 className="text-lg font-semibold">Finance employee SLA performance</h3>
-          <p className="mt-1 text-sm leading-6 text-slate-500">
-            {presentation
-              ? 'Illustrative Finance approvals use realistic amounts and business memos. The current reviewer roster and notification checklists determine the presentation routing.'
-              : 'Completed Finance member approvals are measured individually against the configured review target.'}{' '}
-            The {targetBusinessDays}-business-day clock starts at the latest Department approval
-            handoff; non-working days are excluded.
+        {presentation && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            Illustrative records only. No actual Finance approvals are recorded yet. The amounts
+            and approval timings are fictional, not employee performance or payment authorizations.
           </p>
+        )}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-lg font-semibold">Finance employee SLA performance</h3>
+            <p className="mt-1 text-sm leading-6 text-slate-500">
+              The {targetBusinessDays}-business-day target starts at the latest Department
+              approval handoff. Non-working days are excluded.
+            </p>
+          </div>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+            Processed by
+            <select
+              className="input min-w-48"
+              value={selectedReviewer}
+              onChange={(event) => {
+                setReviewer(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All Finance reviewers</option>
+              {reviewerOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Measured approvals" value={measured} detail="Within or outside SLA" />
@@ -158,19 +208,20 @@ export function FinanceSlaSection({
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h3 className="font-semibold">Breakdown by Finance employee</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Example: 9 / 10 within SLA means 9 approvals met the target and 1 did not.
+            Approval counts and the latest approved value per unique request.
           </p>
         </div>
         {employees.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[860px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Finance employee</th>
                   <th className="px-4 py-3 text-center font-semibold">Within SLA</th>
                   <th className="px-4 py-3 text-center font-semibold">Outside SLA</th>
                   <th className="px-4 py-3 text-center font-semibold">Measured total</th>
-                  <th className="px-5 py-3 text-right font-semibold">Compliance</th>
+                  <th className="px-4 py-3 text-right font-semibold">Compliance</th>
+                  <th className="px-5 py-3 text-right font-semibold">Approved amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -199,8 +250,11 @@ export function FinanceSlaSection({
                         {employee.outside}
                       </td>
                       <td className="px-4 py-3 text-center tabular-nums">{total}</td>
-                      <td className="px-5 py-3 text-right font-semibold tabular-nums">
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">
                         {total ? `${rate}%` : '—'}
+                      </td>
+                      <td className="px-5 py-3 text-right font-semibold tabular-nums">
+                        {employee.amountRecords ? formatAmount(employee.approvedAmount) : '—'}
                       </td>
                     </tr>
                   );
@@ -217,55 +271,6 @@ export function FinanceSlaSection({
 
       <section className="card overflow-hidden">
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h3 className="font-semibold">
-            {presentation
-              ? 'Illustrative approved amount per Finance employee'
-              : 'Approved amount per Finance employee'}
-          </h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Total request value is attributed to the employee on the latest Finance approval for
-            each unique RFP. Re-approvals are not counted twice.
-          </p>
-        </div>
-        {employees.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Finance employee</th>
-                  <th className="px-4 py-3 text-center font-semibold">Unique RFPs approved</th>
-                  <th className="px-5 py-3 text-right font-semibold">Total approved amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {employees.map((employee) => (
-                  <tr key={employee.key}>
-                    <td className="px-5 py-3">
-                      <p className="font-semibold text-slate-800 dark:text-slate-100">
-                        {employee.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">{employee.email || '—'}</p>
-                    </td>
-                    <td className="px-4 py-3 text-center tabular-nums">
-                      {employee.approvedRequests}
-                    </td>
-                    <td className="px-5 py-3 text-right font-semibold tabular-nums">
-                      {employee.amountRecords ? formatAmount(employee.approvedAmount) : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="px-5 py-8 text-center text-sm text-slate-500">
-            No approved Finance requests to total yet.
-          </p>
-        )}
-      </section>
-
-      <section className="card overflow-hidden">
-        <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h3 className="font-semibold">Request-level SLA details</h3>
           <p className="mt-1 text-xs text-slate-500">
             {presentation
@@ -273,7 +278,7 @@ export function FinanceSlaSection({
               : 'Each row represents a Finance employee approval event. Requests without a recorded Finance handoff are marked Not measurable and excluded from the compliance rate.'}
           </p>
         </div>
-        {rows.length ? (
+        {filteredRows.length ? (
           <div className="overflow-x-auto">
             <table
               className={
@@ -304,7 +309,7 @@ export function FinanceSlaSection({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((row) => (
+                {visibleRows.map((row) => (
                   <tr key={row.approvalId}>
                     <td className="px-5 py-3 font-semibold">{row.rfpNumber}</td>
                     {presentation && (
@@ -363,6 +368,34 @@ export function FinanceSlaSection({
             There are no Finance approval records to display.
           </p>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-sm dark:border-slate-700">
+          <span aria-live="polite" className="text-slate-500">
+            {filteredRows.length
+              ? `${(currentPage - 1) * SLA_PAGE_SIZE + 1}–${Math.min(currentPage * SLA_PAGE_SIZE, filteredRows.length)} of ${filteredRows.length}`
+              : '0 records'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="focus-ring table-page-button disabled:opacity-40"
+              aria-label="Previous SLA page"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <span className="text-xs text-slate-500">Page {currentPage} of {pageCount}</span>
+            <button
+              type="button"
+              className="focus-ring table-page-button disabled:opacity-40"
+              aria-label="Next SLA page"
+              disabled={currentPage >= pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );

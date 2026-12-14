@@ -55,7 +55,6 @@ type Dashboard = {
   metrics: Record<string, number>;
   departments?: string[];
   requests: RequestRow[];
-  recentActivity: Record<string, unknown>[];
 };
 export function DashboardPage() {
   const [data, setData] = useState<Dashboard>();
@@ -587,41 +586,6 @@ export function DashboardPage() {
           </Link>
         </section>
       </div>
-
-      <section className="card overflow-hidden">
-        <div className="section-heading">
-          <div>
-            <h2>Recently submitted</h2>
-            <p>The latest payment requests in this view</p>
-          </div>
-          <Link className="section-link-inline" to="/admin/monitoring">
-            View all <ArrowRight size={15} />
-          </Link>
-        </div>
-        <div className="divide-y">
-          {requests.slice(0, 6).map((request) => (
-            <div className="request-row recent-request-row" key={request.id}>
-              <div className="request-id-mark" aria-hidden="true">
-                {request.rfp_number.slice(-2)}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{request.rfp_number}</p>
-                <p className="mt-0.5 truncate text-xs text-slate-500">
-                  {request.company || 'Company not recorded'} · {request.department} ·{' '}
-                  {manilaDate(request.submitted_at, true)}
-                </p>
-              </div>
-              <span className="hidden text-sm font-semibold sm:block">
-                {php.format(request.amount)}
-              </span>
-              <StatusBadge>{request.final_status}</StatusBadge>
-            </div>
-          ))}
-        </div>
-        {!requests.length && (
-          <EmptyState title="No requests found" body="Try resetting the current filters." />
-        )}
-      </section>
     </div>
   );
 }

@@ -40,6 +40,9 @@ test('presentation contains realistic isolated requests for every configured req
   assert.ok(rows.every((row) => !/\b(demo|test|testing|dummy|uat)\b/i.test(row.purpose)));
   assert.ok(rows.every((row) => !row.notificationRecipients.includes('Reviewer C')));
   assert.ok(rows.every((row) => row.amount > 0));
+  assert.ok(rows.every((row) => row.submittedAt.startsWith('2026-12-')));
+  assert.ok(rows.some((row) => row.payee === 'Schneider Electric Philippines'));
+  assert.ok(rows.some((row) => row.payee === '2GO Group, Inc.'));
   assert.deepEqual(buildSlaPresentation(3, []), []);
   assert.equal(rows.find((row) => row.amount === 30000)?.departmentHead, 'Lower-tier Head');
   assert.equal(rows.find((row) => row.amount === 30000.01)?.departmentHead, 'Upper-tier Head');
