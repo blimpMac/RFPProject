@@ -257,6 +257,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [error, setError] = useState('');
   const [refreshVersions, setRefreshVersions] = useState<Record<string, number>>({});
   const [syncVersion, setSyncVersion] = useState(0);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const conversationRequest = useRef(0);
   const unreadTotal = conversations.reduce((sum, chat) => sum + chat.unreadCount, 0);
@@ -309,6 +310,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   }, [loadConversations, loadOnline, loadPeople]);
 
   useEffect(() => {
+    let active = true;
     const channel = supabase
       .channel('staff-chat-inbox:' + currentUserId)
       .on(
@@ -318,14 +320,25 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
           const row = payload.new as { conversation_id?: string };
           if (row.conversation_id) refreshConversation(row.conversation_id);
         },
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          void loadConversations().catch(() => {});
-          setSyncVersion((value) => value + 1);
-        }
+      );
+    void supabase.realtime
+      .setAuth()
+      .then(() => {
+        if (!active) return;
+        channel.subscribe((status) => {
+          if (!active) return;
+          setRealtimeConnected(status === 'SUBSCRIBED');
+          if (status === 'SUBSCRIBED') {
+            void loadConversations().catch(() => {});
+            setSyncVersion((value) => value + 1);
+          }
+        });
+      })
+      .catch(() => {
+        if (active) setRealtimeConnected(false);
       });
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
   }, [currentUserId, loadConversations, refreshConversation]);
@@ -340,14 +353,14 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     window.addEventListener('resize', onResize);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, realtimeConnected ? 30000 : 3000);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
       window.clearInterval(timer);
     };
-  }, [loadConversations, loadOnline]);
+  }, [loadConversations, loadOnline, realtimeConnected]);
 
   const filteredConversations = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -411,18 +424,10 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   };
 
   const showDirectory = directoryOpen || !openChats.length;
-  const visibleChats =
-    showDirectory && viewportWidth < 760
-      ? []
-      : viewportWidth >= (showDirectory ? 1160 : 860)
-        ? openChats
-        : openChats.slice(-1);
-  const directoryWidth = showDirectory ? Math.min(320, viewportWidth - 32) : 0;
-  const gapWidth = 12 * Math.max(0, visibleChats.length - 1 + Number(showDirectory));
-  const availableWidth = Math.max(
-    260,
-    Math.floor((viewportWidth - 32 - directoryWidth - gapWidth) / Math.max(visibleChats.length, 1)),
-  );
+  const panelWidth = Math.min(400, Math.max(0, viewportWidth - 32));
+  const panelCount = Math.max(1, Math.floor((viewportWidth - 20) / (panelWidth + 12)));
+  const visibleChats = openChats.slice(-Math.max(1, panelCount - Number(showDirectory)));
+  const displayedChats = showDirectory && panelCount === 1 ? [] : visibleChats;
 
   return (
     <div
@@ -435,7 +440,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       <div className={(open ? 'flex' : 'hidden') + ' max-w-[calc(100vw-2rem)] items-end gap-3'}>
         {showDirectory && (
           <section
-            className="staff-chat-panel flex h-[min(570px,calc(100dvh-6rem))] w-[min(320px,calc(100vw-2rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+            className="staff-chat-panel flex h-[min(520px,calc(100dvh-6rem))] w-[min(400px,calc(100vw-2rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             aria-label="Staff Messenger"
           >
             {showNewChat ? (
@@ -670,9 +675,9 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
             selectedConversation={conversations.find((item) => item.id === chat.id) || chat}
             currentUserId={currentUserId}
             fullName={fullName}
-            visible={open && visibleChats.some((item) => item.id === chat.id)}
+            visible={open && displayedChats.some((item) => item.id === chat.id)}
             refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
-            maxWidth={availableWidth}
+            panelWidth={panelWidth}
             onDirectory={() => {
               setDirectoryOpen(true);
               setShowNewChat(false);
@@ -724,7 +729,7 @@ type ConversationWindowProps = {
   fullName: string;
   visible: boolean;
   refreshVersion: number;
-  maxWidth: number;
+  panelWidth: number;
   onDirectory: () => void;
   onClose: () => void;
   onRead: (conversationId: string, messageId: string) => Promise<void>;
@@ -737,7 +742,7 @@ function ConversationWindow({
   fullName,
   visible,
   refreshVersion,
-  maxWidth,
+  panelWidth,
   onDirectory,
   onClose,
   onRead,
@@ -757,9 +762,6 @@ function ConversationWindow({
   const [searching, setSearching] = useState(false);
   const [messageSearch, setMessageSearch] = useState('');
   const [imagePreview, setImagePreview] = useState<ChatAttachment | null>(null);
-  const [dimensions, setDimensions] = useState({ width: 400, height: 520 });
-  const resizeRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -841,6 +843,7 @@ function ConversationWindow({
     });
     // A private-channel receipt is only a signal to refetch authoritative server state.
     channel.on('broadcast', { event: 'seen' }, () => onUpdate(conversationId));
+    channel.on('broadcast', { event: 'message-ready' }, () => onUpdate(conversationId));
     void supabase.realtime
       .setAuth()
       .then(() => {
@@ -996,6 +999,11 @@ function ConversationWindow({
         attachments,
       });
       submitted = true;
+      void typingChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'message-ready',
+        payload: {},
+      });
       broadcastTyping(false);
       setBody('');
       setFiles([]);
@@ -1017,15 +1025,14 @@ function ConversationWindow({
 
   return (
     <section
-      ref={panelRef}
       className={
         (visible ? 'flex' : 'hidden') +
-        ' staff-chat-panel relative min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-950'
+        ' staff-chat-panel relative min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-950'
       }
       aria-label={'Chat with ' + selectedConversation.title}
       style={{
-        width: Math.min(dimensions.width, maxWidth),
-        height: 'min(' + dimensions.height + 'px, calc(100dvh - 6rem))',
+        width: panelWidth,
+        height: 'min(520px, calc(100dvh - 6rem))',
       }}
     >
       <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
@@ -1300,42 +1307,6 @@ function ConversationWindow({
           </button>
         </div>
       </div>
-      <button
-        type="button"
-        className="absolute left-0 top-0 h-4 w-4 cursor-nwse-resize touch-none border-l-2 border-t-2 border-slate-400 opacity-50"
-        title="Drag to resize chat"
-        aria-label="Resize chat with arrow keys or drag"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          resizeRef.current = {
-            x: event.clientX,
-            y: event.clientY,
-            width: panelRef.current?.offsetWidth || dimensions.width,
-            height: panelRef.current?.offsetHeight || dimensions.height,
-          };
-        }}
-        onPointerMove={(event) => {
-          const start = resizeRef.current;
-          if (!start) return;
-          setDimensions({
-            width: Math.min(maxWidth, Math.max(260, start.width + start.x - event.clientX)),
-            height: Math.min(900, Math.max(380, start.height + start.y - event.clientY)),
-          });
-        }}
-        onPointerUp={() => (resizeRef.current = null)}
-        onPointerCancel={() => (resizeRef.current = null)}
-        onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-          event.preventDefault();
-          const dx = event.key === 'ArrowLeft' ? 20 : event.key === 'ArrowRight' ? -20 : 0;
-          const dy = event.key === 'ArrowUp' ? 20 : event.key === 'ArrowDown' ? -20 : 0;
-          setDimensions((current) => ({
-            width: Math.min(maxWidth, Math.max(260, current.width + dx)),
-            height: Math.min(900, Math.max(380, current.height + dy)),
-          }));
-        }}
-      />
       {imagePreview &&
         visible &&
         createPortal(

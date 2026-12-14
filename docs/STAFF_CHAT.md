@@ -18,10 +18,10 @@ The server checks eligibility for every chat API request. Conversation creation 
 ## Features
 
 - Floating launcher opens on hover; clicking or selecting a chat pins it open.
-- Up to two independent conversation windows with separate drafts, typing, search and resizing.
+- Up to two independent conversation windows with separate drafts, typing and search; all panels use uniform 400 × 520 px dimensions, constrained by the viewport.
 - Narrow screens display one conversation at a time; the other window retains its draft.
 - Read cursors advance only for visible conversations after history is loaded; hidden chats retain unread counts.
-- Reconnect and focus refresh chat history; incoming messages merge by ID.
+- Authenticated Realtime subscriptions refresh chat on database inserts, and private message-ready signals refresh after attachments are committed. Reconnect and focus refresh history; incoming messages merge by ID. A three-second fallback refresh runs while disconnected.
 - Sent and seen states use the existing server-side participant read cursors.
 - One-to-one direct messages and multi-person group chats.
 - Unread counts and per-conversation read cursors.
