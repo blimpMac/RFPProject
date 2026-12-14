@@ -5,7 +5,6 @@ import { Button, Spinner } from '../components/ui';
 import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
-import { SlaDryRunSection } from '../features/monitoring/SlaDryRunSection';
 import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
 import { currentManilaMonthYear } from '../../shared/utils/manila-month';
 
@@ -54,7 +53,7 @@ type Result = {
   page: number;
   pageSize: number;
   targetBusinessDays?: number;
-  dryRunRows?: ReturnType<typeof import('../../shared/domain/sla-dry-run').buildSlaDryRun>;
+  presentationRows?: FinanceSlaEntry[];
 };
 export function MonitoringPage() {
   const { roles } = useAuth();
@@ -68,7 +67,9 @@ export function MonitoringPage() {
     return true;
   });
   const [tab, setTab] = useState(available[0]?.[0] || 'requests');
-  const [slaDryRun, setSlaDryRun] = useState(false);
+  const [slaSource, setSlaSource] = useState<'presentation' | 'actual'>('presentation');
+  const canPresent = roles.includes('super_administrator');
+  const presentation = canPresent && slaSource === 'presentation';
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
@@ -176,25 +177,31 @@ export function MonitoringPage() {
         <p className="rounded bg-red-50 p-4 text-red-700">{error}</p>
       ) : tab === 'finance-sla' ? (
         <div className="space-y-4">
-          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
-            <p className="text-sm font-medium">
-              {slaDryRun ? 'Simulated SLA dataset' : 'Live employee performance'}
-            </p>
-            <Button variant="secondary" onClick={() => setSlaDryRun((value) => !value)}>
-              {slaDryRun ? 'Return to live SLA' : 'View 24-request dry run'}
-            </Button>
-          </div>
-          {slaDryRun ? (
-            <SlaDryRunSection
-              rows={data?.dryRunRows || []}
-              targetBusinessDays={data?.targetBusinessDays ?? 3}
-            />
-          ) : (
-            <FinanceSlaSection
-              rows={(data?.rows || []) as unknown as FinanceSlaEntry[]}
-              targetBusinessDays={data?.targetBusinessDays ?? 3}
-            />
+          {canPresent && (
+            <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {presentation
+                  ? 'Presentation data — illustrative transactions and timings; not actual employee performance or payable requests.'
+                  : 'Actual employee performance from recorded approvals.'}
+              </p>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                Data source
+                <select
+                  className="input w-auto"
+                  value={slaSource}
+                  onChange={(event) => setSlaSource(event.target.value === 'actual' ? 'actual' : 'presentation')}
+                >
+                  <option value="presentation">Presentation</option>
+                  <option value="actual">Actual records</option>
+                </select>
+              </label>
+            </div>
           )}
+          <FinanceSlaSection
+            rows={presentation ? (data?.presentationRows || []) : ((data?.rows || []) as unknown as FinanceSlaEntry[])}
+            targetBusinessDays={data?.targetBusinessDays ?? 3}
+            presentation={presentation}
+          />
         </div>
       ) : (
         <div className={`monitoring-data-table monitoring-data-table-${tab}`}>

@@ -13,6 +13,15 @@ export type FinanceSlaEntry = {
   deadlineAt: string | null;
   elapsedBusinessDays: number | null;
   status: 'within' | 'outside' | 'unmeasurable';
+  company?: string;
+  department?: string;
+  rfpType?: string;
+  requestType?: string;
+  payee?: string;
+  purpose?: string;
+  departmentHead?: string;
+  headAssigned?: boolean;
+  notificationRecipients?: string[];
 };
 
 type EmployeeSummary = {
@@ -42,9 +51,11 @@ const businessDays = (value: number | null) =>
 export function FinanceSlaSection({
   rows,
   targetBusinessDays,
+  presentation = false,
 }: {
   rows: FinanceSlaEntry[];
   targetBusinessDays: number;
+  presentation?: boolean;
 }) {
   const employees = useMemo(() => {
     const grouped = new Map<string, EmployeeSummary>();
@@ -120,9 +131,11 @@ export function FinanceSlaSection({
         <div>
           <h3 className="text-lg font-semibold">Finance employee SLA performance</h3>
           <p className="mt-1 text-sm leading-6 text-slate-500">
-            Completed Finance member approvals are measured individually against the configured{' '}
-            {targetBusinessDays}-business-day review target. The clock starts at the latest
-            Department approval handoff; weekends are excluded.
+            {presentation
+              ? 'Illustrative Finance approvals use realistic amounts and business memos. The current reviewer roster and notification checklists determine the presentation routing.'
+              : 'Completed Finance member approvals are measured individually against the configured review target.'}{' '}
+            The {targetBusinessDays}-business-day clock starts at the latest Department approval
+            handoff; non-working days are excluded.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -204,7 +217,9 @@ export function FinanceSlaSection({
 
       <section className="card overflow-hidden">
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h3 className="font-semibold">Approved amount per Finance employee</h3>
+          <h3 className="font-semibold">
+            {presentation ? 'Illustrative approved amount per Finance employee' : 'Approved amount per Finance employee'}
+          </h3>
           <p className="mt-1 text-xs text-slate-500">
             Total request value is attributed to the employee on the latest Finance approval for
             each unique RFP. Re-approvals are not counted twice.
@@ -251,17 +266,29 @@ export function FinanceSlaSection({
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h3 className="font-semibold">Request-level SLA details</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Each row represents a Finance employee approval event. Requests without a recorded
-            Finance handoff are marked Not measurable and excluded from the compliance rate.
+            {presentation
+              ? 'Each row shows a fictional request and the current Finance checklist matches. Eligible alerts are calculated, not sent.'
+              : 'Each row represents a Finance employee approval event. Requests without a recorded Finance handoff are marked Not measurable and excluded from the compliance rate.'}
           </p>
         </div>
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className={presentation ? 'w-full min-w-[1540px] text-left text-sm' : 'w-full min-w-[900px] text-left text-sm'}>
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70">
                 <tr>
                   <th className="px-5 py-3 font-semibold">RFP #</th>
+                  {presentation && (
+                    <>
+                      <th className="px-4 py-3 font-semibold">Department / approver</th>
+                      <th className="px-4 py-3 font-semibold">Request type</th>
+                      <th className="px-4 py-3 font-semibold">Payee / memo</th>
+                      <th className="px-4 py-3 font-semibold">Amount</th>
+                    </>
+                  )}
                   <th className="px-4 py-3 font-semibold">Finance employee</th>
+                  {presentation && (
+                    <th className="px-4 py-3 font-semibold">Eligible email alerts</th>
+                  )}
                   <th className="px-4 py-3 font-semibold">Received by Finance</th>
                   <th className="px-4 py-3 font-semibold">Approved at</th>
                   <th className="px-4 py-3 font-semibold">Elapsed</th>
@@ -272,10 +299,44 @@ export function FinanceSlaSection({
                 {rows.map((row) => (
                   <tr key={row.approvalId}>
                     <td className="px-5 py-3 font-semibold">{row.rfpNumber}</td>
+                    {presentation && (
+                      <>
+                        <td className="px-4 py-3">
+                          {row.department}
+                          <p className="text-xs text-slate-500">{row.company}</p>
+                          <p className="mt-1 text-xs">{row.departmentHead}</p>
+                          {!row.headAssigned && (
+                            <p className="text-xs text-amber-700 dark:text-amber-300">
+                              Account assignment pending
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {row.rfpType}
+                          <p className="text-xs text-slate-500">{row.requestType}</p>
+                        </td>
+                        <td className="min-w-[260px] px-4 py-3">
+                          <p className="font-medium">{row.payee}</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                            {row.purpose}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                          {formatAmount(Number(row.amount))}
+                        </td>
+                      </>
+                    )}
                     <td className="px-4 py-3">
                       <p className="font-medium">{row.employeeName}</p>
                       <p className="mt-0.5 text-xs text-slate-500">{row.employeeEmail || '—'}</p>
                     </td>
+                    {presentation && (
+                      <td className="px-4 py-3 text-xs">
+                        {row.notificationRecipients?.length
+                          ? row.notificationRecipients.join(', ')
+                          : 'None — shared queue'}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-xs tabular-nums">{localTime(row.receivedAt)}</td>
                     <td className="px-4 py-3 text-xs tabular-nums">{localTime(row.approvedAt)}</td>
                     <td className="px-4 py-3 text-xs tabular-nums">

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
-import { buildSlaDryRun } from '../../../shared/domain/sla-dry-run.js';
+import { buildSlaPresentation } from '../../../shared/domain/sla-presentation.js';
 import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
@@ -76,7 +76,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
 
   if (route === 'monitoring/finance-sla') {
     ensureMethod(event, 'GET');
-    await requireStaff(event, financeRoles);
+    const staff = await requireStaff(event, financeRoles);
 
     const settings = await db
       .from('system_settings')
@@ -96,37 +96,49 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         ? Math.min(30, Math.floor(configuredTarget))
         : 3;
 
-    const [reviewerRoles, headRows] = await Promise.all([
-      db.from('user_roles').select('user_id').eq('role', 'finance_reviewer'),
-      db.from('department_approving_heads').select('department,user_id,position'),
-    ]);
-    if (reviewerRoles.error) throw reviewerRoles.error;
-    if (headRows.error) throw headRows.error;
-    const reviewerIds = new Set((reviewerRoles.data || []).map((row) => row.user_id));
-    const simulationIds = [
-      ...new Set([...reviewerIds, ...(headRows.data || []).map((row) => row.user_id)]),
-    ];
-    const activeSimulationProfiles = simulationIds.length
-      ? await db.from('profiles').select('id,full_name').in('id', simulationIds).eq('active', true)
-      : { data: [], error: null };
-    if (activeSimulationProfiles.error) throw activeSimulationProfiles.error;
-    const simulationProfiles = new Map(
-      (activeSimulationProfiles.data || []).map((profile) => [profile.id, profile.full_name]),
-    );
-    const dryRunRows = buildSlaDryRun(
-      targetBusinessDays,
-      [...reviewerIds]
-        .filter((id) => simulationProfiles.has(id))
-        .map((id) => ({ id, name: simulationProfiles.get(id) || 'Finance reviewer' }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      (headRows.data || [])
-        .filter((row) => simulationProfiles.has(row.user_id))
-        .map((row) => ({
-          department: row.department,
-          position: row.position,
-          name: simulationProfiles.get(row.user_id) || 'Department Head',
-        })),
-    );
+    let presentationRows: ReturnType<typeof buildSlaPresentation> | undefined;
+    if (staff.roles.includes('super_administrator')) {
+      const [reviewerRoles, headRows, preferences] = await Promise.all([
+        db.from('user_roles').select('user_id').eq('role', 'finance_reviewer'),
+        db.from('department_approving_heads').select('department,user_id,position'),
+        db.from('finance_email_preferences').select('user_id,allowed_types'),
+      ]);
+      if (reviewerRoles.error) throw reviewerRoles.error;
+      if (headRows.error) throw headRows.error;
+      if (preferences.error) throw preferences.error;
+      const reviewerIds = new Set((reviewerRoles.data || []).map((row) => row.user_id));
+      const presentationIds = [
+        ...new Set([...reviewerIds, ...(headRows.data || []).map((row) => row.user_id)]),
+      ];
+      const activeProfiles = presentationIds.length
+        ? await db.from('profiles').select('id,full_name').in('id', presentationIds).eq('active', true)
+        : { data: [], error: null };
+      if (activeProfiles.error) throw activeProfiles.error;
+      const profileNames = new Map(
+        (activeProfiles.data || []).map((profile) => [profile.id, profile.full_name]),
+      );
+      const selectedTypes = new Map(
+        (preferences.data || []).map((row) => [row.user_id, row.allowed_types]),
+      );
+      presentationRows = buildSlaPresentation(
+        targetBusinessDays,
+        [...reviewerIds]
+          .filter((id) => profileNames.has(id))
+          .map((id) => ({
+            id,
+            name: profileNames.get(id) || 'Finance reviewer',
+            allowedTypes: selectedTypes.get(id) || null,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+        (headRows.data || [])
+          .filter((row) => profileNames.has(row.user_id))
+          .map((row) => ({
+            department: row.department,
+            position: row.position,
+            name: profileNames.get(row.user_id) || 'Department Head',
+          })),
+      );
+    }
 
     type FinanceSlaLog = {
       id: string;
@@ -276,7 +288,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       rows,
       count: rows.length,
       targetBusinessDays,
-      dryRunRows,
+      presentationRows,
       unmeasurableCount: rows.filter((row) => row.status === 'unmeasurable').length,
     });
   }

@@ -139,7 +139,10 @@ async function shouldSkipForFinancePreference(
   });
   // Never silently bypass the checklist if the database check fails.
   if (check.error) throw check.error;
-  return check.data === false;
+  if (typeof check.data !== 'boolean') {
+    throw new Error('Finance notification checklist returned an invalid decision.');
+  }
+  return !check.data;
 }
 
 export async function sendEmailPreview(template: EmailTemplateKey, recipient: string) {

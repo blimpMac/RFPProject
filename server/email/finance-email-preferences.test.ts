@@ -68,6 +68,7 @@ test('Finance Head-only endpoint and send-time protection are present', () => {
   assert.ok(queue.includes('shouldSkipForFinancePreference(db, item)'));
   assert.ok(queue.includes("status: 'cancelled'"));
   assert.ok(queue.includes('p_template_key: notification.template_key'));
+  assert.ok(queue.includes("typeof check.data !== 'boolean'"));
 });
 
 test('Unconfigured Finance Members default to no request alerts in the checklist and database', () => {
