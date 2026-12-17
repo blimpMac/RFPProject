@@ -148,30 +148,39 @@ export async function expectRealtime(
   const observed = new Promise<Record<string, unknown>>((resolve) => {
     resolveEvent = resolve;
   });
-  const channel = persona.client.channel('uat:' + crypto.randomUUID()).on(
-    'postgres_changes',
-    {
-      event: '*',
-      schema: 'public',
-      table: 'chat_messages',
-      filter: 'conversation_id=eq.' + conversationId,
-    },
-    (payload) => {
-      if (payload.eventType === event && 'id' in payload.new && payload.new.id === messageId) {
-        resolveEvent(payload.new);
-      }
-    },
-  );
+  const channel = persona.client
+    .channel('uat:' + crypto.randomUUID(), {
+      config: { postgres_changes_options: { wait: true } },
+    })
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'chat_messages',
+        filter: 'conversation_id=eq.' + conversationId,
+      },
+      (payload) => {
+        if (payload.eventType === event && 'id' in payload.new && payload.new.id === messageId) {
+          resolveEvent(payload.new);
+        }
+      },
+    );
+  channel.on('system', {}, ({ extension, status, message }) => {
+    console.log('Realtime', event, extension, status, message);
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('Realtime subscription timed out')), 15000);
-      channel.subscribe((status) => {
+      timer = setTimeout(() => reject(new Error('Realtime subscription timed out')), 22000);
+      channel.subscribe((status, error) => {
         if (status === 'SUBSCRIBED') resolve();
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(status));
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')
+          reject(error || new Error(status));
       });
     });
     clearTimeout(timer);
+    console.log('Realtime subscribed for', event);
     await action();
     return await Promise.race([
       observed,

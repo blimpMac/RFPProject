@@ -78,10 +78,12 @@ export function ConversationWindow({
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [historyError, setHistoryError] = useState('');
   const [typingName, setTypingName] = useState('');
   const [searching, setSearching] = useState(false);
   const [messageSearch, setMessageSearch] = useState('');
   const [attachmentPreview, setAttachmentPreview] = useState<ChatAttachment | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -137,6 +139,7 @@ export function ConversationWindow({
     void get<ChatMessagesResponse>(historyPath)
       .then(async (result) => {
         if (!active) return;
+        setHistoryError('');
         const incoming = result.messages || [];
         const first = incoming[0]?.createdAt;
         if (first && (!knownSince || Date.parse(first) < Date.parse(knownSince))) {
@@ -165,8 +168,13 @@ export function ConversationWindow({
         );
         // The server supplies authorized file URLs and authoritative history. Preserve
         // events that arrived after this request started so a slow fetch cannot hide them.
+        const confirmedIds = new Set(incoming.map((message) => message.id));
         setLiveMessages((current) =>
-          current.filter((message) => message.sequence > observedSequence),
+          current.filter(
+            (message) =>
+              !olderUnsent.has(message.id) &&
+              (message.sequence > observedSequence || !confirmedIds.has(message.id)),
+          ),
         );
         const latest = incoming[incoming.length - 1];
         if (
@@ -186,7 +194,8 @@ export function ConversationWindow({
         }
       })
       .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Messages could not load.');
+        if (active)
+          setHistoryError(cause instanceof Error ? cause.message : 'Messages could not load.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -400,7 +409,7 @@ export function ConversationWindow({
     setNewMessageIds((current) => [...current, optimistic.id]);
     broadcastTyping(false);
     const uploadedPaths: string[] = [];
-    let submitted = false;
+    let posting = false;
     try {
       const attachments: Array<{
         storagePath: string;
@@ -421,17 +430,24 @@ export function ConversationWindow({
         uploadedPaths.push(path);
         attachments.push({ storagePath: path, fileName: name, mimeType, sizeBytes: file.size });
       }
-      const response = await post<{ messageId: string; createdAt: string }>(
-        'chat/conversations/' + selectedConversation.id + '/messages',
-        {
-          clientMessageId: optimistic.id,
-          body,
-          messageType: codeMode ? 'code' : 'text',
-          codeLanguage: codeMode ? codeLanguage : undefined,
-          attachments,
-        },
-      );
-      submitted = true;
+      posting = true;
+      const submit = () =>
+        post<{ messageId: string; createdAt: string }>(
+          'chat/conversations/' + selectedConversation.id + '/messages',
+          {
+            clientMessageId: optimistic.id,
+            body,
+            messageType: codeMode ? 'code' : 'text',
+            codeLanguage: codeMode ? codeLanguage : undefined,
+            attachments,
+          },
+        );
+
+      // Retry a network interruption once using the same ID and uploaded files.
+      const response = await submit().catch((cause: unknown) => {
+        if (cause instanceof TypeError && navigator.onLine) return submit();
+        throw cause;
+      });
       const confirmed = { ...optimistic, id: response.messageId, createdAt: response.createdAt };
       setMessages((current) => mergeChatHistory([confirmed], current));
       setPendingMessage(null);
@@ -446,7 +462,9 @@ export function ConversationWindow({
       setCodeMode(false);
       onUpdate(selectedConversation.id);
     } catch (cause) {
-      if (!submitted && uploadedPaths.length) {
+      // A lost HTTP response can still mean the transaction committed.
+      if (posting) onUpdate(conversationId);
+      if (!posting && uploadedPaths.length) {
         await supabase.storage
           .from(CHAT_BUCKET)
           .remove(uploadedPaths)
@@ -457,6 +475,10 @@ export function ConversationWindow({
       setPendingMessage(null);
       sendingRef.current = false;
       setSending(false);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          composerRef.current?.focus({ preventScroll: true });
+      });
     }
   };
 
@@ -635,7 +657,7 @@ export function ConversationWindow({
                 )}
                 {message.attachments.map((attachment) => (
                   <div key={attachment.id} className="mt-2">
-                    {attachment.kind === 'image' ? (
+                    {attachment.kind === 'image' && attachment.url ? (
                       <button
                         type="button"
                         className="block max-w-full text-left"
@@ -707,9 +729,9 @@ export function ConversationWindow({
           </p>
         )}
       </div>
-      {error && (
+      {(error || historyError) && (
         <p role="alert" className="px-4 pt-2 text-xs text-red-600">
-          {error}
+          {error || historyError}
         </p>
       )}
       <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
@@ -726,6 +748,7 @@ export function ConversationWindow({
                   onClick={() =>
                     setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
                   }
+                  disabled={sending}
                   aria-label={'Remove ' + file.name}
                 >
                   <X size={12} />
@@ -739,6 +762,8 @@ export function ConversationWindow({
             <Code2 size={15} className="text-slate-500" />
             <input
               className="input !min-h-8 !py-1 text-xs"
+              disabled={sending}
+              maxLength={40}
               value={codeLanguage}
               onChange={(event) => setCodeLanguage(event.target.value)}
               placeholder="Code language"
@@ -746,6 +771,7 @@ export function ConversationWindow({
             <button
               type="button"
               className="text-xs text-slate-500 underline"
+              disabled={sending}
               onClick={() => setCodeMode(false)}
             >
               Cancel code
@@ -753,6 +779,8 @@ export function ConversationWindow({
           </div>
         )}
         <textarea
+          ref={composerRef}
+          maxLength={20000}
           className="input min-h-20 resize-none text-sm"
           placeholder={codeMode ? 'Paste your code snippet…' : 'Write a message…'}
           value={body}
@@ -777,11 +805,13 @@ export function ConversationWindow({
               multiple
               className="hidden"
               accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip,.js,.jsx,.ts,.tsx,.json,.py,.sql,.html,.css,.sh,.yaml,.yml,.xml,.java,.c,.cpp,.h,.go,.rs,.php,.rb,.swift,.kt,.dart"
+              disabled={sending}
               onChange={selectFiles}
             />
             <button
               type="button"
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              disabled={sending}
               onClick={() => fileInputRef.current?.click()}
               title="Attach images and files"
               aria-label="Attach images and files"
@@ -794,6 +824,7 @@ export function ConversationWindow({
                 'rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800 ' +
                 (codeMode ? 'text-blue-700' : 'text-slate-500')
               }
+              disabled={sending}
               onClick={() => setCodeMode((value) => !value)}
               title="Send code snippet"
               aria-label="Send code snippet"

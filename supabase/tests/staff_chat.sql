@@ -1,5 +1,8 @@
 begin;
-select plan(23);
+select plan(25);
+
+select ok(not has_function_privilege('authenticated','public.send_staff_chat_message(uuid,uuid,uuid,text,text,text,jsonb)','execute'),'staff must send via the membership-checked API');
+select ok(not has_function_privilege('anon','public.send_staff_chat_message(uuid,uuid,uuid,text,text,text,jsonb)','execute'),'anonymous users cannot send messages');
 
 select has_table('public', 'chat_conversations', 'chat conversations table exists');
 select has_table('public', 'chat_participants', 'chat participants table exists');

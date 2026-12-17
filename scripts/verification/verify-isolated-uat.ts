@@ -336,7 +336,7 @@ try {
     .from('staff-chat-files')
     .upload(storagePath, file, { contentType: 'text/plain' });
   if (uploaded.error) throw uploaded.error;
-  const live = await expectRealtime(finance, conversation.id, 'INSERT', messageId, () =>
+  const sendChat = () =>
     api(chat + '/messages', {
       body: {
         clientMessageId: messageId,
@@ -347,10 +347,29 @@ try {
       },
       session: department.session,
       status: 201,
-    }),
-  );
+    });
+  const live = await expectRealtime(finance, conversation.id, 'INSERT', messageId, sendChat);
+  await sendChat(); // retrying a committed upload must not duplicate it or remove the original file
   assert.equal(live.body, 'Isolated realtime test');
+  const inbox = async () =>
+    (
+      await api<{
+        conversations: {
+          id: string;
+          lastMessageId: string;
+          unreadCount: number;
+          lastMessageUnsent: boolean;
+        }[];
+      }>('chat/conversations', { session: finance.session })
+    ).conversations.find((item) => item.id === conversation.id);
+  const unread = await inbox();
+  assert.equal(unread?.lastMessageId, messageId);
+  assert.equal(unread.unreadCount, 1);
+  await api(chat + '/read', { body: { throughMessageId: messageId }, session: finance.session });
+  assert.equal((await inbox())?.unreadCount, 0);
+  pass('Retrying the same send keeps one message and read clears the unread count');
   const history = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  assert.equal(history.messages.filter((message) => message.id === messageId).length, 1);
   const sent = history.messages.find((message) => message.id === messageId);
   assert.ok(sent);
   assert.equal(sent.attachments.length, 1);
@@ -375,6 +394,7 @@ try {
   );
   assert.equal(removed.body, '');
   assert.ok(removed.unsent_at);
+  assert.equal((await inbox())?.lastMessageUnsent, true);
   const after = await api<MessageHistory>(chat + '/messages', { session: finance.session });
   assert.ok(after.messages.find((message) => message.id === messageId)?.unsentAt);
   assert.deepEqual(after.messages.find((message) => message.id === messageId)?.attachments, []);

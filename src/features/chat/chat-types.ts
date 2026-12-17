@@ -12,6 +12,8 @@ export type ChatConversation = {
   title: string;
   lastMessage: string;
   lastMessageAt: string;
+  lastMessageId: string | null;
+  lastMessageUnsent: boolean;
   lastMessageSenderId: string | null;
   unreadCount: number;
   readReceipts?: Record<string, string>;
@@ -25,7 +27,7 @@ export type ChatAttachment = {
   mimeType: string;
   sizeBytes: number;
   kind: 'image' | 'file' | 'code';
-  url: string;
+  url: string | null;
 };
 
 export type ChatMessage = {

@@ -75,11 +75,47 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   }, []);
   const unreadTotal = conversations.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
+  // One deduplication path for socket events and messages missed while offline.
+  const lastInbox = useRef<Map<string, string | null> | null>(null);
+  const notify = useCallback(
+    (notification: ChatNotification) => {
+      const seen = notifiedIds.current;
+      if (seen.has(notification.id) || notification.senderId === currentUserId) return;
+      seen.add(notification.id);
+      if (seen.size > 500) {
+        const oldest = seen.values().next().value;
+        if (oldest) seen.delete(oldest);
+      }
+      setNotifications((current) => pushChatNotification(current, notification));
+    },
+    [currentUserId],
+  );
   const loadConversations = useCallback(async () => {
     const request = ++conversationRequest.current;
     const result = await get<ChatConversationsResponse>('chat/conversations');
-    if (request === conversationRequest.current) setConversations(result.conversations || []);
-  }, []);
+    if (request !== conversationRequest.current) return;
+    const next = result.conversations || [];
+    const previous = lastInbox.current;
+    lastInbox.current = new Map(next.map((chat) => [chat.id, chat.lastMessageId]));
+    setConversations(next);
+    if (!previous) return;
+    for (const chat of next) {
+      if (chat.lastMessageId && chat.lastMessageUnsent) dismissNotification(chat.lastMessageId);
+      if (
+        chat.unreadCount &&
+        chat.lastMessageId &&
+        !chat.lastMessageUnsent &&
+        chat.lastMessageSenderId &&
+        previous.get(chat.id) !== chat.lastMessageId
+      ) {
+        notify({
+          id: chat.lastMessageId,
+          conversationId: chat.id,
+          senderId: chat.lastMessageSenderId,
+        });
+      }
+    }
+  }, [notify, dismissNotification]);
   const loadPeople = useCallback(async () => {
     const result = await get<ChatPeopleResponse>('chat/people');
     setPeople(result.people || []);
@@ -109,6 +145,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const markRead = useCallback(
     async (conversationId: string, messageId: string) => {
       await post('chat/conversations/' + conversationId + '/read', { throughMessageId: messageId });
+      setNotifications((current) => current.filter((item) => item.id !== messageId));
       void loadConversations().catch(() => {});
     },
     [loadConversations],
@@ -132,32 +169,25 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   useEffect(() => {
     let active = true;
     const channel = supabase
-      .channel('staff-chat-inbox:' + currentUserId)
+      .channel('staff-chat-inbox:' + currentUserId, {
+        config: { postgres_changes_options: { wait: true } },
+      })
+      .on('system', {}, ({ extension, status }) => {
+        if (active && extension === 'postgres_changes' && status === 'error')
+          setRealtimeConnected(false);
+      })
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
         (payload) => {
+          if (!active) return;
           const row = parseChatInsert(payload.new);
           if (!row) return;
           // The payload is from membership-filtered Postgres Changes, not client Broadcast.
           liveListeners.current.get(row.conversationId)?.(row);
           refreshConversation(row.conversationId);
           if (row.senderId && row.senderId !== currentUserId && !row.unsentAt) {
-            const seen = notifiedIds.current;
-            if (!seen.has(row.id)) {
-              seen.add(row.id);
-              if (seen.size > 500) {
-                const oldest = seen.values().next().value;
-                if (oldest) seen.delete(oldest);
-              }
-              const notification = {
-                id: row.id,
-                conversationId: row.conversationId,
-                senderId: row.senderId,
-              };
-              setNotifications((current) => pushChatNotification(current, notification));
-              void loadPeople().catch(() => {});
-            }
+            notify({ id: row.id, conversationId: row.conversationId, senderId: row.senderId });
           }
         },
       )
@@ -165,6 +195,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'chat_messages' },
         (payload) => {
+          if (!active) return;
           const row = parseChatInsert(payload.new);
           if (!row?.unsentAt) return;
           liveListeners.current.get(row.conversationId)?.(row);
@@ -192,7 +223,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [currentUserId, dismissNotification, loadConversations, loadPeople, refreshConversation]);
+  }, [currentUserId, dismissNotification, loadConversations, notify, refreshConversation]);
 
   useEffect(() => {
     const refresh = () => {
@@ -203,11 +234,13 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', onResize);
     window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     const timer = window.setInterval(refresh, realtimeConnected ? 30000 : 3000);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
       window.clearInterval(timer);
     };
@@ -240,6 +273,9 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
 
   const selectConversation = (conversation: ChatConversation) => {
     setOpenChats((current) => openChatWindow(current, conversation));
+    setNotifications((current) =>
+      current.filter((item) => item.conversationId !== conversation.id),
+    );
     setDirectoryOpen(false);
     setShowNewChat(false);
     setOpen(true);
@@ -257,7 +293,8 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       }
       const result = await get<ChatConversationsResponse>('chat/conversations');
       const chat = result.conversations.find((item) => item.id === notification.conversationId);
-      if (chat) selectConversation(chat);
+      if (!chat) throw new Error('Conversation unavailable. Refresh your inbox.');
+      selectConversation(chat);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Conversation could not open.');
       setOpen(true);
@@ -444,6 +481,9 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
                       type="button"
                       className="rounded-lg p-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                       onClick={() => {
+                        void loadPeople().catch(() =>
+                          setError('Could not refresh the staff list.'),
+                        );
                         setShowNewChat(true);
                         setDirectoryOpen(true);
                       }}

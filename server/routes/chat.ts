@@ -152,7 +152,9 @@ async function conversationSummary(
     kind: conversation.data.kind as 'direct' | 'group',
     title,
     createdAt: conversation.data.created_at,
-    lastMessageAt: conversation.data.last_message_at,
+    lastMessageAt: recentMessage.data?.created_at || conversation.data.last_message_at,
+    lastMessageId: recentMessage.data?.id ?? null,
+    lastMessageUnsent: Boolean(recentMessage.data?.unsent_at),
     lastMessage: preview.slice(0, 120),
     lastMessageSenderId: recentMessage.data?.sender_id || null,
     unreadCount: unread.count || 0,
@@ -439,7 +441,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     if (event.httpMethod === 'GET') {
       const input = z
         .object({
-          before: z.string().datetime().optional(),
+          before: z.string().datetime({ offset: true }).optional(),
           knownSince: z.string().datetime({ offset: true }).optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         })
@@ -480,14 +482,14 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       );
       const attachmentRows = await Promise.all(
         (attachmentResult.data || []).map(async (attachment) => {
-          const signed = await db.storage
-            .from(STAFF_CHAT_BUCKET)
-            .createSignedUrl(
-              attachment.storage_path,
-              signedUrlTtlSeconds,
-              attachment.kind === 'image' ? undefined : { download: attachment.file_name },
-            );
-          if (signed.error) throw signed.error;
+          // Only inline thumbnails need a URL in history. A missing file must
+          // not prevent the rest of the conversation from loading.
+          const signed =
+            attachment.kind === 'image'
+              ? await db.storage
+                  .from(STAFF_CHAT_BUCKET)
+                  .createSignedUrl(attachment.storage_path, signedUrlTtlSeconds)
+              : null;
           return {
             id: attachment.id,
             messageId: attachment.message_id,
@@ -495,7 +497,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
             mimeType: attachment.mime_type,
             sizeBytes: attachment.size_bytes,
             kind: attachment.kind,
-            url: signed.data.signedUrl,
+            url: signed?.data?.signedUrl ?? null,
           };
         }),
       );
@@ -574,53 +576,24 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
         verifyUploadedAttachment(db, staff.user.id, attachment),
       ),
     );
-    const insertedMessage = await db
-      .from('chat_messages')
-      .insert({
-        ...(input.clientMessageId ? { id: input.clientMessageId } : {}),
-        conversation_id: conversationId,
-        sender_id: staff.user.id,
-        body: input.body,
-        message_type: input.messageType,
-        code_language: input.messageType === 'code' ? input.codeLanguage || null : null,
-      })
-      .select('id,created_at')
-      .single();
-    if (insertedMessage.error) {
-      if (verifiedAttachments.length)
-        await db.storage
-          .from(STAFF_CHAT_BUCKET)
-          .remove(verifiedAttachments.map((attachment) => attachment.storage_path));
-      throw insertedMessage.error;
-    }
-    if (verifiedAttachments.length) {
-      const attachmentInsert = await db.from('chat_attachments').insert(
-        verifiedAttachments.map((attachment) => ({
-          ...attachment,
-          message_id: insertedMessage.data.id,
-          uploaded_by: staff.user.id,
-        })),
-      );
-      if (attachmentInsert.error) {
-        await db.from('chat_messages').delete().eq('id', insertedMessage.data.id);
-        await db.storage
-          .from(STAFF_CHAT_BUCKET)
-          .remove(verifiedAttachments.map((attachment) => attachment.storage_path));
-        throw attachmentInsert.error;
-      }
-    }
-    const activity = await db
-      .from('chat_conversations')
-      .update({
-        last_message_at: insertedMessage.data.created_at,
-        updated_at: insertedMessage.data.created_at,
-      })
-      .eq('id', conversationId);
-    if (activity.error) throw activity.error;
+    // A single database transaction publishes the message and its files together.
+    // Never delete uploads on an ambiguous response: a retry may already own them.
+    const result = await db.rpc('send_staff_chat_message', {
+      p_conversation_id: conversationId,
+      p_sender_id: staff.user.id,
+      p_message_id: input.clientMessageId ?? null,
+      p_body: input.body,
+      p_message_type: input.messageType,
+      p_code_language: input.messageType === 'code' ? input.codeLanguage || null : null,
+      p_files: verifiedAttachments,
+    });
+    if (result.error?.code === '23505')
+      throw new HttpError(409, 'This message or file was already sent.');
+    if (result.error) throw result.error;
     return json(201, {
       ok: true,
-      messageId: insertedMessage.data.id,
-      createdAt: insertedMessage.data.created_at,
+      messageId: result.data.messageId,
+      createdAt: result.data.createdAt,
     });
   }
 
