@@ -169,68 +169,6 @@ try {
   ]) {
     if (result.error) throw result.error;
   }
-  await api('chat/conversations', { status: 401 });
-  await api('chat/conversations', { session: requestor.session, status: 403 });
-  pass('Anonymous and unassigned accounts cannot access staff chat');
-
-  const { conversation } = await api<{ conversation: { id: string } }>('chat/conversations', {
-    body: { participantIds: [finance.id] },
-    session: department.session,
-    status: 201,
-  });
-  const chat = 'chat/conversations/' + conversation.id;
-  const messageId = crypto.randomUUID();
-  const file = Buffer.from('Isolated UAT chat attachment', 'utf8');
-  const storagePath = department.id + '/' + crypto.randomUUID() + '/uat.txt';
-  const uploaded = await department.client.storage
-    .from('staff-chat-files')
-    .upload(storagePath, file, { contentType: 'text/plain' });
-  if (uploaded.error) throw uploaded.error;
-  const live = await expectRealtime(finance, conversation.id, 'INSERT', messageId, () =>
-    api(chat + '/messages', {
-      body: {
-        clientMessageId: messageId,
-        body: 'Isolated realtime test',
-        attachments: [
-          { storagePath, fileName: 'uat.txt', mimeType: 'text/plain', sizeBytes: file.length },
-        ],
-      },
-      session: department.session,
-      status: 201,
-    }),
-  );
-  assert.equal(live.body, 'Isolated realtime test');
-  const history = await api<MessageHistory>(chat + '/messages', { session: finance.session });
-  const sent = history.messages.find((message) => message.id === messageId);
-  assert.ok(sent);
-  assert.equal(sent.attachments.length, 1);
-  const attachment = chat + '/attachments/' + sent.attachments[0].id;
-  const download = await api<{ url: string }>(attachment + '?mode=download', {
-    session: finance.session,
-  });
-  const downloaded = await fetch(download.url);
-  assert.ok(downloaded.ok);
-  assert.equal(await downloaded.text(), file.toString());
-  await api(chat + '/messages', { session: it.session, status: 404 });
-  await api(chat + '/unsend', {
-    body: { messageIds: [messageId] },
-    session: finance.session,
-    status: 403,
-  });
-  const removed = await expectRealtime(finance, conversation.id, 'UPDATE', messageId, () =>
-    api(chat + '/unsend', {
-      body: { messageIds: [messageId] },
-      session: department.session,
-    }),
-  );
-  assert.equal(removed.body, '');
-  assert.ok(removed.unsent_at);
-  const after = await api<MessageHistory>(chat + '/messages', { session: finance.session });
-  assert.ok(after.messages.find((message) => message.id === messageId)?.unsentAt);
-  assert.deepEqual(after.messages.find((message) => message.id === messageId)?.attachments, []);
-  await api(attachment + '?mode=download', { session: finance.session, status: 404 });
-  pass('Realtime message INSERT and UPDATE, file download, sender-only unsend and membership');
-
   const created = await createRequest();
   pass('RFP submission, signed attachment upload, finalize, public tracking and email queue');
   const receipt = await receiveMail(requestor.email, (subject) =>
@@ -297,6 +235,13 @@ try {
   assert.deepEqual(notices.data, [
     { template_key: 'payment_completed', recipient_email: requestData.requestorEmail },
   ]);
+  const payment = await receiveMail(
+    requestor.email,
+    (subject) => subject === created.rfpNumber + ' payment completed',
+  );
+  assert.match(payment.HTML, /Finance confirmed the check was released/);
+  assert.match(payment.HTML, /now marked Paid/);
+  await saveMail(payment, 'workflow-check-release-and-payment');
   pass('One release confirmation records Paid once and notifies the requestor once');
 
   const returned = await createRequest();
@@ -340,6 +285,69 @@ try {
     'All eligible workflow notifications must have confirmed SMTP acceptance',
   );
   pass('Workflow email queue persisted sent/provider evidence');
+  // Run payment and mail checks independently of the Realtime service startup.
+  await api('chat/conversations', { status: 401 });
+  await api('chat/conversations', { session: requestor.session, status: 403 });
+  pass('Anonymous and unassigned accounts cannot access staff chat');
+
+  const { conversation } = await api<{ conversation: { id: string } }>('chat/conversations', {
+    body: { participantIds: [finance.id] },
+    session: department.session,
+    status: 201,
+  });
+  const chat = 'chat/conversations/' + conversation.id;
+  const messageId = crypto.randomUUID();
+  const file = Buffer.from('Isolated UAT chat attachment', 'utf8');
+  const storagePath = department.id + '/' + crypto.randomUUID() + '/uat.txt';
+  const uploaded = await department.client.storage
+    .from('staff-chat-files')
+    .upload(storagePath, file, { contentType: 'text/plain' });
+  if (uploaded.error) throw uploaded.error;
+  const live = await expectRealtime(finance, conversation.id, 'INSERT', messageId, () =>
+    api(chat + '/messages', {
+      body: {
+        clientMessageId: messageId,
+        body: 'Isolated realtime test',
+        attachments: [
+          { storagePath, fileName: 'uat.txt', mimeType: 'text/plain', sizeBytes: file.length },
+        ],
+      },
+      session: department.session,
+      status: 201,
+    }),
+  );
+  assert.equal(live.body, 'Isolated realtime test');
+  const history = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  const sent = history.messages.find((message) => message.id === messageId);
+  assert.ok(sent);
+  assert.equal(sent.attachments.length, 1);
+  const attachment = chat + '/attachments/' + sent.attachments[0].id;
+  const download = await api<{ url: string }>(attachment + '?mode=download', {
+    session: finance.session,
+  });
+  const downloaded = await fetch(download.url);
+  assert.ok(downloaded.ok);
+  assert.equal(await downloaded.text(), file.toString());
+  await api(chat + '/messages', { session: it.session, status: 404 });
+  await api(chat + '/unsend', {
+    body: { messageIds: [messageId] },
+    session: finance.session,
+    status: 403,
+  });
+  const removed = await expectRealtime(finance, conversation.id, 'UPDATE', messageId, () =>
+    api(chat + '/unsend', {
+      body: { messageIds: [messageId] },
+      session: department.session,
+    }),
+  );
+  assert.equal(removed.body, '');
+  assert.ok(removed.unsent_at);
+  const after = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  assert.ok(after.messages.find((message) => message.id === messageId)?.unsentAt);
+  assert.deepEqual(after.messages.find((message) => message.id === messageId)?.attachments, []);
+  await api(attachment + '?mode=download', { session: finance.session, status: 404 });
+  pass('Realtime message INSERT and UPDATE, file download, sender-only unsend and membership');
+
   completed = true;
 } finally {
   await mkdir(outputDir, { recursive: true });
