@@ -273,7 +273,7 @@ export function renderEmail(
       subject: `${request.rfp_number} payment completed`,
       html: brandedShell(
         `Payment completed for ${rfp}`,
-        `<p>The payment process is complete and this request is now marked Paid.</p>${summary(request)}`,
+        `<p>${payload.checkReleased ? 'Finance confirmed the check was released.' : 'The payment process is complete.'} This request is now marked Paid.</p>${summary(request)}`,
       ),
     };
   return {

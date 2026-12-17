@@ -36,7 +36,9 @@ const requestData = {
   attachmentChecklist: ['Supporting document'],
   liquidationExpenses: [],
 };
-type RequestResult = { request: { id: string; rfp_number: string; final_status: string } };
+type RequestResult = {
+  request: { id: string; rfp_number: string; final_status: string; version: number };
+};
 type Created = { requestId: string; trackingToken: string; rfpNumber: string };
 type MessageHistory = {
   messages: Array<{
@@ -263,17 +265,39 @@ try {
     session: finance.session,
   });
   assert.equal(checked.request.final_status, 'Check Approval');
-  for (const [action, expected] of [
-    ['check_releasing', 'Check Releasing'],
-    ['check_released', 'Check Released'],
-  ]) {
-    const result = await api<RequestResult>('finance/action', {
-      body: { requestId: created.requestId, action, remarks: 'Isolated stage test' },
-      session: finance.session,
-    });
-    assert.equal(result.request.final_status, expected);
-  }
-  pass('Finance role restrictions, approval, check releasing and check release');
+  const release = {
+    requestId: created.requestId,
+    action: 'confirm_check_release',
+    expectedVersion: checked.request.version,
+    remarks: 'Approved check handed over in isolated test',
+  };
+  await api('finance/action', { body: release, session: department.session, status: 403 });
+  const paid = await api<RequestResult>('finance/action', {
+    body: release,
+    session: finance.session,
+  });
+  assert.equal(paid.request.final_status, 'Paid');
+  await api('finance/action', { body: release, session: finance.session, status: 409 });
+  const events = await db
+    .from('approval_logs')
+    .select('action')
+    .eq('request_id', created.requestId)
+    .in('action', ['Check Released', 'Payment Completed']);
+  assert.ifError(events.error);
+  assert.deepEqual(events.data?.map((row) => row.action).sort(), [
+    'Check Released',
+    'Payment Completed',
+  ]);
+  const notices = await db
+    .from('email_notifications')
+    .select('template_key,recipient_email')
+    .eq('request_id', created.requestId)
+    .in('template_key', ['check_released', 'payment_completed']);
+  assert.ifError(notices.error);
+  assert.deepEqual(notices.data, [
+    { template_key: 'payment_completed', recipient_email: requestData.requestorEmail },
+  ]);
+  pass('One release confirmation records Paid once and notifies the requestor once');
 
   const returned = await createRequest();
   const returnReview = await reviewLink(returned, 'workflow-return-review');

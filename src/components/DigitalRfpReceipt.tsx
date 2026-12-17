@@ -72,11 +72,19 @@ const financeStages = [
   { label: 'Finance processing', statuses: ['Processing', 'Payment Processing'] },
   {
     label: 'Check Approval',
-    statuses: ['Check Approval', 'Awaiting Signatory', 'Check Preparation'],
+    statuses: ['Check Approval', 'Awaiting Signatory', 'Check Preparation', 'Check Releasing'],
   },
-  { label: 'Check Releasing', statuses: ['Check Releasing'] },
   { label: 'Check Released', statuses: ['Check Released'] },
-  { label: 'Paid', statuses: ['Paid', 'Payment Released'] },
+  {
+    label: 'Paid',
+    statuses: [
+      'Paid',
+      'Payment Released',
+      'Pending Liquidation',
+      'Liquidation Submitted',
+      'Liquidation Complete',
+    ],
+  },
 ];
 
 function stageIndex(status: string) {
@@ -125,7 +133,7 @@ export function DigitalRfpReceipt({
   const processingOverdue = Boolean(
     workflow.processing_due_at &&
     new Date(workflow.processing_due_at).getTime() < Date.now() &&
-    !/paid|completed/i.test(request.final_status),
+    !/paid|completed|liquidation|check released|payment released/i.test(request.final_status),
   );
   const processStatus = processingOverdue
     ? 'Overdue'

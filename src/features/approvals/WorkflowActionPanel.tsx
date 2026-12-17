@@ -7,9 +7,7 @@ const workflowSteps = [
   'Finance Member approval + original-document receipt and verification',
   '3-day processing window (Philippine working days)',
   'Check approval',
-  'Check releasing',
-  'Check released',
-  'Payment completed',
+  'Confirm check released — automatically records Paid',
   'CA / RF expense liquidation follow-up, where applicable',
 ];
 
@@ -79,7 +77,10 @@ export function WorkflowActionPanel({
                 <Spinner label="Saving" />
               ) : (
                 <>
-                  <Check size={17} /> Save action
+                  <Check size={17} />{' '}
+                  {action === 'confirm_check_release'
+                    ? 'Confirm release & record Paid'
+                    : 'Save action'}
                 </>
               )}
             </Button>

@@ -142,6 +142,7 @@ export const decisionSchema = z.object({
   remarks: z.string().trim().max(1500).default(''),
 });
 export const financeSchema = z.object({
+  expectedVersion: z.number().int().positive().optional(),
   requestId: z.uuid(),
   action: z.enum([
     'approve',
@@ -155,11 +156,9 @@ export const financeSchema = z.object({
     'request_documents',
     'payment_processing',
     'send_check_approval',
-    'check_releasing',
+    'confirm_check_release',
     'check_preparation',
     'awaiting_signatory',
-    'check_released',
-    'payment_released',
     'liquidation_approve',
     'liquidation_return',
   ]),

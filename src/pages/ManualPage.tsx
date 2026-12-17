@@ -42,7 +42,7 @@ const sections: Section[] = [
       {
         title: '5. Finance review',
         description:
-          'Finance Member reviews the submitted documents, then the Finance Head approves. Use the Approval queue to inspect requests and record review actions. Finance can request additional documentation.',
+          'A Finance Member reviews and approves the submitted documents. The Finance Head monitors the workflow. Use the Approval queue to inspect requests and record review actions. Finance can request additional documentation.',
       },
       {
         title: '6. Original documents',
@@ -52,7 +52,7 @@ const sections: Section[] = [
       {
         title: '7. Payment processing',
         description:
-          'Finance records processing, check preparation, signatory/check approval, release and completion through the available action buttons. Use the dashboard and approval queue to monitor due dates and overdue work.',
+          'After check approval, confirm release only when the approved check has actually been handed over. This records Check Released and Paid together, sends one payment notice and starts the CA or RF liquidation clock.',
       },
       {
         title: '8. Cash advance liquidation',
@@ -99,7 +99,7 @@ const sections: Section[] = [
       {
         title: 'Who approves Finance requests?',
         description:
-          'Finance Member reviews first, Finance Head reviews next. Finance also validates original documents before payment processing.',
+          'A Finance Member verifies and approves the request. Finance also validates original documents before payment processing.',
       },
       {
         title: 'When is an approved request ready for processing?',
@@ -161,7 +161,7 @@ const sections: Section[] = [
       {
         title: 'Cannot proceed to payment',
         description:
-          'Confirm Finance Member and Finance Head approvals, original receipt date and Complete document verification. Incomplete hard copies block processing.',
+          'Confirm department and Finance Member approvals, original receipt date and Complete document verification. Incomplete hard copies block processing.',
       },
       {
         title: 'Status does not update immediately',

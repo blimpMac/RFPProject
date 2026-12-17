@@ -80,12 +80,9 @@ export function getSlaInfo(request: RfpRequest, now: number): SlaInfo {
       };
     }
     const currentDay = Math.max(0, philippineWorkingDaysBetween(schedule.day1, today) + 1);
-    const stageLabel =
-      status === 'Check Approval'
-        ? 'Check Approval'
-        : status === 'Check Releasing'
-          ? 'Check Releasing'
-          : 'Processing';
+    const stageLabel = ['Check Approval', 'Check Releasing', 'Awaiting Signatory'].includes(status)
+      ? 'Check Approval'
+      : 'Processing';
     return {
       label:
         currentDay === 0
@@ -236,14 +233,16 @@ export const financeActionOptions = (status: string): Action[] => {
   if (['Processing', 'Check Preparation'].includes(status)) {
     return [{ value: 'send_check_approval', label: 'Send for check approval' }];
   }
-  if (['Check Approval', 'Awaiting Signatory'].includes(status)) {
-    return [{ value: 'check_releasing', label: 'Approve check for releasing' }];
-  }
-  if (status === 'Check Releasing') {
-    return [{ value: 'check_released', label: 'Confirm check released' }];
+  if (['Check Approval', 'Awaiting Signatory', 'Check Releasing'].includes(status)) {
+    return [
+      {
+        value: 'confirm_check_release',
+        label: 'Confirm approved check was released and record as Paid',
+      },
+    ];
   }
   if (['Check Released', 'Payment Released'].includes(status)) {
-    return [{ value: 'payment_released', label: 'Mark payment completed' }];
+    return [{ value: 'confirm_check_release', label: 'Reconcile prior release as Paid' }];
   }
   return [];
 };

@@ -63,3 +63,15 @@ test('request data routes accept only Finance and Department Head roles', () => 
   }
   assert.ok(monitoring.includes('specification.roles || requestReadRoles'));
 });
+
+test('only the consolidated release action is accepted for payment', async () => {
+  const { financeSchema } = await import('./validation.ts');
+  const requestId = '00000000-0000-4000-8000-000000000001';
+  assert.ok(
+    financeSchema.safeParse({ requestId, action: 'confirm_check_release', expectedVersion: 1 })
+      .success,
+  );
+  for (const action of ['check_releasing', 'check_released', 'payment_released']) {
+    assert.equal(financeSchema.safeParse({ requestId, action }).success, false);
+  }
+});

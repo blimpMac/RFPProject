@@ -20,6 +20,19 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
       );
     }
     const input = financeSchema.parse(readJson(event));
+    if (input.action === 'confirm_check_release') {
+      if (!input.expectedVersion) throw new HttpError(409, 'Refresh before confirming release.');
+      const result = await db.rpc('confirm_check_release', {
+        p_request_id: input.requestId,
+        p_expected_version: input.expectedVersion,
+        p_actor_user_id: staff.user.id,
+        p_actor_email: staff.user.email,
+        p_remarks: input.remarks,
+      });
+      if (result.error) throw new HttpError(409, result.error.message);
+      const delivery = await flushEmailQueueForRequest(input.requestId);
+      return json(200, { ok: true, request: result.data, delivery });
+    }
     const normalizedAction =
       input.action === 'approve'
         ? 'member_approve'
@@ -89,11 +102,6 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
         previous: ['Check Preparation', 'Awaiting Signatory'],
         action: 'awaiting_signatory',
       },
-      'Check Released': {
-        previous: ['Check Approval', 'Awaiting Signatory'],
-        action: 'check_released',
-      },
-      Paid: { previous: ['Check Released', 'Payment Released'], action: 'payment_released' },
     };
     const requestedStatus = input.processingStatus || null;
     if (requestedStatus && current.data.final_status !== requestedStatus) {

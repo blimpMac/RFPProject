@@ -5,6 +5,7 @@ export type Role =
   | 'finance_reviewer'
   | 'it_administrator';
 export type RfpRequest = {
+  version?: number;
   id: string;
   rfp_number: string;
   submitted_at: string | null;

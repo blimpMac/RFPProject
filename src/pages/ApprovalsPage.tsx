@@ -196,7 +196,6 @@ export function ApprovalsPage() {
   const [documentVerification, setDocumentVerification] = useState('');
   const [verificationRemarks, setVerificationRemarks] = useState('');
   const [financeNotes, setFinanceNotes] = useState('');
-  const [processingStatus, setProcessingStatus] = useState('');
   const [lateDocuments, setLateDocuments] = useState('');
   const [modalMode, setModalMode] = useState<ModalMode>('view');
   const [updateBusy, setUpdateBusy] = useState(false);
@@ -432,14 +431,6 @@ export function ApprovalsPage() {
     setDocumentVerification(operations.document_verification || '');
     setVerificationRemarks(operations.verification_remarks || '');
     setFinanceNotes(request.finance_remarks || '');
-    const currentProcessingStatus = receipt.processing.status || '';
-    setProcessingStatus(
-      ['Check Preparation', 'Check Approval', 'Check Released', 'Paid'].includes(
-        currentProcessingStatus,
-      )
-        ? currentProcessingStatus
-        : '',
-    );
     setLateDocuments(receipt.lateDocuments.join('\n'));
     setNotice('');
     setError('');
@@ -518,6 +509,7 @@ export function ApprovalsPage() {
         await post('finance/action', {
           requestId: selected.id,
           action,
+          expectedVersion: action === 'confirm_check_release' ? selected.version : undefined,
           remarks,
           plannedCheckDate: checkDate || null,
           changeReason: reason || null,
@@ -580,7 +572,6 @@ export function ApprovalsPage() {
         financeRemarks: financeNotes || null,
         plannedCheckDate: checkDate || null,
         changeReason: reason || null,
-        processingStatus: processingStatus || null,
         lateDocuments: lateDocuments
           .split('\n')
           .map((item) => item.trim())
