@@ -1,3 +1,4 @@
+import { requireAssignedRequest } from '../../lib/finance-assignments.js';
 import { z } from 'zod';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json, readJson } from '../../lib/http.js';
@@ -14,6 +15,7 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
       'department_approver',
     ]);
     const requestId = z.uuid().parse(route.slice('digital-rfp/'.length));
+    await requireAssignedRequest(db, staff, requestId);
     const [request, attachments] = await Promise.all([
       db.from('rfp_requests').select('*').eq('id', requestId).single(),
       db
@@ -42,6 +44,7 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
       'department_approver',
     ]);
     const requestId = z.uuid().parse(event.queryStringParameters?.requestId);
+    await requireAssignedRequest(db, staff, requestId);
     const request = await db
       .from('rfp_requests')
       .select('normalized_department')
@@ -108,6 +111,7 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
     .eq('status', 'available')
     .single();
   if (!item.data?.storage_path) throw new HttpError(404, 'Document not found.');
+  await requireAssignedRequest(db, staff, item.data.request_id);
   if (isDepartmentOnly(staff.roles)) {
     const request = await db
       .from('rfp_requests')

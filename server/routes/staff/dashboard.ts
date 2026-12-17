@@ -1,3 +1,4 @@
+import { financeScope } from '../../lib/finance-assignments.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
@@ -22,6 +23,8 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
       .not('rfp_number', 'in', controlledUatRfpFilter)
       .order('submitted_at', { ascending: false })
       .limit(5000);
+    const scope = await financeScope(db, staff);
+    if (scope) requestQuery = requestQuery.in('finance_category', scope);
     const departmentOnly = isDepartmentOnly(staff.roles);
     let assignedDepartments: string[] = [];
     if (departmentOnly) {

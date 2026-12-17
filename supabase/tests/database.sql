@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(38);
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');
@@ -14,7 +14,7 @@ select ok(not has_function_privilege('authenticated','public.touch_updated_at()'
 select col_type_is('public','rfp_requests','amount','numeric(14,2)','money is exact numeric');
 select col_is_pk('public','rfp_requests','id','request UUID is primary key');
 select col_is_unique('public','rfp_requests','rfp_number','human RFP number is unique');
-select policies_are('public','rfp_requests',array['requests_staff_read'],'request access policies are consolidated and explicit');
+select policies_are('public','rfp_requests',array['requests_staff_read','finance_request_scope'],'request access policies are consolidated and explicit');
 select policies_are('public','user_roles',array['roles_staff_read','roles_super_admin_insert','roles_super_admin_update','roles_super_admin_delete'],'role write policies are explicit');
 -- Assert both policy shape and the active authorization predicates.
 select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='rfp_requests' and policyname='requests_staff_read' and cmd='SELECT' and roles=array['authenticated']::name[] and qual like '%finance_reviewer%' and qual like '%super_administrator%' and qual like '%department_approver%' and qual like '%normalized_department%' and qual like '%p.active%'),'request reads require eligible finance or matching active department staff');
@@ -36,5 +36,9 @@ select is((select delete_rule from information_schema.referential_constraints wh
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='rfp_requests_finance_reviewed_by_fkey'),'SET NULL','finance review history does not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='system_settings_updated_by_fkey'),'SET NULL','settings history does not block user deletion');
 select is((select delete_rule from information_schema.referential_constraints where constraint_schema='public' and constraint_name='user_roles_granted_by_fkey'),'SET NULL','role grant history does not block user deletion');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='rfp_requests' and policyname='finance_request_scope' and permissive='RESTRICTIVE' and qual like '%my_finance_categories%'),'request reads respect the Finance Head checklist');
+select ok(not has_table_privilege('authenticated','public.finance_email_preferences','INSERT,UPDATE,DELETE'),'members cannot write assignments directly');
+select ok(not has_function_privilege('authenticated','public.apply_finance_update(uuid,uuid,integer,jsonb)','EXECUTE'),'members cannot bypass the API with a different actor');
+select ok(not has_function_privilege('authenticated','private.confirm_check_release(uuid,integer,uuid,text,text)','EXECUTE'),'unguarded release routine is inaccessible to staff');
 select * from finish();
 rollback;

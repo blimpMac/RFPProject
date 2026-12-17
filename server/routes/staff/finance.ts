@@ -1,3 +1,4 @@
+import { requireAssignedRequest } from '../../lib/finance-assignments.js';
 import { financeActionRoles } from '../../domain/access.js';
 import { flushEmailQueueForRequest } from '../../email/service.js';
 import { requireStaff } from '../../lib/auth.js';
@@ -20,6 +21,7 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
       );
     }
     const input = financeSchema.parse(readJson(event));
+    await requireAssignedRequest(db, staff, input.requestId);
     if (input.action === 'confirm_check_release') {
       if (!input.expectedVersion) throw new HttpError(409, 'Refresh before confirming release.');
       const result = await db.rpc('confirm_check_release', {
@@ -29,7 +31,8 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
         p_actor_email: staff.user.email,
         p_remarks: input.remarks,
       });
-      if (result.error) throw new HttpError(409, result.error.message);
+      if (result.error)
+        throw new HttpError(result.error.code === '42501' ? 403 : 409, result.error.message);
       const delivery = await flushEmailQueueForRequest(input.requestId);
       return json(200, { ok: true, request: result.data, delivery });
     }
@@ -73,7 +76,8 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
       p_planned_check_date: input.plannedCheckDate || null,
       p_change_reason: input.changeReason || null,
     });
-    if (result.error) throw new HttpError(409, result.error.message);
+    if (result.error)
+      throw new HttpError(result.error.code === '42501' ? 403 : 409, result.error.message);
     const delivery = await flushEmailQueueForRequest(input.requestId);
     return json(200, { ok: true, request: result.data, delivery });
   }
@@ -88,6 +92,7 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
       );
     }
     const input = financeUpdateSchema.parse(readJson(event));
+    await requireAssignedRequest(db, staff, input.requestId);
     let current = await db.from('rfp_requests').select('*').eq('id', input.requestId).single();
     if (current.error || !current.data) throw new HttpError(404, 'Request not found.');
 
@@ -121,7 +126,8 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
         p_planned_check_date: null,
         p_change_reason: null,
       });
-      if (result.error) throw new HttpError(409, result.error.message);
+      if (result.error)
+        throw new HttpError(result.error.code === '42501' ? 403 : 409, result.error.message);
       current = await db.from('rfp_requests').select('*').eq('id', input.requestId).single();
       if (current.error || !current.data)
         throw new HttpError(409, 'Please refresh before saving Finance updates.');
@@ -222,9 +228,11 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
     };
 
     const version = Number(request.version || 1);
-    const updated = await db
-      .from('rfp_requests')
-      .update({
+    const updated = await db.rpc('apply_finance_update', {
+      p_request_id: input.requestId,
+      p_actor_user_id: staff.user.id,
+      p_expected_version: version,
+      p_changes: {
         raw_record: {
           ...existingRaw,
           finance_operations: operations,
@@ -236,15 +244,11 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
           nextDate !== previousDate ? nowIso : request.check_date_last_updated,
         check_date_change_reason:
           nextDate !== previousDate ? input.changeReason || null : request.check_date_change_reason,
-        version: version + 1,
-      })
-      .eq('id', input.requestId)
-      .eq('version', version)
-      .select('*')
-      .single();
+      },
+    });
     if (updated.error || !updated.data) {
       throw new HttpError(
-        409,
+        updated.error?.code === '42501' ? 403 : 409,
         updated.error?.message || 'This request changed. Refresh and try again.',
       );
     }

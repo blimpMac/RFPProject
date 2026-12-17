@@ -1,5 +1,5 @@
-/** Finance Manager-controlled request categories for Finance Member email notifications.
- * Unconfigured members receive no request notifications until a manager saves a checklist.
+/** Finance Head assignments control member emails, queue access and processing.
+ * Unconfigured members have no assigned categories until the Finance Head saves a checklist.
  */
 export const financeEmailTypes = [
   { id: 'trade_suppliers', label: 'Trade Suppliers' },

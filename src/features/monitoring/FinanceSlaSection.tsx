@@ -430,9 +430,9 @@ export function FinanceSlaSection({
                         ) : (
                           <span
                             className="sla-detail-secondary"
-                            title="No eligible email recipients"
+                            title="No assigned Finance Members"
                           >
-                            Shared queue
+                            Unassigned
                           </span>
                         )}
                       </td>

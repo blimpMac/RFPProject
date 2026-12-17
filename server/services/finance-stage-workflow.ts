@@ -317,22 +317,20 @@ export async function performFinanceStageAction(
 
   nextWorkflow.updated_at = nowIso;
   nextWorkflow.updated_by = actor.email;
-  const updated = await db
-    .from('rfp_requests')
-    .update({
+  const updated = await db.rpc('apply_finance_update', {
+    p_request_id: input.requestId,
+    p_actor_user_id: actor.userId,
+    p_expected_version: version,
+    p_changes: {
       ...updateFields,
       raw_record: { ...raw, finance_workflow: nextWorkflow },
       final_status: nextStatus,
       last_action: actionLabel,
-      version: nextVersion,
-    })
-    .eq('id', input.requestId)
-    .eq('version', version)
-    .select('*')
-    .single();
+    },
+  });
   if (updated.error || !updated.data) {
     throw new HttpError(
-      409,
+      updated.error?.code === '42501' ? 403 : 409,
       updated.error?.message || 'This request changed. Refresh and try the action again.',
     );
   }

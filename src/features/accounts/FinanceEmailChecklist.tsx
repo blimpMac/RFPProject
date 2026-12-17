@@ -31,10 +31,10 @@ export function FinanceEmailChecklist({
   const allSelected = chosen.length === allFinanceEmailTypeIds.length;
   const description =
     chosen.length === 0
-      ? 'This member will receive no Finance request-type notifications.'
+      ? 'This member will have no assigned requests, Finance alerts or approval access.'
       : allSelected
-        ? 'This member will receive Finance request notifications for all request types.'
-        : `This member will receive Finance request notifications for ${chosen.length} selected type(s) only.`;
+        ? 'This member can view and process all request types and receive their Finance alerts.'
+        : `This member can view and process the ${chosen.length} selected categories and receive their Finance alerts.`;
 
   const toggle = (id: FinanceEmailType, checked: boolean) => {
     setChosen((current) =>
@@ -65,7 +65,7 @@ export function FinanceEmailChecklist({
   };
 
   return (
-    <Modal title="Finance email checklist" onClose={onClose}>
+    <Modal title="Finance assignment checklist" onClose={onClose}>
       <form onSubmit={(event) => void save(event)} className="space-y-4">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-800/50">
           <p className="flex items-center gap-2 font-semibold">
@@ -74,8 +74,12 @@ export function FinanceEmailChecklist({
           <p className="mt-1 break-words text-xs text-slate-500">{user.email}</p>
         </div>
 
+        <p className="text-sm">
+          Changes apply to existing and new requests. If several members are assigned, each can
+          process the request. Clearing a type removes access and stops future alerts.
+        </p>
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-semibold">Allowed request types</legend>
+          <legend className="mb-2 text-sm font-semibold">Assigned request types</legend>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-500" aria-live="polite">
               {chosen.length} of {financeEmailTypes.length} selected
@@ -134,7 +138,7 @@ export function FinanceEmailChecklist({
             Cancel
           </Button>
           <Button disabled={busy}>
-            {busy ? <Spinner label="Saving preferences" /> : 'Save email checklist'}
+            {busy ? <Spinner label="Saving assignments" /> : 'Save assignments'}
           </Button>
         </div>
       </form>

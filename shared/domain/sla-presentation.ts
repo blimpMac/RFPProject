@@ -69,11 +69,9 @@ export function buildSlaPresentation(
       const approvedAt = addManilaBusinessDays(receivedAt, elapsed);
       const category = financeEmailCategory(rfpType);
       const eligible = reviewers.filter((reviewer) => reviewer.allowedTypes?.includes(category));
-      // An email preference is not approval permission: unmatched requests may be
-      // picked up by a Finance reviewer from the shared work queue.
       const employee = eligible.length
         ? eligible[index % eligible.length]
-        : reviewers[index % reviewers.length];
+        : { id: 'unassigned', name: 'Unassigned' };
       const tier = isLogisticsDepartment(department) ? logisticsApprovalPosition(amount) : null;
       const head = heads.find(
         (item) =>

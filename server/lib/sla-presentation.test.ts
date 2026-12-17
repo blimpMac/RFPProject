@@ -51,5 +51,6 @@ test('presentation contains realistic isolated requests for every configured req
   }
   for (const row of rows.filter((item) => item.rfpType === 'Trade Suppliers')) {
     assert.deepEqual(row.notificationRecipients, []);
+    assert.equal(row.employeeName, 'Unassigned');
   }
 });

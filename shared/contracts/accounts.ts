@@ -13,7 +13,7 @@ export type StaffUser = {
   logisticsPosition?: 1 | 2 | null;
   active: boolean;
   accessLevel: AccessLevel | null;
-  /** null = Finance Manager has not configured this member; no request alerts are sent. */
+  /** null = No assignment, alerts or processing rights for this member. */
   financeNotificationTypes: string[] | null;
 };
 

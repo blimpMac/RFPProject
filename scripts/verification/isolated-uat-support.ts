@@ -36,7 +36,7 @@ export const publicClient = () => createClient(supabaseUrl, publicKey, { auth: a
 
 export async function api<T>(
   path: string,
-  options: { body?: unknown; session?: Session; status?: number } = {},
+  options: { method?: 'PATCH'; body?: unknown; session?: Session; status?: number } = {},
 ): Promise<T> {
   const incoming = new URL('/api/' + path, site);
   const target = new URL('/api/index' + incoming.search, site);
@@ -45,7 +45,7 @@ export async function api<T>(
   if (options.session) headers.set('authorization', 'Bearer ' + options.session.access_token);
   const response = await dispatch(
     new Request(target, {
-      method: options.body === undefined ? 'GET' : 'POST',
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     }),

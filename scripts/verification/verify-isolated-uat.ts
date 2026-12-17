@@ -162,13 +162,19 @@ try {
       user_id: department.id,
       position: 1,
     }),
-    await db.from('finance_email_preferences').upsert({
-      user_id: finance.id,
-      allowed_types: ['trade_suppliers'],
-    }),
   ]) {
     if (result.error) throw result.error;
   }
+  const assign = (allowedTypes: string[], session = head.session, status = 200) =>
+    api('staff-users/email-preferences', {
+      method: 'PATCH',
+      body: { userId: finance.id, allowedTypes },
+      session,
+      status,
+    });
+  for (const persona of [finance, department, it])
+    await assign(['trade_suppliers'], persona.session, 403);
+  await assign(['trade_suppliers']);
   const created = await createRequest();
   pass('RFP submission, signed attachment upload, finalize, public tracking and email queue');
   const receipt = await receiveMail(requestor.email, (subject) =>
@@ -198,6 +204,29 @@ try {
   await api('finance/action', { body: financeBody, session: department.session, status: 403 });
   await api('finance/action', { body: financeBody, session: head.session, status: 403 });
   await api('finance/action', { body: financeBody, session: it.session, status: 403 });
+  const inQueue = async (session = finance.session) => {
+    const page = await api<{ rows: { id: string }[] }>('monitoring/requests', { session });
+    return page.rows.some((row) => row.id === created.requestId);
+  };
+  assert.equal(await inQueue(), true);
+  await assign(['revolving_fund']);
+  assert.equal(await inQueue(), false);
+  assert.equal(await inQueue(head.session), true);
+  await api('finance/action', { body: financeBody, session: finance.session, status: 403 });
+  await api('finance/update', {
+    body: { requestId: created.requestId },
+    session: finance.session,
+    status: 403,
+  });
+  await api('digital-rfp/' + created.requestId, { session: finance.session, status: 403 });
+  await api('request-attachments?requestId=' + created.requestId, {
+    session: finance.session,
+    status: 403,
+  });
+  await assign(['trade_suppliers']);
+  pass(
+    'Only the Finance Head can assign types. Removing a type blocks the queue, files and actions.',
+  );
   const checked = await api<RequestResult>('finance/action', {
     body: financeBody,
     session: finance.session,
@@ -210,6 +239,10 @@ try {
     remarks: 'Approved check handed over in isolated test',
   };
   await api('finance/action', { body: release, session: department.session, status: 403 });
+  await assign([]);
+  await api('finance/action', { body: release, session: finance.session, status: 403 });
+  assert.equal(await inQueue(), false);
+  await assign(['trade_suppliers']);
   const paid = await api<RequestResult>('finance/action', {
     body: release,
     session: finance.session,

@@ -99,7 +99,7 @@ const sections: Section[] = [
       {
         title: 'Who approves Finance requests?',
         description:
-          'A Finance Member verifies and approves the request. Finance also validates original documents before payment processing.',
+          'Only the Finance Head assigns request types in Account Management using each Finance Member’s Assignment checklist. Checked types control alerts, queue access and processing, including approvals and returns. A type with no assigned member waits for assignment. CA and RF each include their own liquidations.',
       },
       {
         title: 'When is an approved request ready for processing?',

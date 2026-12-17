@@ -8,6 +8,7 @@ import { AccountPagination } from '../features/accounts/AccountPagination';
 import { FinanceEmailChecklist } from '../features/accounts/FinanceEmailChecklist';
 import { AccountForm, AccountRow } from '../features/accounts/AccountManagementForms';
 import { useAccountDirectory } from '../features/accounts/useAccountDirectory';
+import { financeEmailTypes } from '../../shared/constants/finance-email-types';
 import { del } from '../lib/api';
 
 type AccessFilter = 'all' | 'approver' | 'staff' | 'unassigned';
@@ -53,6 +54,16 @@ export function SettingsPage() {
       })
       .sort((a, b) => (a.fullName || a.email).localeCompare(b.fullName || b.email));
   }, [accessFilter, currentUserId, search, statusFilter, users]);
+  const unassigned = financeEmailTypes.filter(
+    ({ id }) =>
+      !users.some(
+        (user) =>
+          user.active &&
+          user.roles.includes('finance_reviewer') &&
+          !user.roles.includes('super_administrator') &&
+          user.financeNotificationTypes?.includes(id),
+      ),
+  );
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const firstVisible = (currentPage - 1) * PAGE_SIZE;
@@ -84,7 +95,7 @@ export function SettingsPage() {
           <div>
             <p className="eyebrow">Administration / Access control</p>
             <h1>Account Management</h1>
-            <p>Manage staff access, department ownership, and Finance notification rules.</p>
+            <p>Manage staff access, department ownership, and Finance assignments.</p>
           </div>
           <Button onClick={() => setAccount('new')}>
             <UserPlus size={16} />
@@ -114,6 +125,19 @@ export function SettingsPage() {
           </article>
         </div>
       </section>
+      {!error && unassigned.length > 0 && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <strong>Unassigned request types</strong>
+          <p>{unassigned.map((type) => type.label).join(' · ')}</p>
+          <p className="mt-1">
+            Only the Finance Head can assign these types. Open a Finance Member’s Assignment
+            checklist to enable alerts, queue access and processing.
+          </p>
+        </div>
+      )}
       {error && (
         <p className="rounded bg-red-50 p-3 text-sm text-red-700" role="alert">
           {error}
@@ -217,8 +241,8 @@ export function SettingsPage() {
             setNotificationAccount(undefined);
             setNotice(
               allowedTypes.length === 0
-                ? 'Finance request emails disabled for the selected member.'
-                : 'Finance Member email checklist saved. Future emails follow these selections.',
+                ? 'All Finance assignments, approval access and request alerts removed for this member.'
+                : 'Finance assignments saved. The member’s queue, approvals and alerts now follow the checklist.',
             );
             await load();
           }}

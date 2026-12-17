@@ -1,3 +1,4 @@
+import { financeScope } from '../../lib/finance-assignments.js';
 import { z } from 'zod';
 import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
 import { buildSlaPresentation } from '../../../shared/domain/sla-presentation.js';
@@ -78,6 +79,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     ensureMethod(event, 'GET');
     const staff = await requireStaff(event, financeRoles);
 
+    const scope = await financeScope(db, staff);
     const settings = await db
       .from('system_settings')
       .select('value')
@@ -153,17 +155,30 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       actor_email: string | null;
       actor_user_id: string | null;
     };
+    const approvalActions = [
+      'Finance Member Approved',
+      'Finance Member Approved · Documents Received · Processing Started',
+    ];
     const logs: FinanceSlaLog[] = [];
     const batchSize = 1000;
     for (let offset = 0; ; offset += batchSize) {
-      const result = await db
-        .from('approval_logs')
-        .select('id,request_id,rfp_number,occurred_at,action,actor_email,actor_user_id')
-        .in('action', ['Department Approved', 'Department Re-approved', 'Finance Member Approved'])
+      const logsTable = db.from('approval_logs');
+      let query = (
+        scope
+          ? logsTable.select(
+              'id,request_id,rfp_number,occurred_at,action,actor_email,actor_user_id,rfp_requests!inner(id)',
+            )
+          : logsTable.select(
+              'id,request_id,rfp_number,occurred_at,action,actor_email,actor_user_id',
+            )
+      )
+        .in('action', ['Department Approved', 'Department Re-approved', ...approvalActions])
         .not('rfp_number', 'in', controlledUatRfpFilter)
         .order('occurred_at', { ascending: true })
         .order('id', { ascending: true })
         .range(offset, offset + batchSize - 1);
+      if (scope) query = query.in('rfp_requests.finance_category', scope);
+      const result = await query;
       if (result.error) throw result.error;
       const batch = (result.data || []) as FinanceSlaLog[];
       logs.push(...batch);
@@ -188,7 +203,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     );
     const approvalLogs = logs.filter((log) => {
       if (isControlledUatRfp(log.rfp_number)) return false;
-      if (log.action !== 'Finance Member Approved') return false;
+      if (!approvalActions.includes(log.action)) return false;
       if (log.actor_user_id && oversightIds.has(log.actor_user_id)) return false;
       const actorEmail = log.actor_email?.toLowerCase();
       return !actorEmail || !oversightEmails.has(actorEmail);
@@ -307,6 +322,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       })
       .parse(event.queryStringParameters || {});
     const range = manilaMonthRange(input.year, input.month);
+    const scope = await financeScope(db, staff);
     let departments: string[] | undefined;
     if (isDepartmentOnly(staff.roles)) {
       departments = await getAssignedDepartments(db, staff.user.id);
@@ -342,6 +358,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         .order('submitted_at', { ascending: true })
         .order('rfp_number', { ascending: true })
         .range(offset, offset + batchSize - 1);
+      if (scope) query = query.in('finance_category', scope);
       if (departments) query = query.in('normalized_department', departments);
       const result = await query;
       if (result.error) throw result.error;
@@ -387,11 +404,18 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         requestRange = manilaMonthRange(period.year, period.month);
       }
     }
-    let query = db
-      .from(specification.table)
-      .select('*', { count: 'exact' })
+    const scope = await financeScope(db, staff);
+    const linked = scope && (key === 'logs' || key === 'documents');
+    const table = db.from(specification.table);
+    let query = (
+      linked
+        ? table.select('*,rfp_requests!inner(id)', { count: 'exact' })
+        : table.select('*', { count: 'exact' })
+    )
       .order(specification.order, { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (scope && key === 'requests') query = query.in('finance_category', scope);
+    if (scope && linked) query = query.in('rfp_requests.finance_category', scope);
     if (requestRange) {
       query = query
         .not('submitted_at', 'is', null)
@@ -458,22 +482,36 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
 
   if (route === 'documents') {
     ensureMethod(event, 'GET');
-    await requireStaff(event, financeRoles);
+    const staff = await requireStaff(event, financeRoles);
+    const scope = await financeScope(db, staff);
+    const filesTable = db.from('request_attachments');
+    let attachmentQuery = (
+      scope
+        ? filesTable.select(
+            'id,request_id,original_filename,mime_type,size_bytes,status,created_at,rfp_requests!inner(id)',
+          )
+        : filesTable.select(
+            'id,request_id,original_filename,mime_type,size_bytes,status,created_at',
+          )
+    )
+      .order('created_at', { ascending: false })
+      .limit(2000);
+    let requestQuery = db
+      .from('rfp_requests')
+      .select(
+        'id,rfp_number,requestor_name,requestor_email,company,department,supplier_payee,amount,required_payment_date,final_status,last_action,submitted_at',
+      )
+      .not('submitted_at', 'is', null)
+      .not('rfp_number', 'in', controlledUatRfpFilter)
+      .order('submitted_at', { ascending: false })
+      .limit(5000);
+    if (scope) {
+      attachmentQuery = attachmentQuery.in('rfp_requests.finance_category', scope);
+      requestQuery = requestQuery.in('finance_category', scope);
+    }
     const [attachments, requests, submissionOptions, uatRequests] = await Promise.all([
-      db
-        .from('request_attachments')
-        .select('id,request_id,original_filename,mime_type,size_bytes,status,created_at')
-        .order('created_at', { ascending: false })
-        .limit(2000),
-      db
-        .from('rfp_requests')
-        .select(
-          'id,rfp_number,requestor_name,requestor_email,company,department,supplier_payee,amount,required_payment_date,final_status,last_action,submitted_at',
-        )
-        .not('submitted_at', 'is', null)
-        .not('rfp_number', 'in', controlledUatRfpFilter)
-        .order('submitted_at', { ascending: false })
-        .limit(5000),
+      attachmentQuery,
+      requestQuery,
       db.from('system_settings').select('value').eq('key', 'submission_options').maybeSingle(),
       db
         .from('rfp_requests')

@@ -208,7 +208,7 @@ export function ApprovalsPage() {
           setNow(Date.now());
           setLastRefresh(Date.now());
           setSelected((current) =>
-            current ? result.rows.find((request) => request.id === current.id) || current : current,
+            current ? result.rows.find((request) => request.id === current.id) : current,
           );
           setError('');
         })
@@ -600,7 +600,7 @@ export function ApprovalsPage() {
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
             {financeMember
-              ? 'Work the prioritized queue, complete Finance steps, and keep each request moving.'
+              ? 'Your queue shows request types assigned by the Finance Head. Refresh to see assignment changes.'
               : finance
                 ? 'Oversee request progress, Finance Member activity, and SLA bottlenecks without changing workflow decisions.'
                 : 'Review requests assigned to your department and move them to the next stage.'}

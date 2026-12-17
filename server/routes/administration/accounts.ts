@@ -63,7 +63,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
 
   if (route === 'staff-users/email-preferences') {
     ensureMethod(event, 'PATCH');
-    // Finance Head / Finance Manager is the only role that may assign email types.
+    // Only the Finance Head may grant request access and approval authority.
     const actor = await requireStaff(event, ['super_administrator']);
     const input = z
       .object({
@@ -93,7 +93,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       !roles.data?.some((row) => row.role === 'finance_reviewer') ||
       roles.data.some((row) => row.role === 'super_administrator')
     ) {
-      throw new HttpError(403, 'Only Finance Member email preferences may be assigned.');
+      throw new HttpError(403, 'Only Finance Members can receive request assignments.');
     }
 
     const updated = await db.from('finance_email_preferences').upsert(
@@ -118,8 +118,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       old_values: previous.data ? { allowed_types: previous.data.allowed_types } : null,
       new_values: { allowed_types: input.allowedTypes },
     });
-    if (audit.error)
-      console.error('Finance notification preference audit failed', audit.error.code);
+    if (audit.error) console.error('Finance assignment audit failed', audit.error.code);
     return json(200, { ok: true, allowedTypes: input.allowedTypes });
   }
 
@@ -323,6 +322,17 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
               input.logisticsPosition,
             )
           : FINANCE_DEPARTMENT;
+      // A former reviewer must not regain stale permissions on a later role change.
+      if (
+        input.accessLevel !== 'staff' ||
+        !existing.data?.some((row) => row.role === 'finance_reviewer')
+      ) {
+        const cleared = await db
+          .from('finance_email_preferences')
+          .delete()
+          .eq('user_id', input.userId);
+        if (cleared.error) throw cleared.error;
+      }
       const removedRoles = await db.from('user_roles').delete().eq('user_id', input.userId);
       if (removedRoles.error) throw removedRoles.error;
       const assignedRole = await db.from('user_roles').insert({

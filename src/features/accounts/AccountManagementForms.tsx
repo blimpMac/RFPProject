@@ -50,11 +50,11 @@ export function AccountRow({
               ? ` · ${user.department}`
               : ''}
         </p>
-        {user.accessLevel === 'staff' && !isSuperAdministrator && (
+        {user.roles.includes('finance_reviewer') && !isSuperAdministrator && (
           <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            Request email alerts:{' '}
+            Assigned request types:{' '}
             {user.financeNotificationTypes === null
-              ? 'Not configured (no alerts)'
+              ? 'None assigned'
               : user.financeNotificationTypes.length === 0
                 ? 'None'
                 : user.financeNotificationTypes.length === 1 &&
@@ -65,10 +65,10 @@ export function AccountRow({
         )}
       </div>
       <div className="account-directory-actions flex flex-wrap gap-2">
-        {user.accessLevel === 'staff' && !isSuperAdministrator && (
+        {user.roles.includes('finance_reviewer') && !isSuperAdministrator && (
           <Button variant="secondary" disabled={busy} onClick={onNotifications}>
             <BellRing size={16} />
-            Email checklist
+            Assignment checklist
           </Button>
         )}
         {!isSuperAdministrator && !user.protected && (
