@@ -15,16 +15,6 @@ export type FinanceSlaEntry = {
   deadlineAt: string | null;
   elapsedBusinessDays: number | null;
   status: 'within' | 'outside' | 'unmeasurable';
-  submittedAt?: string;
-  company?: string;
-  department?: string;
-  rfpType?: string;
-  requestType?: string;
-  payee?: string;
-  purpose?: string;
-  departmentHead?: string;
-  headAssigned?: boolean;
-  notificationRecipients?: string[];
 };
 
 type EmployeeSummary = {
@@ -64,18 +54,6 @@ function SlaTimestamp({ value }: { value: string | null }) {
   );
 }
 
-function companyLabel(company?: string) {
-  if (company === 'Greenlight Power Inc.') return 'Greenlight Power';
-  if (company === 'Greenmetal Electric Manufacturing Corp.') return 'Greenmetal Electric';
-  return company;
-}
-
-function departmentHeadLabel(row: FinanceSlaEntry) {
-  if (row.headAssigned !== false) return row.departmentHead || '—';
-  const tier = row.departmentHead?.match(/tier ([12])/iu)?.[1];
-  return tier ? `Tier ${tier} · unassigned` : 'Unassigned head';
-}
-
 const reviewerName = (row: FinanceSlaEntry) =>
   row.employeeName?.trim() || row.employeeEmail?.trim() || 'Unassigned reviewer';
 
@@ -90,11 +68,9 @@ const businessDays = (value: number | null) =>
 export function FinanceSlaSection({
   rows,
   targetBusinessDays,
-  presentation = false,
 }: {
   rows: FinanceSlaEntry[];
   targetBusinessDays: number;
-  presentation?: boolean;
 }) {
   const [reviewer, setReviewer] = useState('');
   const [page, setPage] = useState(1);
@@ -187,12 +163,6 @@ export function FinanceSlaSection({
   return (
     <div className="space-y-5">
       <section className="card space-y-4 p-5 sm:p-6">
-        {presentation && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            Illustrative records only. No actual Finance approvals are recorded yet. The amounts and
-            approval timings are fictional, not employee performance or payment authorizations.
-          </p>
-        )}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold">Finance employee SLA performance</h3>
@@ -305,20 +275,12 @@ export function FinanceSlaSection({
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h3 className="font-semibold">Request-level SLA details</h3>
           <p className="mt-1 text-xs text-slate-500">
-            {presentation
-              ? 'Illustrative requests · Notification matches only; no emails sent.'
-              : 'Approval events without a recorded handoff are excluded from SLA compliance.'}
+            Approval events without a recorded handoff are excluded from SLA compliance.
           </p>
         </div>
         {filteredRows.length ? (
           <div className="sla-detail-layout">
-            <table
-              role="table"
-              aria-label="Request-level SLA details"
-              className={
-                presentation ? 'sla-detail-table sla-detail-table-expanded' : 'sla-detail-table'
-              }
-            >
+            <table role="table" aria-label="Request-level SLA details" className="sla-detail-table">
               <thead
                 role="rowgroup"
                 className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/70"
@@ -327,30 +289,9 @@ export function FinanceSlaSection({
                   <th role="columnheader" scope="col">
                     RFP #
                   </th>
-                  {presentation && (
-                    <>
-                      <th role="columnheader" scope="col">
-                        Department / approver
-                      </th>
-                      <th role="columnheader" scope="col">
-                        Request type
-                      </th>
-                      <th role="columnheader" scope="col" className="sla-detail-memo">
-                        Payee / memo
-                      </th>
-                      <th role="columnheader" scope="col">
-                        Amount
-                      </th>
-                    </>
-                  )}
                   <th role="columnheader" scope="col">
                     Finance employee
                   </th>
-                  {presentation && (
-                    <th role="columnheader" scope="col">
-                      Eligible email alerts
-                    </th>
-                  )}
                   <th role="columnheader" scope="col">
                     Received by Finance
                   </th>
@@ -382,64 +323,12 @@ export function FinanceSlaSection({
                     >
                       {row.rfpNumber}
                     </td>
-                    {presentation && (
-                      <>
-                        <td role="cell" data-label="Department / approver">
-                          <p className="font-medium">{row.department}</p>
-                          {row.company && (
-                            <p className="sla-detail-secondary" title={row.company}>
-                              <span aria-hidden="true">{companyLabel(row.company)}</span>
-                              <span className="sr-only">{row.company}</span>
-                            </p>
-                          )}
-                          <p
-                            className={
-                              row.headAssigned === false
-                                ? 'sla-detail-head text-amber-700 dark:text-amber-300'
-                                : 'sla-detail-head'
-                            }
-                            title={row.departmentHead}
-                          >
-                            {departmentHeadLabel(row)}
-                          </p>
-                        </td>
-                        <td role="cell" data-label="Request type">
-                          {row.rfpType}
-                          <p className="sla-detail-secondary">{row.requestType}</p>
-                        </td>
-                        <td role="cell" data-label="Payee / memo">
-                          <p className="font-medium">{row.payee}</p>
-                          <p className="sla-detail-memo-text">{row.purpose}</p>
-                        </td>
-                        <td
-                          role="cell"
-                          data-label="Amount"
-                          className="sla-detail-amount tabular-nums"
-                        >
-                          {formatAmount(Number(row.amount))}
-                        </td>
-                      </>
-                    )}
                     <td role="cell" data-label="Finance employee">
                       <p className="font-medium">{reviewerName(row)}</p>
                       {row.employeeEmail && (
                         <p className="sla-detail-secondary">{row.employeeEmail}</p>
                       )}
                     </td>
-                    {presentation && (
-                      <td role="cell" data-label="Eligible email alerts">
-                        {row.notificationRecipients?.length ? (
-                          row.notificationRecipients.join(', ')
-                        ) : (
-                          <span
-                            className="sla-detail-secondary"
-                            title="No assigned Finance Members"
-                          >
-                            Unassigned
-                          </span>
-                        )}
-                      </td>
-                    )}
                     <td role="cell" data-label="Received by Finance" className="tabular-nums">
                       <SlaTimestamp value={row.receivedAt} />
                     </td>

@@ -1,7 +1,6 @@
 import { financeScope } from '../../lib/finance-assignments.js';
 import { z } from 'zod';
 import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
-import { buildSlaPresentation } from '../../../shared/domain/sla-presentation.js';
 import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
@@ -10,6 +9,8 @@ import { getAssignedDepartments } from '../../services/approving-heads.js';
 import {
   controlledUatRfpFilter,
   controlledUatRfpNumbers,
+  detachedUatFormFilter,
+  detachedUatLogFilter,
   isControlledUatRfp,
 } from '../../domain/uat-reporting.js';
 import { auditTrailRow } from '../../services/audit-trail.js';
@@ -19,7 +20,7 @@ import {
   manilaBusinessDaysElapsed,
 } from '../../../shared/utils/finance-review-sla.js';
 import { manilaMonthRange } from '../../../shared/utils/manila-month.js';
-import type { RouteHandler } from '../context.js';
+import type { DatabaseClient, RouteHandler } from '../context.js';
 
 const tableMap: Record<string, { table: string; order: string; roles?: string[] }> = {
   requests: { table: 'rfp_requests', order: 'submitted_at' },
@@ -33,6 +34,18 @@ const tableMap: Record<string, { table: string; order: string; roles?: string[] 
   },
 };
 const requestReadRoles = ['super_administrator', 'finance_reviewer', 'department_approver'];
+
+// Form responses and attachments refer to the request by UUID. Exclude
+// matching records before pagination, counts and exports.
+async function excludedRequestIds(db: DatabaseClient) {
+  const result = await db
+    .from('rfp_requests')
+    .select('id')
+    .in('rfp_number', [...controlledUatRfpNumbers]);
+  if (result.error) throw result.error;
+  const ids = (result.data || []).map((row) => row.id);
+  return ids.length ? '(' + ids.join(',') + ')' : null;
+}
 
 export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db }) => {
   if (route === 'audit-trail') {
@@ -97,54 +110,6 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       Number.isFinite(configuredTarget) && configuredTarget >= 0
         ? Math.min(30, Math.floor(configuredTarget))
         : 3;
-
-    let presentationRows: ReturnType<typeof buildSlaPresentation> | undefined;
-    if (staff.roles.includes('super_administrator')) {
-      const [reviewerRoles, headRows, preferences] = await Promise.all([
-        db.from('user_roles').select('user_id').eq('role', 'finance_reviewer'),
-        db.from('department_approving_heads').select('department,user_id,position'),
-        db.from('finance_email_preferences').select('user_id,allowed_types'),
-      ]);
-      if (reviewerRoles.error) throw reviewerRoles.error;
-      if (headRows.error) throw headRows.error;
-      if (preferences.error) throw preferences.error;
-      const reviewerIds = new Set((reviewerRoles.data || []).map((row) => row.user_id));
-      const presentationIds = [
-        ...new Set([...reviewerIds, ...(headRows.data || []).map((row) => row.user_id)]),
-      ];
-      const activeProfiles = presentationIds.length
-        ? await db
-            .from('profiles')
-            .select('id,full_name')
-            .in('id', presentationIds)
-            .eq('active', true)
-        : { data: [], error: null };
-      if (activeProfiles.error) throw activeProfiles.error;
-      const profileNames = new Map(
-        (activeProfiles.data || []).map((profile) => [profile.id, profile.full_name]),
-      );
-      const selectedTypes = new Map(
-        (preferences.data || []).map((row) => [row.user_id, row.allowed_types]),
-      );
-      presentationRows = buildSlaPresentation(
-        targetBusinessDays,
-        [...reviewerIds]
-          .filter((id) => profileNames.has(id))
-          .map((id) => ({
-            id,
-            name: profileNames.get(id) || 'Finance reviewer',
-            allowedTypes: selectedTypes.get(id) || null,
-          }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-        (headRows.data || [])
-          .filter((row) => profileNames.has(row.user_id))
-          .map((row) => ({
-            department: row.department,
-            position: row.position,
-            name: profileNames.get(row.user_id) || 'Department Head',
-          })),
-      );
-    }
 
     type FinanceSlaLog = {
       id: string;
@@ -307,7 +272,6 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       rows,
       count: rows.length,
       targetBusinessDays,
-      presentationRows,
       unmeasurableCount: rows.filter((row) => row.status === 'unmeasurable').length,
     });
   }
@@ -425,6 +389,19 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     if (key === 'requests' || key === 'logs') {
       query = query.not('rfp_number', 'in', controlledUatRfpFilter);
     }
+    if (key === 'forms' || key === 'documents') {
+      const excluded = await excludedRequestIds(db);
+      if (key === 'forms') {
+        query = query.not('id', 'in', detachedUatFormFilter);
+        if (excluded)
+          query = query.or('matched_request_id.is.null,matched_request_id.not.in.' + excluded);
+      } else if (excluded) {
+        query = query.not('request_id', 'in', excluded);
+      }
+    }
+    if (key === 'logs') {
+      query = query.or('request_id.not.is.null,rfp_number.not.in.' + detachedUatLogFilter);
+    }
     if (key === 'requests' && isDepartmentOnly(staff.roles)) {
       const departments = await getAssignedDepartments(db, staff.user.id);
       if (!departments.length) {
@@ -484,6 +461,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     ensureMethod(event, 'GET');
     const staff = await requireStaff(event, financeRoles);
     const scope = await financeScope(db, staff);
+    const excluded = await excludedRequestIds(db);
     const filesTable = db.from('request_attachments');
     let attachmentQuery = (
       scope
@@ -496,6 +474,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     )
       .order('created_at', { ascending: false })
       .limit(2000);
+    if (excluded) attachmentQuery = attachmentQuery.not('request_id', 'in', excluded);
     let requestQuery = db
       .from('rfp_requests')
       .select(
@@ -509,40 +488,33 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       attachmentQuery = attachmentQuery.in('rfp_requests.finance_category', scope);
       requestQuery = requestQuery.in('finance_category', scope);
     }
-    const [attachments, requests, submissionOptions, uatRequests] = await Promise.all([
+    const [attachments, requests, submissionOptions] = await Promise.all([
       attachmentQuery,
       requestQuery,
       db.from('system_settings').select('value').eq('key', 'submission_options').maybeSingle(),
-      db
-        .from('rfp_requests')
-        .select('id')
-        .in('rfp_number', [...controlledUatRfpNumbers]),
     ]);
     if (attachments.error) throw attachments.error;
     if (requests.error) throw requests.error;
     if (submissionOptions.error) throw submissionOptions.error;
 
-    const uatRequestIds = new Set((uatRequests.data || []).map((request) => request.id));
     const requestMap = new Map((requests.data || []).map((request) => [request.id, request]));
-    const rows = (attachments.data || [])
-      .filter((attachment) => !uatRequestIds.has(attachment.request_id))
-      .map((attachment) => {
-        const request = requestMap.get(attachment.request_id);
-        return {
-          ...attachment,
-          rfp_number: request?.rfp_number || 'Unknown RFP',
-          requestor_name: request?.requestor_name || 'Unknown requestor',
-          requestor_email: request?.requestor_email || '',
-          company: request?.company || '',
-          department: request?.department || '',
-          supplier_payee: request?.supplier_payee || '',
-          amount: request?.amount || 0,
-          required_payment_date: request?.required_payment_date || null,
-          final_status: request?.final_status || 'Unknown',
-          last_action: request?.last_action || '',
-          request_date: request?.submitted_at || attachment.created_at,
-        };
-      });
+    const rows = (attachments.data || []).map((attachment) => {
+      const request = requestMap.get(attachment.request_id);
+      return {
+        ...attachment,
+        rfp_number: request?.rfp_number || 'Unknown RFP',
+        requestor_name: request?.requestor_name || 'Unknown requestor',
+        requestor_email: request?.requestor_email || '',
+        company: request?.company || '',
+        department: request?.department || '',
+        supplier_payee: request?.supplier_payee || '',
+        amount: request?.amount || 0,
+        required_payment_date: request?.required_payment_date || null,
+        final_status: request?.final_status || 'Unknown',
+        last_action: request?.last_action || '',
+        request_date: request?.submitted_at || attachment.created_at,
+      };
+    });
 
     const configuredDepartments = Array.isArray(
       (submissionOptions.data?.value as { departments?: unknown } | null)?.departments,

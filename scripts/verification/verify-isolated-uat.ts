@@ -177,6 +177,25 @@ try {
   await assign(['trade_suppliers']);
   const created = await createRequest();
   pass('RFP submission, signed attachment upload, finalize, public tracking and email queue');
+  // The isolated database includes seeded demo requests. Test the actual
+  // API filters and counts, including form rows linked by UUID.
+  const sessionOptions = { session: head.session };
+  const requests = await api<{ rows: { id: string; rfp_number: string }[]; count: number }>(
+    'monitoring/requests?pageSize=200',
+    sessionOptions,
+  );
+  assert.ok(requests.rows.some((row) => row.id === created.requestId));
+  assert.ok(requests.rows.every((row) => !row.rfp_number?.startsWith('DEMO-')));
+  assert.equal(requests.count, requests.rows.length);
+  const responses = await api<{
+    rows: { matched_request_id: string | null; match_method: string | null }[];
+  }>('monitoring/forms?pageSize=200', sessionOptions);
+  assert.ok(responses.rows.some((row) => row.matched_request_id === created.requestId));
+  assert.ok(responses.rows.every((row) => row.match_method !== 'demo_seed'));
+  const sla = await api<{ rows: unknown[] }>('monitoring/finance-sla', sessionOptions);
+  assert.equal('presentationRows' in sla, false);
+  assert.equal(sla.rows.length, 0);
+  pass('Seeded examples excluded from approval queues, forms and Finance SLA');
   const receipt = await receiveMail(requestor.email, (subject) =>
     subject.includes(created.rfpNumber),
   );

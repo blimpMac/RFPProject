@@ -6,7 +6,7 @@ import { get } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { FinanceSlaSection, type FinanceSlaEntry } from '../features/monitoring/FinanceSlaSection';
 import { MonthlyRfpReportDownload } from '../features/monitoring/MonthlyRfpReportDownload';
-import { currentManilaMonthYear, manilaMonthRange } from '../../shared/utils/manila-month';
+import { currentManilaMonthYear } from '../../shared/utils/manila-month';
 
 const tabs = [
   ['requests', 'Active requests', 'Current RFP workflow records', Database],
@@ -43,8 +43,6 @@ type Result = {
   page: number;
   pageSize: number;
   targetBusinessDays?: number;
-  presentationRows?: FinanceSlaEntry[];
-  exampleRequests?: FinanceSlaEntry[];
 };
 export function MonitoringPage() {
   const { roles } = useAuth();
@@ -58,8 +56,6 @@ export function MonitoringPage() {
     return true;
   });
   const [tab, setTab] = useState(available[0]?.[0] || 'requests');
-  const canPresent = roles.includes('super_administrator');
-  const [examplePage, setExamplePage] = useState(1);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
@@ -84,16 +80,7 @@ export function MonitoringPage() {
       query.set('year', String(requestPeriod.year));
     }
     return get<Result>(`monitoring/${tab}?${query.toString()}`)
-      .then(async (result) => {
-        if (sequence !== loadSequence.current) return;
-        if (tab === 'requests' && canPresent && result.count === 0) {
-          const examples = await get<Result>('monitoring/finance-sla');
-          const range = manilaMonthRange(requestPeriod.year, requestPeriod.month);
-          result.exampleRequests = (examples.presentationRows || []).filter(
-            (row) =>
-              row.submittedAt && row.submittedAt >= range.start && row.submittedAt < range.end,
-          );
-        }
+      .then((result) => {
         if (sequence !== loadSequence.current) return;
         setReport({ tab, data: result });
         setLastUpdated(new Date());
@@ -104,7 +91,7 @@ export function MonitoringPage() {
       .finally(() => {
         if (sequence === loadSequence.current) setLoading(false);
       });
-  }, [canPresent, page, pageSize, requestPeriod.month, requestPeriod.year, tab]);
+  }, [page, pageSize, requestPeriod.month, requestPeriod.year, tab]);
   useEffect(() => {
     void load();
     return () => {
@@ -124,15 +111,9 @@ export function MonitoringPage() {
     }
     return rows;
   }, [requestPeriod.month, requestPeriod.year]);
-  const exampleRequests = data?.exampleRequests || [];
-  const examplePageCount = Math.max(1, Math.ceil(exampleRequests.length / 10));
-  const visibleExamplePage = Math.min(examplePage, examplePageCount);
-  const showingExamples = tab === 'requests' && !data?.count && exampleRequests.length > 0;
-  const exampleSla = !data?.rows.length && Boolean(data?.presentationRows?.length);
   const change = (key: string) => {
     setTab(key as typeof tab);
     setPage(1);
-    setExamplePage(1);
   };
   return (
     <div className="space-y-5">
@@ -185,77 +166,9 @@ export function MonitoringPage() {
         <p className="rounded bg-red-50 p-4 text-red-700">{error}</p>
       ) : tab === 'finance-sla' ? (
         <FinanceSlaSection
-          key={exampleSla ? 'examples' : 'actual'}
-          rows={
-            exampleSla
-              ? data?.presentationRows || []
-              : ((data?.rows || []) as unknown as FinanceSlaEntry[])
-          }
+          rows={(data?.rows || []) as unknown as FinanceSlaEntry[]}
           targetBusinessDays={data?.targetBusinessDays ?? 3}
-          presentation={exampleSla}
         />
-      ) : showingExamples ? (
-        <div className="space-y-3">
-          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              No actual requests for this month. Illustrative records are shown for the
-              demonstration only. These are read-only, not payable, and excluded from exports.
-            </p>
-            <MonthlyRfpReportDownload
-              month={requestPeriod.month}
-              year={requestPeriod.year}
-              onPeriodChange={(month, year) => {
-                setRequestPeriod({ month, year });
-                setPage(1);
-                setExamplePage(1);
-              }}
-            />
-          </div>
-          <DataTable
-            key="example-requests"
-            rows={exampleRequests
-              .slice((visibleExamplePage - 1) * 10, visibleExamplePage * 10)
-              .map((row) => ({
-                rfp_number: row.rfpNumber,
-                submitted_at: row.submittedAt,
-                requestor_name: row.department + ' Coordinator',
-                company: row.company,
-                department: row.department,
-                rfp_type: row.rfpType,
-                request_type: row.requestType,
-                supplier_payee: row.payee,
-                purpose_description: row.purpose,
-                amount: row.amount,
-                approving_head: row.departmentHead,
-                processed_by: row.employeeName,
-                department_approval_at: row.receivedAt,
-                finance_review_at: row.approvedAt,
-                final_status: 'Check Approval',
-                eligible_email_recipients: row.notificationRecipients?.join(', ') || 'None',
-                record_type: 'Illustrative only — not payable',
-              }))}
-            total={exampleRequests.length}
-            page={visibleExamplePage}
-            pageSize={10}
-            onPage={setExamplePage}
-            onPageSize={() => {}}
-            fixedPageSize
-            allowExport={false}
-            defaultKeys={[
-              'rfp_number',
-              'submitted_at',
-              'company',
-              'department',
-              'rfp_type',
-              'supplier_payee',
-              'amount',
-              'approving_head',
-              'processed_by',
-              'final_status',
-            ]}
-            title="Active requests — illustrative records"
-          />
-        </div>
       ) : (
         <div className={`monitoring-data-table monitoring-data-table-${tab}`}>
           <DataTable
@@ -280,7 +193,6 @@ export function MonitoringPage() {
                   onPeriodChange={(month, year) => {
                     setRequestPeriod({ month, year });
                     setPage(1);
-                    setExamplePage(1);
                   }}
                 />
               ) : undefined

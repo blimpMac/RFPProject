@@ -1,3 +1,4 @@
+import { isControlledUatRfp } from '../domain/uat-reporting.js';
 import {
   isLogisticsDepartment,
   logisticsApprovalPosition,
@@ -77,7 +78,7 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
   }
   const request = await db
     .from('rfp_requests')
-    .select('id,final_status,normalized_department,amount,approver_email')
+    .select('id,rfp_number,final_status,normalized_department,amount,approver_email')
     .eq('id', token.request_id)
     .single();
   const profile = await db
@@ -101,6 +102,9 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
       ];
   if (request.error || roleRows.error || assignments.error) {
     throw request.error || roleRows.error || assignments.error;
+  }
+  if (isControlledUatRfp(request.data?.rfp_number)) {
+    throw new HttpError(410, 'This review link is no longer active.');
   }
   const eligible = reviewerIsCurrentDepartmentHead({
     reviewerEmail: token.reviewer_email,
@@ -149,6 +153,7 @@ export async function refreshPendingDepartmentReviews(
     const requests = await pendingQuery;
     if (requests.error) throw requests.error;
     for (const request of requests.data || []) {
+      if (isControlledUatRfp(request.rfp_number)) continue;
       const profile = await resolveReviewProfile(db, departmentKey, Number(request.amount));
       if (!profile && requestIds?.length) {
         throw new HttpError(

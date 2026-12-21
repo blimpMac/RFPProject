@@ -1,3 +1,4 @@
+import { isControlledUatRfp } from '../../domain/uat-reporting.js';
 import {
   isLogisticsDepartment,
   logisticsApprovalPosition,
@@ -18,10 +19,11 @@ export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db })
     const input = departmentRereviewSchema.parse(readJson(event));
     const request = await db
       .from('rfp_requests')
-      .select('department,final_status,amount')
+      .select('rfp_number,department,final_status,amount')
       .eq('id', input.requestId)
       .single();
-    if (request.error || !request.data) throw new HttpError(404, 'Request not found.');
+    if (request.error || !request.data || isControlledUatRfp(request.data.rfp_number))
+      throw new HttpError(404, 'Request not found.');
     {
       let assignmentQuery = db
         .from('department_approving_heads')

@@ -566,15 +566,22 @@ test('chat attachment validation shares one policy across browser and server', (
   assert.equal(window.includes('function safeFileName'), false);
 });
 
-test('monitoring uses read-only examples only in empty actual periods and retains true exports', () => {
+test('monitoring renders empty periods without substituting sample requests or approvals', () => {
   const page = read('src/pages/MonitoringPage.tsx');
   const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
   const dashboard = read('src/pages/DashboardPage.tsx');
   const dashboardRoute = read('server/routes/staff/dashboard.ts');
-  assert.ok(page.includes('result.count === 0'));
-  assert.ok(page.includes("roles.includes('super_administrator')"));
-  assert.ok(page.includes('allowExport={false}'));
-  assert.ok(page.includes('!data?.rows.length'));
+  const route = read('server/routes/staff/monitoring.ts');
+  assert.doesNotMatch(
+    page + sla + route,
+    /presentationRows|exampleRequests|buildSlaPresentation|RFP-P-/u,
+  );
+  assert.ok(page.includes('report?.tab === tab'));
+  assert.ok(
+    page.includes("loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}"),
+  );
+  assert.ok(sla.includes('No completed Finance member approvals'));
+  assert.ok(sla.includes('There are no Finance approval records to display.'));
   assert.equal(page.includes('setSlaSource'), false);
   assert.equal(page.includes("'Approval log'"), false);
   assert.equal(dashboard.includes('Recently submitted'), false);
@@ -588,18 +595,13 @@ test('request SLA details fit their container and retain every field on narrow s
   const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
   const css = read('src/features/monitoring/finance-sla-layout.css');
   const details = sla.slice(sla.indexOf('Request-level SLA details'));
-  assert.ok(details.includes('sla-detail-table-expanded'));
+  assert.ok(details.includes('className="sla-detail-table"'));
   assert.equal(details.includes('overflow-x-auto'), false);
   assert.equal(details.includes('min-w-[1540px]'), false);
   assert.equal(details.includes('min-w-[260px]'), false);
   for (const label of [
     'RFP #',
-    'Department / approver',
-    'Request type',
-    'Payee / memo',
-    'Amount',
     'Finance employee',
-    'Eligible email alerts',
     'Received by Finance',
     'Approved at',
     'Elapsed (business days)',
@@ -617,15 +619,13 @@ test('request SLA details fit their container and retain every field on narrow s
   assert.ok(sla.includes('visibleRows.map'));
 });
 
-test('SLA detail rows use compact dates and do not repeat unassigned head placeholders', () => {
+test('SLA detail rows use compact dates and handle missing Finance reviewer names', () => {
   const sla = read('src/features/monitoring/FinanceSlaSection.tsx');
   const css = read('src/features/monitoring/finance-sla-layout.css');
   assert.ok(sla.includes('function SlaTimestamp'));
-  assert.ok(sla.includes('function departmentHeadLabel'));
-  assert.ok(sla.includes('Unassigned head'));
-  assert.equal(sla.includes('Account assignment pending'), false);
-  assert.ok(sla.includes('title={row.company}'));
-  assert.ok(css.includes('.sla-detail-table-expanded th.sla-detail-memo'));
+  assert.ok(sla.includes('reviewerName(row)'));
+  assert.ok(sla.includes('Unassigned reviewer'));
+  assert.ok(sla.includes('employeeEmail?.trim()'));
   assert.ok(css.includes('.admin-shell #main-content .sla-detail-table'));
   assert.ok(css.includes('vertical-align: top'));
 });
@@ -651,7 +651,7 @@ test('SLA table distributes ordinary columns equally with consistent cell gutter
   const css = read('src/features/monitoring/finance-sla-layout.css');
   assert.ok(css.includes('table-layout: fixed'));
   assert.ok(css.includes('padding: 0.7rem clamp(0.5rem, 0.65cqi, 0.875rem)'));
-  assert.ok(css.includes('th.sla-detail-memo {\n  width: 17%;'));
+  assert.ok(css.includes('th:nth-last-child(2) {\n  width: 5rem;'));
   assert.ok(css.includes('th:last-child {\n  width: 8rem;'));
   assert.equal(/th:nth-child\(\d+\)\s*\{\s*width:/u.test(css), false);
   assert.ok(css.includes('.sla-detail-table :is(th, td):last-child'));

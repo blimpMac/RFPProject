@@ -43,20 +43,6 @@
   color: #94a3b8;
 }
 
-.sla-detail-table .sla-detail-head,
-.sla-detail-table .sla-detail-memo-text {
-  margin-top: 0.2rem;
-}
-
-.sla-detail-table .sla-detail-memo-text {
-  color: #475569;
-  line-height: 1.35;
-}
-
-.dark .sla-detail-table .sla-detail-memo-text {
-  color: #cbd5e1;
-}
-
 .sla-detail-reference {
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
@@ -66,10 +52,6 @@
 .sla-detail-timestamp {
   display: grid;
   gap: 0.15rem;
-}
-
-.sla-detail-amount {
-  text-align: right;
 }
 
 .sla-detail-table th {
@@ -83,18 +65,6 @@
 .admin-shell #main-content .sla-detail-table thead th,
 .sla-detail-table thead th {
   vertical-align: middle;
-}
-
-/* Fixed table layout gives all ordinary columns an equal share of the
-   remaining width. Only the memo and compact status columns reserve space.
-   This keeps the horizontal gutters consistent as the sidebar changes width. */
-.sla-detail-table-expanded th.sla-detail-memo {
-  width: 17%;
-}
-
-.sla-detail-table-expanded th:nth-child(5),
-.sla-detail-table .sla-detail-amount {
-  text-align: right;
 }
 
 .sla-detail-table th:nth-last-child(2) {
@@ -127,44 +97,6 @@
 
 /* At narrower content widths, retain every field in a labeled record grid.
    Container queries also work when the sidebar is expanded. */
-@container sla-details (max-width: 70rem) {
-  .sla-detail-table-expanded,
-  .sla-detail-table-expanded tbody {
-    display: block;
-  }
-
-  .sla-detail-table-expanded thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .sla-detail-table-expanded tbody tr {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-    gap: 0.65rem;
-    padding: 0.75rem;
-  }
-
-  .sla-detail-table-expanded tbody td {
-    display: block;
-    padding: 0;
-    text-align: left;
-  }
-
-  .sla-detail-table-expanded tbody td::before {
-    display: block;
-    margin-bottom: 0.25rem;
-    content: attr(data-label);
-    color: #64748b;
-    font-size: 0.6875rem;
-    font-weight: 700;
-  }
-}
-
 @container sla-details (max-width: 42rem) {
   .sla-detail-table,
   .sla-detail-table tbody {

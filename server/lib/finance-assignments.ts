@@ -1,3 +1,4 @@
+import { isControlledUatRfp } from '../domain/uat-reporting.js';
 import type { Staff } from './auth.js';
 import { HttpError } from './http.js';
 import type { DatabaseClient } from '../routes/context.js';
@@ -22,14 +23,12 @@ export async function financeScope(db: DatabaseClient, staff: Staff): Promise<st
 
 export async function requireAssignedRequest(db: DatabaseClient, staff: Staff, requestId: string) {
   const scope = await financeScope(db, staff);
-  if (!scope) return;
-  const result = await db
-    .from('rfp_requests')
-    .select('id')
-    .eq('id', requestId)
-    .in('finance_category', scope)
-    .maybeSingle();
+  let query = db.from('rfp_requests').select('id,rfp_number').eq('id', requestId);
+  if (scope) query = query.in('finance_category', scope);
+  const result = await query.maybeSingle();
   if (result.error) throw result.error;
+  if (isControlledUatRfp(result.data?.rfp_number) || (!scope && !result.data))
+    throw new HttpError(404, 'Request not found.');
   if (!result.data)
     throw new HttpError(403, 'This request type is not assigned to you. Contact the Finance Head.');
 }

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rfpRequestTypes } from '../../shared/constants/request-types.js';
-import { buildSlaPresentation } from '../../shared/domain/sla-presentation.js';
+import {
+  controlledUatRfpNumbers,
+  controlledUatRfpFilter,
+  isControlledUatRfp,
+} from '../domain/uat-reporting.js';
 import {
   isLogisticsDepartment,
   logisticsApprovalPosition,
@@ -17,40 +20,28 @@ test('logistics amount boundary is inclusive and invalid amounts fail', () => {
   assert.equal(isLogisticsDepartment('Sales'), false);
 });
 
-test('presentation contains realistic isolated requests for every configured request type', () => {
-  const reviewers = [
-    { id: 'A', name: 'Reviewer A', allowedTypes: ['tpc_request', 'manpower_agency', 'opex'] },
-    { id: 'B', name: 'Reviewer B', allowedTypes: ['cash_advance', 'revolving_fund'] },
-    { id: 'C', name: 'Reviewer C', allowedTypes: null },
-  ];
-  const rows = buildSlaPresentation(3, reviewers, [
-    { department: 'Logistics', position: 1, name: 'Lower-tier Head' },
-    { department: 'Logistics', position: 2, name: 'Upper-tier Head' },
-  ]);
-  assert.equal(rows.length, 28);
-  assert.equal(new Set(rows.map((row) => row.requestId)).size, rows.length);
-  assert.deepEqual(
-    [...new Set(rows.map((row) => row.rfpType))].sort(),
-    [...rfpRequestTypes].sort(),
-  );
-  assert.equal(new Set(rows.map((row) => row.employeeId)).size, 3);
-  assert.ok(rows.some((row) => row.status === 'outside'));
-  assert.ok(rows.some((row) => row.status === 'within'));
-  assert.ok(rows.every((row) => row.rfpNumber.startsWith('RFP-P-')));
-  assert.ok(rows.every((row) => !/\b(demo|test|testing|dummy|uat)\b/i.test(row.purpose)));
-  assert.ok(rows.every((row) => !row.notificationRecipients.includes('Reviewer C')));
-  assert.ok(rows.every((row) => row.amount > 0));
-  assert.ok(rows.every((row) => row.submittedAt.startsWith('2026-12-')));
-  assert.ok(rows.some((row) => row.payee === 'Schneider Electric Philippines'));
-  assert.ok(rows.some((row) => row.payee === '2GO Group, Inc.'));
-  assert.deepEqual(buildSlaPresentation(3, []), []);
-  assert.equal(rows.find((row) => row.amount === 30000)?.departmentHead, 'Lower-tier Head');
-  assert.equal(rows.find((row) => row.amount === 30000.01)?.departmentHead, 'Upper-tier Head');
-  for (const row of rows.filter((item) => item.rfpType.includes('Liquidation'))) {
-    assert.deepEqual(row.notificationRecipients, ['Reviewer B']);
+test('seeded requests and controlled tests are excluded before SLA reporting', () => {
+  const excluded = controlledUatRfpFilter.slice(1, -1).split(',');
+  assert.deepEqual(excluded, [...controlledUatRfpNumbers]);
+  assert.equal(new Set(excluded).size, excluded.length);
+  for (let index = 1; index <= 11; index++) {
+    assert.ok(isControlledUatRfp('DEMO-RFP-' + String(index).padStart(3, '0')));
   }
-  for (const row of rows.filter((item) => item.rfpType === 'Trade Suppliers')) {
-    assert.deepEqual(row.notificationRecipients, []);
-    assert.equal(row.employeeName, 'Unassigned');
+  for (const number of ['RFP-0022', 'CA-0002', 'RF-0005', 'RF-2026-0008', 'RFP-2026-0062']) {
+    assert.ok(isControlledUatRfp(number));
+  }
+});
+
+test('the exclusion list does not hide adjacent or unrelated request numbers', () => {
+  for (const number of [
+    null,
+    undefined,
+    'RFP-0021',
+    'RF-0004',
+    'RF-2026-0020',
+    'CA-2026-0011',
+    'RFP-2026-0078',
+  ]) {
+    assert.equal(isControlledUatRfp(number), false);
   }
 });

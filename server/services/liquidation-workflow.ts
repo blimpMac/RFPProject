@@ -1,3 +1,4 @@
+import { controlledUatRfpFilter } from '../domain/uat-reporting.js';
 import { adminClient } from '../lib/supabase.js';
 
 const CA_RF_ORIGINALS = ['Cash Advance (CA)', 'Cash Advance Request', 'Revolving Fund (RF)'];
@@ -10,6 +11,7 @@ export async function processDueLiquidations() {
     .from('rfp_requests')
     .select('id,rfp_number,rfp_type,requestor_email,version')
     .eq('final_status', 'Paid')
+    .not('rfp_number', 'in', controlledUatRfpFilter)
     .in('rfp_type', CA_RF_ORIGINALS)
     .limit(100);
   if (candidates.error) throw candidates.error;
