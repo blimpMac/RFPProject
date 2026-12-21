@@ -8,10 +8,7 @@ import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json, readJson } from '../../lib/http.js';
 import { normalizeDepartment } from '../../lib/staff-access.js';
 import { departmentRereviewSchema } from '../../lib/validation.js';
-import {
-  cancelPendingDepartmentReview,
-  issueRequestorResubmissionAccess,
-} from '../../services/workflow-notifications.js';
+import { cancelPendingDepartmentReview } from '../../services/workflow-notifications.js';
 import type { RouteHandler } from '../context.js';
 
 export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db }) => {
@@ -60,9 +57,6 @@ export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db })
     });
     if (result.error) throw new HttpError(409, result.error.message);
     await cancelPendingDepartmentReview(db, input.requestId);
-    if (input.decision === 'return') {
-      await issueRequestorResubmissionAccess(db, input.requestId, input.remarks);
-    }
     const delivery = await flushEmailQueueForRequest(input.requestId);
     return json(200, { ok: true, request: result.data, delivery });
   }

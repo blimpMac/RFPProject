@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { administrativeRoles, protectedAccountLabel } from '../domain/access.js';
-import { processEmailQueue, sendEmailPreview } from '../email/service.js';
+import {
+  isEmailDeliveryConfigured,
+  processEmailQueue,
+  sendEmailPreview,
+} from '../email/service.js';
 import { emailTemplateKeys, renderEmailPreview } from '../email/templates.js';
 import { requireStaff } from '../lib/auth.js';
 import { HttpError, json, readJson } from '../lib/http.js';
+import { canSendCorrection, queueCorrectionLink } from '../services/correction-links.js';
 import { getApprovingHeadOverview } from '../services/approving-heads.js';
 import { refreshPendingDepartmentReviews } from '../services/workflow-notifications.js';
 import { handleAccountAdministrationRoutes } from './administration/accounts.js';
@@ -55,7 +60,7 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
   }
 
   if (route === 'email-queue') {
-    await requireStaff(event, ['it_administrator']);
+    const operator = await requireStaff(event, ['it_administrator']);
     const validateRfp = z.string().regex(/^(?:(?:RFP|CA|RF)-\d{4}-\d{4,}|(?:RFP|CA|RF)-\d{4,})$/i);
     const rfpNumber =
       event.httpMethod === 'GET'
@@ -63,7 +68,9 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
         : validateRfp.parse(z.object({ rfpNumber: z.string() }).parse(readJson(event)).rfpNumber);
     const request = await db
       .from('rfp_requests')
-      .select('id,rfp_number,final_status,normalized_department')
+      .select(
+        'id,rfp_number,final_status,normalized_department,version,requestor_email,public_tracking_hash',
+      )
       .eq('rfp_number', rfpNumber)
       .single();
     if (request.error || !request.data) throw new HttpError(404, 'Request reference not found.');
@@ -78,6 +85,9 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
         ok: true,
         reference: request.data.rfp_number,
         status: request.data.final_status,
+        correction: canSendCorrection(request.data)
+          ? { recipient: request.data.requestor_email, version: request.data.version }
+          : null,
         notifications: jobs.data || [],
       });
     }
@@ -86,8 +96,35 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
         .object({
           rfpNumber: z.string(),
           regenerateDepartmentReview: z.boolean().optional(),
+          resendCorrectionLink: z.boolean().optional(),
+          expectedVersion: z.number().int().positive().optional(),
         })
         .parse(readJson(event));
+      if (input.resendCorrectionLink) {
+        if (input.regenerateDepartmentReview || input.expectedVersion === undefined)
+          throw new HttpError(
+            400,
+            'Inspect the returned request before requesting a correction link.',
+          );
+        if (!isEmailDeliveryConfigured())
+          throw new HttpError(503, 'Email delivery is not configured.');
+        const notificationId = await queueCorrectionLink(
+          db,
+          request.data,
+          operator.user.id,
+          input.expectedVersion,
+        );
+        const attempts = await processEmailQueue({
+          requestId: request.data.id,
+          notificationId,
+          limit: 1,
+        });
+        return json(200, {
+          ok: true,
+          reference: rfpNumber,
+          correctionDelivery: attempts[0]?.status ?? 'queued',
+        });
+      }
       let regeneratedReview = false;
       if (request.data.final_status === 'Pending Department Approval') {
         const active = await db

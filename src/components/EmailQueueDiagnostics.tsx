@@ -16,6 +16,7 @@ type Diagnostics = {
   reference: string;
   status: string;
   notifications: EmailJob[];
+  correction?: { recipient: string; version: number } | null;
 };
 type RetryResult = {
   reference: string;
@@ -32,6 +33,9 @@ export function EmailQueueDiagnostics() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   async function inspect() {
+    if (loading) return;
+    setResults(undefined);
+    setNotice('');
     const value = reference.trim().toUpperCase();
     if (!/^(?:(?:RFP|CA|RF)-\d{4}-\d{4,}|(?:RFP|CA|RF)-\d{4,})$/i.test(value)) {
       setError('Enter a valid reference, such as RFP-2026-0001, CA-2026-0001, or RF-2026-0001.');
@@ -43,6 +47,63 @@ export function EmailQueueDiagnostics() {
       setResults(await get<Diagnostics>(`email-queue?rfpNumber=${encodeURIComponent(value)}`));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to read email queue.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function sendCorrection() {
+    if (!results?.correction || loading) return;
+    const { reference: number, correction } = results;
+    if (
+      !window.confirm(
+        'Send a new correction link for ' +
+          number +
+          ' to ' +
+          correction.recipient +
+          '? This replaces any previous link. The new link is valid once for seven days.',
+      )
+    )
+      return;
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await post<{ correctionDelivery: string }>('email-queue', {
+        rfpNumber: number,
+        resendCorrectionLink: true,
+        expectedVersion: correction.version,
+      });
+      switch (result.correctionDelivery) {
+        case 'sent':
+          setNotice(
+            'The email provider accepted the correction link for ' +
+              number +
+              '. Ask the requestor to use the newest email.',
+          );
+          break;
+        case 'queued':
+        case 'retry':
+          setNotice(
+            'Correction email queued for ' +
+              number +
+              '. Inspect again to check delivery before retrying.',
+          );
+          break;
+        case 'cancelled':
+          setError('The return is no longer current. Inspect the request again.');
+          break;
+        default:
+          setError(
+            'Correction email delivery could not be confirmed. Inspect the delivery details before retrying.',
+          );
+      }
+      setResults(await get<Diagnostics>('email-queue?rfpNumber=' + encodeURIComponent(number)));
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Unable to confirm delivery. Inspect the request again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -85,7 +146,13 @@ export function EmailQueueDiagnostics() {
             placeholder="RFP-2026-0001"
             aria-label="Request reference"
             value={reference}
-            onChange={(e) => setReference(e.target.value)}
+            disabled={loading}
+            onChange={(e) => {
+              setReference(e.target.value);
+              setResults(undefined);
+              setNotice('');
+              setError('');
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void inspect();
             }}
@@ -96,6 +163,11 @@ export function EmailQueueDiagnostics() {
           {results && (
             <Button variant="secondary" onClick={() => void retry()} disabled={loading}>
               <Send size={16} /> Retry pending
+            </Button>
+          )}
+          {results?.status === 'Returned to Requestor' && results.correction && (
+            <Button variant="secondary" onClick={() => void sendCorrection()} disabled={loading}>
+              <Send size={16} /> Send correction link
             </Button>
           )}
           {results?.status === 'Pending Department Approval' && (
@@ -131,6 +203,15 @@ export function EmailQueueDiagnostics() {
           <p className="mb-3 text-sm font-semibold">
             {results.reference} · {results.status}
           </p>
+          {results.status === 'Returned to Requestor' && (
+            <p className="mb-3 max-w-lg break-words text-sm">
+              {results.correction
+                ? 'Send a single-use correction link to ' +
+                  results.correction.recipient +
+                  '. The request stays under the same reference.'
+                : 'No eligible requestor or tracking record. Check the original submission before sending.'}
+            </p>
+          )}
           <table className="w-full min-w-[38rem] border-collapse text-left text-xs">
             <thead className="bg-slate-50">
               <tr>

@@ -13,6 +13,7 @@ import {
   validateRfDraft,
   type RfLiquidationDraft,
 } from '../components/RfLiquidationEditor';
+import { isValidSofNumber } from '../../shared/utils/sof-number';
 import { rfTotals } from '../../shared/utils/rf-liquidation';
 
 type Resubmission = {
@@ -183,6 +184,10 @@ export function ResubmissionPage() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!request || !form) return;
+    if (!isValidSofNumber(form.projectClass)) {
+      setError('Update the SOF number using SOF followed by digits only.');
+      return;
+    }
     if (correctionNote.trim().length < 2) {
       setError('Explain what you corrected before resubmitting.');
       return;
@@ -395,11 +400,18 @@ export function ResubmissionPage() {
                 <input
                   className="input"
                   required
+                  aria-invalid={!isValidSofNumber(form.projectClass)}
+                  aria-describedby="correction-sof-help"
                   value={form.projectClass}
                   onChange={(e) =>
                     update('projectClass', e.target.value.toUpperCase().replace(/\s+/g, ''))
                   }
                 />
+                <span id="correction-sof-help" className="text-xs text-slate-600">
+                  {isValidSofNumber(form.projectClass)
+                    ? 'Use SOF followed by digits only.'
+                    : 'Update this field before resubmitting. Use SOF followed by digits only.'}
+                </span>
               </label>
               <label className="field">
                 <span>Request urgency</span>

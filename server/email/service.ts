@@ -3,19 +3,21 @@ import { financeMemberNotificationTemplates } from '../../shared/constants/finan
 import { adminClient } from '../lib/supabase.js';
 import { config } from '../lib/config.js';
 import { renderEmail, renderEmailPreview, type EmailTemplateKey } from './templates.js';
+import { isCorrection, prepareCorrectionLink } from '../services/correction-links.js';
 import { openSealed } from '../lib/crypto.js';
 import { assertRecipientsAccepted } from './delivery.js';
 
 type Notification = {
   id: string;
   request_id: string;
+  created_at: string;
   template_key: string;
   recipient_email: string;
   payload: Record<string, unknown>;
   attempt_count: number;
   max_attempts: number;
 };
-type QueueOptions = { limit?: number; requestId?: string };
+type QueueOptions = { limit?: number; requestId?: string; notificationId?: string };
 export type QueueDeliverySummary = {
   configured: boolean;
   sent: number;
@@ -54,13 +56,17 @@ function smtpTransport() {
 async function deliverNotification(notification: Notification) {
   const { c, transport } = smtpTransport();
   const db = adminClient();
+  const replacement =
+    isCorrection(notification.template_key) && Boolean(notification.payload?.correctionRequestedBy);
   const [requestResult, attachmentResult] = await Promise.all([
     db.from('rfp_requests').select('*').eq('id', notification.request_id).single(),
-    db
-      .from('request_attachments')
-      .select('id,storage_path,mime_type,size_bytes,original_filename')
-      .eq('request_id', notification.request_id)
-      .eq('status', 'available'),
+    replacement
+      ? { data: [], error: null }
+      : db
+          .from('request_attachments')
+          .select('id,storage_path,mime_type,size_bytes,original_filename')
+          .eq('request_id', notification.request_id)
+          .eq('status', 'available'),
   ]);
   if (requestResult.error) throw requestResult.error;
   if (attachmentResult.error) throw attachmentResult.error;
@@ -95,8 +101,10 @@ async function deliverNotification(notification: Notification) {
     payload.reviewToken = openSealed(payload.reviewTokenCiphertext);
     delete payload.reviewTokenCiphertext;
   }
-  if (typeof payload.resubmissionTokenCiphertext === 'string') {
-    payload.resubmissionToken = openSealed(payload.resubmissionTokenCiphertext);
+  if (isCorrection(notification.template_key)) {
+    const token = await prepareCorrectionLink(db, request, notification);
+    if (!token) return null;
+    payload.resubmissionToken = token;
     delete payload.resubmissionTokenCiphertext;
   }
   if (typeof payload.trackingTokenCiphertext === 'string') {
@@ -109,13 +117,16 @@ async function deliverNotification(notification: Notification) {
   const result = await transport.sendMail({
     from: fromEmail,
     to: notification.recipient_email,
-    bcc: fromEmail,
+    bcc: replacement ? undefined : fromEmail,
     subject: rendered.subject,
     html: rendered.html,
     attachments,
   });
   const processMailbox = fromEmail.match(/<([^<>]+)>/u)?.[1] || fromEmail;
-  assertRecipientsAccepted(result, [notification.recipient_email, processMailbox]);
+  assertRecipientsAccepted(
+    result,
+    replacement ? [notification.recipient_email] : [notification.recipient_email, processMailbox],
+  );
   return result.messageId;
 }
 
@@ -164,23 +175,26 @@ export async function processEmailQueue(options: number | QueueOptions = 10) {
   const normalized = typeof options === 'number' ? { limit: options } : options;
   const limit = normalized.limit ?? 10;
   const db = adminClient();
-  await db
-    .from('email_notifications')
-    .update({
-      status: 'retry',
-      next_attempt_at: new Date().toISOString(),
-      last_error: 'Delivery worker stopped before completion',
-      updated_at: new Date().toISOString(),
-    })
-    .eq('status', 'sending')
-    .lt('last_attempt_at', new Date(Date.now() - 15 * 60_000).toISOString());
+  if (!normalized.notificationId)
+    await db
+      .from('email_notifications')
+      .update({
+        status: 'retry',
+        next_attempt_at: new Date().toISOString(),
+        last_error: 'Delivery worker stopped before completion',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('status', 'sending')
+      .lt('last_attempt_at', new Date(Date.now() - 15 * 60_000).toISOString());
   let data: Notification[] = [];
   if (normalized.requestId) {
-    const candidates = await db
+    let pending = db
       .from('email_notifications')
       .select('*')
       .eq('request_id', normalized.requestId)
-      .in('status', ['queued', 'retry'])
+      .in('status', ['queued', 'retry']);
+    if (normalized.notificationId) pending = pending.eq('id', normalized.notificationId);
+    const candidates = await pending
       .lte('next_attempt_at', new Date().toISOString())
       .order('created_at')
       .limit(limit);
@@ -227,6 +241,18 @@ export async function processEmailQueue(options: number | QueueOptions = 10) {
         continue;
       }
       const messageId = await deliverNotification(item);
+      if (messageId === null) {
+        const cancelled = await db
+          .from('email_notifications')
+          .update({
+            status: 'cancelled',
+            last_error: 'This correction invitation is no longer current.',
+          })
+          .eq('id', item.id);
+        if (cancelled.error) throw cancelled.error;
+        results.push({ id: item.id, status: 'cancelled' });
+        continue;
+      }
       await db
         .from('email_notifications')
         .update({

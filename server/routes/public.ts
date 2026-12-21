@@ -15,12 +15,12 @@ import {
   startSchema,
 } from '../lib/validation.js';
 import { enforceSubmissionLimit } from '../lib/rate-limit.js';
+import { resolveReviewProfile } from '../services/department-review-routing.js';
 import { getPublicApprovers } from '../services/approving-heads.js';
 import { rfpRequestTypes } from '../../shared/constants/request-types.js';
 import {
   assertCurrentDepartmentReviewToken,
   cancelPendingDepartmentReview,
-  issueRequestorResubmissionAccess,
   queueSubmissionReceipt,
 } from '../services/workflow-notifications.js';
 import type { RouteHandler } from './context.js';
@@ -74,6 +74,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         .select('action,remarks,occurred_at')
         .eq('request_id', request.data.id)
         .eq('new_status', 'Returned to Requestor')
+        .neq('previous_status', 'Returned to Requestor')
         .order('occurred_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
@@ -304,7 +305,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     const current = await db
       .from('rfp_requests')
       .select(
-        'id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record,rfp_type',
+        'id,rfp_number,requestor_email,public_tracking_hash,final_status,version,raw_record,rfp_type,normalized_department,approver_email',
       )
       .eq('id', token.data.request_id)
       .eq('rfp_number', input.rfpNumber)
@@ -367,6 +368,14 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         throw new HttpError(400, 'The RF amount must match the total of its itemized expenses.');
       }
     }
+    // A returned request may still name a former head. The resubmit procedure
+    // uses this address for the token but sends mail to the current assignment.
+    const reviewer = await resolveReviewProfile(db, current.data.normalized_department, c.amount);
+    if (!reviewer)
+      throw new HttpError(
+        409,
+        'No eligible Department Head was found for this correction. Contact the RFP administrator.',
+      );
     const nextRaw = {
       ...raw,
       request_type: c.requestType,
@@ -386,6 +395,12 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     const updated = await db
       .from('rfp_requests')
       .update({
+        ...(reviewer.email.toLowerCase() !== current.data.approver_email?.toLowerCase()
+          ? {
+              approver_email: reviewer.email.toLowerCase(),
+              approving_head: reviewer.full_name || reviewer.email,
+            }
+          : {}),
         requestor_name: c.requestorName,
         company: c.company,
         project_class: c.projectClass,
@@ -852,9 +867,6 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     });
     if (decision.error) throw new HttpError(409, decision.error.message);
     await cancelPendingDepartmentReview(db, decision.data.id);
-    if (input.decision === 'return') {
-      await issueRequestorResubmissionAccess(db, decision.data.id, input.remarks);
-    }
     const delivery = await flushEmailQueueForRequest(decision.data.id);
     return json(200, { ok: true, request: decision.data, delivery });
   }

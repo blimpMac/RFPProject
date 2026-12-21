@@ -290,9 +290,38 @@ try {
   await saveMail(returnMail, 'workflow-return-to-requestor');
   const link = returnMail.HTML.match(/resubmit\?access=([^"'&\s]+)/u);
   assert.ok(link, 'Returned request must include a resubmission link');
+  const resend = {
+    rfpNumber: returned.rfpNumber,
+    resendCorrectionLink: true,
+    expectedVersion: correction.request.version,
+  };
+  await api('email-queue', { session: finance.session, body: resend, status: 403 });
+  const inspected = await api<{ correction: { recipient: string; version: number } }>(
+    'email-queue?rfpNumber=' + returned.rfpNumber,
+    { session: it.session },
+  );
+  assert.equal(inspected.correction.recipient, requestor.email);
+  assert.equal(inspected.correction.version, resend.expectedVersion);
+  const delivery = await api<{ correctionDelivery: string }>('email-queue', {
+    session: it.session,
+    body: resend,
+  });
+  assert.equal(delivery.correctionDelivery, 'sent');
+  const renewed = await receiveMail(requestor.email, (subject) => subject === returnMail.Subject);
+  assert.notEqual(renewed.ID, returnMail.ID);
+  const newLink = renewed.HTML.match(/resubmit\?access=([^"'&\s]+)/u);
+  assert.ok(newLink);
+  assert.notEqual(newLink[1], link[1]);
+  await api('resubmission/lookup', {
+    body: { rfpNumber: returned.rfpNumber, accessToken: decodeURIComponent(link[1]) },
+    status: 410,
+  });
+  const lookup = { rfpNumber: returned.rfpNumber, accessToken: decodeURIComponent(newLink[1]) };
+  await api('resubmission/lookup', { body: lookup });
+  pass('Only IT could reissue the original requestor link and the superseded link failed');
   const resubmitted = await api<RequestResult>('resubmission/save', {
     body: {
-      accessToken: decodeURIComponent(link[1]),
+      accessToken: lookup.accessToken,
       rfpNumber: returned.rfpNumber,
       correctionNote: 'Corrected isolated UAT invoice',
       corrections: { ...requestData, supplierPayee: 'Corrected sample vendor' },
@@ -300,6 +329,8 @@ try {
   });
   assert.equal(resubmitted.request.final_status, 'Pending Department Approval');
   assert.equal(resubmitted.request.rfp_number, returned.rfpNumber);
+  await api('resubmission/lookup', { body: lookup, status: 410 });
+  await api('email-queue', { session: it.session, body: resend, status: 409 });
   pass('Department return email opened, correction resubmitted under the same reference');
 
   const queue = await db
