@@ -64,7 +64,10 @@ export function MonitoringPage() {
   const [pageSize, setPageSize] = useState(50);
   const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
   const loadSequence = useRef(0);
-  const [data, setData] = useState<Result>();
+  // A tab changes one render before its fetch effect starts. Never feed rows
+  // from the previous report into a different report's renderer.
+  const [report, setReport] = useState<{ tab: typeof tab; data: Result }>();
+  const data = report?.tab === tab ? report.data : undefined;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date>();
@@ -92,7 +95,7 @@ export function MonitoringPage() {
           );
         }
         if (sequence !== loadSequence.current) return;
-        setData(result);
+        setReport({ tab, data: result });
         setLastUpdated(new Date());
       })
       .catch((cause) => {
@@ -174,7 +177,7 @@ export function MonitoringPage() {
           ))}
         </div>
       </div>
-      {loading ? (
+      {loading || (!data && !error) ? (
         <div className="card p-10 text-center">
           <Spinner />
         </div>

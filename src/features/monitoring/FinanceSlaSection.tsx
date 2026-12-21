@@ -8,8 +8,8 @@ export type FinanceSlaEntry = {
   rfpNumber: string;
   amount: number | string | null;
   employeeId: string | null;
-  employeeName: string;
-  employeeEmail: string;
+  employeeName: string | null;
+  employeeEmail: string | null;
   receivedAt: string | null;
   approvedAt: string;
   deadlineAt: string | null;
@@ -76,8 +76,11 @@ function departmentHeadLabel(row: FinanceSlaEntry) {
   return tier ? `Tier ${tier} · unassigned` : 'Unassigned head';
 }
 
+const reviewerName = (row: FinanceSlaEntry) =>
+  row.employeeName?.trim() || row.employeeEmail?.trim() || 'Unassigned reviewer';
+
 const employeeKey = (row: FinanceSlaEntry) =>
-  row.employeeId || row.employeeEmail.toLowerCase() || row.employeeName;
+  row.employeeId || row.employeeEmail?.trim().toLowerCase() || reviewerName(row);
 
 const SLA_PAGE_SIZE = 10;
 
@@ -97,7 +100,7 @@ export function FinanceSlaSection({
   const [page, setPage] = useState(1);
   const reviewerOptions = useMemo(
     () =>
-      [...new Map(rows.map((row) => [employeeKey(row), row.employeeName]))].sort((a, b) =>
+      [...new Map(rows.map((row) => [employeeKey(row), reviewerName(row)]))].sort((a, b) =>
         a[1].localeCompare(b[1]),
       ),
     [rows],
@@ -119,8 +122,8 @@ export function FinanceSlaSection({
       const key = employeeKey(row);
       const current = grouped.get(key) || {
         key,
-        name: row.employeeName,
-        email: row.employeeEmail,
+        name: reviewerName(row),
+        email: row.employeeEmail || '',
         within: 0,
         outside: 0,
         unmeasurable: 0,
@@ -418,7 +421,7 @@ export function FinanceSlaSection({
                       </>
                     )}
                     <td role="cell" data-label="Finance employee">
-                      <p className="font-medium">{row.employeeName}</p>
+                      <p className="font-medium">{reviewerName(row)}</p>
                       {row.employeeEmail && (
                         <p className="sla-detail-secondary">{row.employeeEmail}</p>
                       )}
