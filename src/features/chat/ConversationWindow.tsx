@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ChatBackButton } from './ChatBackButton';
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
@@ -490,15 +491,8 @@ export function ConversationWindow({
       }
       aria-label={'Chat with ' + selectedConversation.title}
     >
-      <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-        <button
-          type="button"
-          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-          onClick={onDirectory}
-          aria-label="Back to conversations"
-        >
-          ‹
-        </button>
+      <div className="flex items-center gap-1.5 border-b border-slate-200 px-2 py-3 dark:border-slate-800 sm:gap-2 sm:px-3">
+        <ChatBackButton onClick={onDirectory} />
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#173f6b] text-xs font-bold text-white">
           {avatarText(selectedConversation.title)}
         </span>

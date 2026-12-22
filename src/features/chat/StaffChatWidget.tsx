@@ -8,8 +8,11 @@ import {
   openChatWindow,
   parseChatInsert,
   pushChatNotification,
+  visibleChatWindows,
+  type ChatView,
   type ChatInsert,
 } from '../../../shared/chat-behavior';
+import { ChatBackButton } from './ChatBackButton';
 import { ConversationWindow } from './ConversationWindow';
 import { ChatNotificationToast } from './ChatNotificationToast';
 import { avatarText, formatTime } from './chat-display';
@@ -48,7 +51,7 @@ export function StaffChatWidget() {
 function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; fullName: string }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [directoryOpen, setDirectoryOpen] = useState(true);
+  const [view, setView] = useState<ChatView>('inbox');
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
@@ -57,7 +60,6 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [notifications, setNotifications] = useState<ChatNotification[]>([]);
   const notifiedIds = useRef(new Set<string>());
   const [search, setSearch] = useState('');
-  const [showNewChat, setShowNewChat] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState('');
@@ -276,8 +278,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     setNotifications((current) =>
       current.filter((item) => item.conversationId !== conversation.id),
     );
-    setDirectoryOpen(false);
-    setShowNewChat(false);
+    setView('conversation');
     setOpen(true);
     setPinned(true);
     setError('');
@@ -299,13 +300,13 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       setError(cause instanceof Error ? cause.message : 'Conversation could not open.');
       setOpen(true);
       setPinned(true);
-      setDirectoryOpen(true);
+      setView('inbox');
     }
   };
 
   const closeConversation = (id: string) => {
     setOpenChats((current) => current.filter((chat) => chat.id !== id));
-    if (openChats.length === 1) setDirectoryOpen(true);
+    setView(view === 'both' && openChats.length > 1 ? 'conversation' : 'inbox');
   };
 
   const startConversation = async (participantIds = selectedPeople) => {
@@ -319,7 +320,6 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
       });
       selectConversation(result.conversation);
       void loadConversations().catch(() => {});
-      setShowNewChat(false);
       setSelectedPeople([]);
       setPeopleSearch('');
       setGroupTitle('');
@@ -330,11 +330,17 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     }
   };
 
-  const showDirectory = directoryOpen || !openChats.length;
+  const newChatButton = useRef<HTMLButtonElement>(null);
+  const showConversations = () => {
+    setView('inbox');
+    requestAnimationFrame(() => newChatButton.current?.focus({ preventScroll: true }));
+  };
+
+  const showDirectory = view === 'inbox' || view === 'new';
   const panelWidth = Math.min(400, Math.max(0, viewportWidth - 32));
   const panelCount = Math.max(1, Math.floor((viewportWidth - 20) / (panelWidth + 12)));
-  const visibleChats = openChats.slice(-Math.max(1, panelCount - Number(showDirectory)));
-  const displayedChats = showDirectory && panelCount === 1 ? [] : visibleChats;
+  const displayedChats = visibleChatWindows(openChats, view, panelCount);
+  const canShowBoth = openChats.length > 1 && panelCount > 1;
 
   return (
     <>
@@ -351,17 +357,10 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
               className="staff-chat-panel flex shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
               aria-label="Staff Messenger"
             >
-              {showNewChat ? (
+              {view === 'new' ? (
                 <>
                   <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                    <button
-                      type="button"
-                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      onClick={() => setShowNewChat(false)}
-                      aria-label="Back to conversations"
-                    >
-                      ‹
-                    </button>
+                    <ChatBackButton onClick={showConversations} />
                     <div className="min-w-0 flex-1">
                       <h3 className="font-semibold text-slate-900 dark:text-white">New message</h3>
                       <p className="text-xs text-slate-500">
@@ -484,9 +483,9 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
                         void loadPeople().catch(() =>
                           setError('Could not refresh the staff list.'),
                         );
-                        setShowNewChat(true);
-                        setDirectoryOpen(true);
+                        setView('new');
                       }}
+                      ref={newChatButton}
                       aria-label="New conversation"
                       title="New conversation"
                     >
@@ -569,13 +568,13 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
                   {error}
                 </p>
               )}
-              {openChats.length > 0 && (
+              {view === 'inbox' && openChats.length > 0 && (
                 <button
                   type="button"
                   className="border-t border-slate-200 p-2 text-xs font-semibold text-blue-700 dark:border-slate-800 dark:text-blue-300"
-                  onClick={() => setDirectoryOpen(false)}
+                  onClick={() => setView(canShowBoth ? 'both' : 'conversation')}
                 >
-                  Back to open chats
+                  {canShowBoth ? 'Show both chats' : 'Resume chat'}
                 </button>
               )}
             </section>
@@ -589,10 +588,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
               visible={open && displayedChats.some((item) => item.id === chat.id)}
               refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
               subscribeToMessages={subscribeToMessages}
-              onDirectory={() => {
-                setDirectoryOpen(true);
-                setShowNewChat(false);
-              }}
+              onDirectory={showConversations}
               onClose={() => closeConversation(chat.id)}
               onRead={markRead}
               onUpdate={refreshConversation}

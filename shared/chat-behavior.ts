@@ -3,6 +3,14 @@ export function openChatWindow<T extends { id: string }>(current: T[], next: T):
   return [...current.filter((chat) => chat.id !== next.id), next].slice(-2);
 }
 
+export type ChatView = 'inbox' | 'new' | 'conversation' | 'both';
+
+/** Keep drafts mounted, but never show a conversation beside the inbox. */
+export function visibleChatWindows<T>(chats: T[], view: ChatView, panelCount: number): T[] {
+  if (view === 'inbox' || view === 'new') return [];
+  return chats.slice(view === 'both' && panelCount >= 2 ? -2 : -1);
+}
+
 /** Merge server history and realtime refreshes without duplicating or reordering messages. */
 export function mergeChatHistory<
   T extends { id: string; createdAt: string; unsentAt?: string | null },

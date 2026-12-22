@@ -8,6 +8,7 @@ import {
   parseChatInsert,
   pushChatNotification,
   redactChatMessage,
+  visibleChatWindows,
 } from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -360,6 +361,17 @@ test('staff messenger keeps two independent conversation windows in activity ord
   assert.deepEqual(openChatWindow([], first), [first]);
   assert.deepEqual(openChatWindow([first, second], first), [second, first]);
   assert.deepEqual(openChatWindow([first, second], third), [second, third]);
+});
+
+test('chat Back shows only the inbox and keeps both drafts available', () => {
+  const chats = [{ id: 'first' }, { id: 'second' }];
+  for (const panels of [1, 2, 3]) {
+    assert.deepEqual(visibleChatWindows(chats, 'inbox', panels), []);
+    assert.deepEqual(visibleChatWindows(chats, 'new', panels), []);
+    assert.deepEqual(visibleChatWindows(chats, 'conversation', panels), [{ id: 'second' }]);
+    assert.deepEqual(visibleChatWindows(chats, 'both', panels), panels < 2 ? [chats[1]] : chats);
+    assert.equal(chats.length, 2);
+  }
 });
 
 test('staff messenger history deduplicates refreshes and retains chronological order', () => {
