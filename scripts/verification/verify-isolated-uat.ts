@@ -418,6 +418,11 @@ try {
     status: 201,
   });
   const chat = 'chat/conversations/' + conversation.id;
+  await api(chat + '/messages', {
+    session: it.session,
+    body: { clientMessageId: crypto.randomUUID(), body: 'Not a member' },
+    status: 404,
+  });
   const messageId = crypto.randomUUID();
   const file = Buffer.from('Isolated UAT chat attachment', 'utf8');
   const storagePath = department.id + '/' + crypto.randomUUID() + '/uat.txt';
@@ -489,6 +494,20 @@ try {
   assert.deepEqual(after.messages.find((message) => message.id === messageId)?.attachments, []);
   await api(attachment + '?mode=download', { session: finance.session, status: 404 });
   pass('Realtime message INSERT and UPDATE, file download, sender-only unsend and membership');
+
+  const textId = crypto.randomUUID();
+  const sendText = () =>
+    api(chat + '/messages', {
+      session: department.session,
+      body: { clientMessageId: textId, body: 'Text delivery test' },
+      status: 201,
+    });
+  const textEvent = await expectRealtime(finance, conversation.id, 'INSERT', textId, sendText);
+  assert.equal(textEvent.body, 'Text delivery test');
+  await sendText();
+  const received = await api<MessageHistory>(chat + '/messages', { session: finance.session });
+  assert.equal(received.messages.filter((item) => item.id === textId).length, 1);
+  pass('Text-only sends require membership and reach the recipient once on retry');
 
   completed = true;
 } finally {

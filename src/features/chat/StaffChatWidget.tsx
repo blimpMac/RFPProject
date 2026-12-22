@@ -57,6 +57,22 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   const [onlineCount, setOnlineCount] = useState(0);
   const [openChats, setOpenChats] = useState<ChatConversation[]>([]);
+  // Keep in-flight deliveries and failed retries alive when a third chat is opened.
+  const [held, setHeld] = useState<
+    Record<string, { chat: ChatConversation; status: 'sending' | 'failed' }>
+  >({});
+  const onOutboxChange = useCallback(
+    (chat: ChatConversation, status: 'sending' | 'failed' | null) => {
+      setHeld((current) => {
+        if ((current[chat.id]?.status ?? null) === status) return current;
+        const next = { ...current };
+        if (status) next[chat.id] = { chat, status };
+        else delete next[chat.id];
+        return next;
+      });
+    },
+    [],
+  );
   const [notifications, setNotifications] = useState<ChatNotification[]>([]);
   const notifiedIds = useRef(new Set<string>());
   const [search, setSearch] = useState('');
@@ -136,10 +152,26 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
     };
   }, []);
 
+  // Coalesce the POST, database event and private-channel signals for the same send.
+  // Realtime message bodies are rendered directly before this background refresh.
+  const dirtyChats = useRef(new Set<string>());
+  const refreshTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(refreshTimer.current), []);
   const refreshConversation = useCallback(
     (id: string) => {
-      setRefreshVersions((current) => ({ ...current, [id]: (current[id] || 0) + 1 }));
-      void loadConversations().catch(() => {});
+      dirtyChats.current.add(id);
+      if (refreshTimer.current !== undefined) return;
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = undefined;
+        const ids = [...dirtyChats.current];
+        dirtyChats.current.clear();
+        setRefreshVersions((current) => {
+          const next = { ...current };
+          for (const chatId of ids) next[chatId] = (next[chatId] || 0) + 1;
+          return next;
+        });
+        void loadConversations().catch(() => {});
+      }, 100);
     },
     [loadConversations],
   );
@@ -339,6 +371,12 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
   const showDirectory = view === 'inbox' || view === 'new';
   const panelWidth = Math.min(400, Math.max(0, viewportWidth - 32));
   const panelCount = Math.max(1, Math.floor((viewportWidth - 20) / (panelWidth + 12)));
+  const mountedChats = [
+    ...openChats,
+    ...Object.values(held)
+      .map((item) => item.chat)
+      .filter((chat) => !openChats.some((item) => item.id === chat.id)),
+  ];
   const displayedChats = visibleChatWindows(openChats, view, panelCount);
   const canShowBoth = openChats.length > 1 && panelCount > 1;
 
@@ -540,7 +578,11 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
                             </span>
                             <span className="mt-1 flex items-center justify-between gap-2">
                               <span className="truncate text-xs text-slate-500">
-                                {conversation.lastMessage}
+                                {held[conversation.id]?.status === 'failed'
+                                  ? 'Message unconfirmed · Retry'
+                                  : held[conversation.id]
+                                    ? 'Sending…'
+                                    : conversation.lastMessage}
                               </span>
                               {conversation.unreadCount > 0 && (
                                 <span className="grid h-5 min-w-5 place-items-center rounded-full bg-blue-700 px-1 text-[10px] font-bold text-white">
@@ -579,7 +621,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
               )}
             </section>
           )}
-          {openChats.map((chat) => (
+          {mountedChats.map((chat) => (
             <ConversationWindow
               key={chat.id}
               selectedConversation={conversations.find((item) => item.id === chat.id) || chat}
@@ -592,6 +634,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
               onClose={() => closeConversation(chat.id)}
               onRead={markRead}
               onUpdate={refreshConversation}
+              onOutboxChange={onOutboxChange}
             />
           ))}
         </div>

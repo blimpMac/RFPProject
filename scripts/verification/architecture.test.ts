@@ -9,6 +9,7 @@ import {
   pushChatNotification,
   redactChatMessage,
   visibleChatWindows,
+  withPendingMessages,
 } from '../../shared/chat-behavior.js';
 
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -16,6 +17,7 @@ const lineCount = (path: string) => read(path).split(/\r?\n/).length;
 const readChatWidget = () =>
   [
     'src/features/chat/StaffChatWidget.tsx',
+    'src/features/chat/chat-delivery.ts',
     'src/features/chat/ConversationWindow.tsx',
     'src/features/chat/ChatNotificationToast.tsx',
   ]
@@ -372,6 +374,20 @@ test('chat Back shows only the inbox and keeps both drafts available', () => {
     assert.deepEqual(visibleChatWindows(chats, 'both', panels), panels < 2 ? [chats[1]] : chats);
     assert.equal(chats.length, 2);
   }
+});
+
+test('pending sends stay ordered and realtime confirmations replace their local copies', () => {
+  const saved = { id: 'saved', body: 'old' };
+  const first = { id: 'one', body: 'first' };
+  const second = { id: 'two', body: 'second' };
+  const confirmed = { id: 'one', body: 'confirmed' };
+  assert.deepEqual(withPendingMessages([saved], [first, second]), [saved, first, second]);
+  assert.deepEqual(withPendingMessages([saved, confirmed], [first, second]), [
+    saved,
+    confirmed,
+    second,
+  ]);
+  assert.deepEqual(withPendingMessages([confirmed, second], [first, second]), [confirmed, second]);
 });
 
 test('staff messenger history deduplicates refreshes and retains chronological order', () => {

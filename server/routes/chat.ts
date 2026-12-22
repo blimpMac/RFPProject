@@ -437,8 +437,8 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     segments[3] === 'messages'
   ) {
     const conversationId = z.uuid().parse(segments[2]);
-    await assertConversationMember(db, conversationId, staff.user.id);
     if (event.httpMethod === 'GET') {
+      await assertConversationMember(db, conversationId, staff.user.id);
       const input = z
         .object({
           before: z.string().datetime({ offset: true }).optional(),
@@ -571,6 +571,9 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
     const totalBytes = input.attachments.reduce((sum, attachment) => sum + attachment.sizeBytes, 0);
     if (totalBytes > STAFF_CHAT_MAX_TOTAL_BYTES)
       throw new HttpError(400, 'The combined attachments exceed the 50 MB message limit.');
+    // The send transaction locks and checks membership before inserting.
+    // Check before storage access too when files need verification.
+    if (input.attachments.length) await assertConversationMember(db, conversationId, staff.user.id);
     const verifiedAttachments = await Promise.all(
       input.attachments.map((attachment) =>
         verifyUploadedAttachment(db, staff.user.id, attachment),
@@ -587,6 +590,7 @@ export const handleChatRoutes: RouteHandler = async ({ event, route, db }) => {
       p_code_language: input.messageType === 'code' ? input.codeLanguage || null : null,
       p_files: verifiedAttachments,
     });
+    if (result.error?.code === '42501') throw new HttpError(404, 'Conversation not found.');
     if (result.error?.code === '23505')
       throw new HttpError(409, 'This message or file was already sent.');
     if (result.error) throw result.error;

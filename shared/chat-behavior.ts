@@ -11,6 +11,12 @@ export function visibleChatWindows<T>(chats: T[], view: ChatView, panelCount: nu
   return chats.slice(view === 'both' && panelCount >= 2 ? -2 : -1);
 }
 
+// Show local sends immediately, in input order, even if the device clock is behind.
+export function withPendingMessages<T extends { id: string }>(confirmed: T[], pending: T[]): T[] {
+  const ids = new Set(confirmed.map((message) => message.id));
+  return [...confirmed, ...pending.filter((message) => !ids.has(message.id))];
+}
+
 /** Merge server history and realtime refreshes without duplicating or reordering messages. */
 export function mergeChatHistory<
   T extends { id: string; createdAt: string; unsentAt?: string | null },

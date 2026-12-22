@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   Code2,
   Eye,
@@ -11,20 +11,19 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { prepareDelivery, type Outgoing } from './chat-delivery';
 import { ChatBackButton } from './ChatBackButton';
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 import {
   mergeChatHistory,
+  withPendingMessages,
   redactChatMessage,
   type ChatInsert,
 } from '../../../shared/chat-behavior';
 import {
-  chatUploadMimeType,
   isAllowedChatFileName,
-  safeChatFileName,
-  STAFF_CHAT_BUCKET as CHAT_BUCKET,
   STAFF_CHAT_MAX_FILE_BYTES as MAX_FILE_BYTES,
   STAFF_CHAT_MAX_FILES_PER_MESSAGE as MAX_FILES,
   STAFF_CHAT_MAX_TOTAL_BYTES as MAX_TOTAL_BYTES,
@@ -48,6 +47,7 @@ type ConversationWindowProps = {
   onClose: () => void;
   onRead: (conversationId: string, messageId: string) => Promise<void>;
   onUpdate: (conversationId: string) => void;
+  onOutboxChange: (chat: ChatConversation, status: 'sending' | 'failed' | null) => void;
 };
 
 export function ConversationWindow({
@@ -61,9 +61,15 @@ export function ConversationWindow({
   onClose,
   onRead,
   onUpdate,
+  onOutboxChange,
 }: ConversationWindowProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [pendingMessage, setPendingMessage] = useState<ChatMessage | null>(null);
+  const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const deliveryQueue = useRef(Promise.resolve());
+  const status = outbox.some((item) => item.error) ? 'failed' : outbox.length ? 'sending' : null;
+  useEffect(() => {
+    onOutboxChange(selectedConversation, status);
+  }, [onOutboxChange, selectedConversation, status]);
   const [selecting, setSelecting] = useState(false);
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [unsending, setUnsending] = useState(false);
@@ -77,7 +83,6 @@ export function ConversationWindow({
   const [codeLanguage, setCodeLanguage] = useState('typescript');
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [typingName, setTypingName] = useState('');
@@ -92,7 +97,6 @@ export function ConversationWindow({
   const remoteTypingTimerRef = useRef<number | null>(null);
   const lastTypingRef = useRef(0);
   const lastReadMessageRef = useRef('');
-  const sendingRef = useRef(false);
   const conversationId = selectedConversation.id;
 
   useEffect(
@@ -284,24 +288,32 @@ export function ConversationWindow({
     return () => window.clearTimeout(timer);
   }, [newMessageIds]);
 
+  const confirmed = useMemo(
+    () => mergeChatHistory<ChatMessage>(liveMessages, messages),
+    [liveMessages, messages],
+  );
+  // A realtime echo can arrive before the POST completes, even if its response is lost.
+  useEffect(() => {
+    const ids = new Set(confirmed.map((item) => item.id));
+    setOutbox((current) =>
+      current.some((job) => ids.has(job.message.id))
+        ? current.filter((job) => !ids.has(job.message.id))
+        : current,
+    );
+  }, [confirmed]);
+  const pending = useMemo(() => new Map(outbox.map((job) => [job.message.id, job])), [outbox]);
   const displayedMessages = useMemo(
     () =>
-      mergeChatHistory(
-        pendingMessage ? [pendingMessage] : [],
-        mergeChatHistory<ChatMessage>(liveMessages, messages),
+      withPendingMessages(
+        confirmed,
+        outbox.map((job) => job.message),
       ),
-    [liveMessages, messages, pendingMessage],
+    [confirmed, outbox],
   );
   const latestId = displayedMessages[displayedMessages.length - 1]?.id;
-  useEffect(() => {
-    if (!visible || searching) return;
-    const frame = window.requestAnimationFrame(() => {
-      messageListRef.current?.scrollTo({
-        top: messageListRef.current.scrollHeight,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
+  useLayoutEffect(() => {
+    const list = messageListRef.current;
+    if (visible && !searching && list) list.scrollTop = list.scrollHeight;
   }, [latestId, searching, typingName, visible]);
 
   const visibleMessages = useMemo(() => {
@@ -320,7 +332,7 @@ export function ConversationWindow({
       selectedMessageIds.includes(message.id) &&
       message.senderId === currentUserId &&
       !message.unsentAt &&
-      pendingMessage?.id !== message.id,
+      !pending.has(message.id),
   );
 
   const unsendSelected = async () => {
@@ -356,7 +368,7 @@ export function ConversationWindow({
   };
 
   const receiptLabel = (message: ChatMessage) => {
-    if (pendingMessage?.id === message.id) return 'Sending…';
+    if (pending.has(message.id)) return pending.get(message.id)?.error ? 'Unconfirmed' : 'Sending…';
     const receipts = Object.values(selectedConversation.readReceipts || {});
     const seen = receipts.filter(
       (value) => Date.parse(value) >= Date.parse(message.createdAt),
@@ -389,11 +401,41 @@ export function ConversationWindow({
     setFiles(combined);
   };
 
-  const sendMessage = async () => {
-    if (sendingRef.current) return;
+  const dismiss = (id: string) =>
+    setOutbox((current) => current.filter((item) => item.message.id !== id));
+
+  const enqueue = (job: Outgoing) => {
+    const id = job.message.id;
+    const next = { ...job, error: undefined };
+    setOutbox((current) => [...current.filter((item) => item.message.id !== id), next]);
+    // Serialize persistence per conversation without blocking the next keystroke.
+    deliveryQueue.current = deliveryQueue.current.then(async () => {
+      try {
+        const saved = await job.deliver();
+        setMessages((current) => mergeChatHistory([saved], current));
+        dismiss(id);
+        void typingChannelRef.current?.send({
+          type: 'broadcast',
+          event: 'message-ready',
+          payload: {},
+        });
+      } catch (cause) {
+        const reason =
+          cause instanceof Error && cause.message ? cause.message : 'Could not confirm delivery.';
+        setOutbox((current) =>
+          current.map((item) => (item.message.id === id ? { ...item, error: reason } : item)),
+        );
+      }
+      onUpdate(conversationId);
+    });
+  };
+
+  const sendMessage = () => {
     if (!body.trim() && !files.length) return;
-    sendingRef.current = true;
-    setSending(true);
+    if (codeMode && !body.trim()) {
+      setError('Enter a code snippet before sending.');
+      return;
+    }
     setError('');
     const optimistic: ChatMessage = {
       id: crypto.randomUUID(),
@@ -406,81 +448,13 @@ export function ConversationWindow({
       createdAt: new Date().toISOString(),
       attachments: [],
     };
-    setPendingMessage(optimistic);
-    setNewMessageIds((current) => [...current, optimistic.id]);
+    enqueue(prepareDelivery(optimistic, files, currentUserId));
+    setBody('');
+    setFiles([]);
+    setCodeMode(false);
+    setSearching(false);
     broadcastTyping(false);
-    const uploadedPaths: string[] = [];
-    let posting = false;
-    try {
-      const attachments: Array<{
-        storagePath: string;
-        fileName: string;
-        mimeType: string;
-        sizeBytes: number;
-      }> = [];
-      for (const file of files) {
-        const name = safeChatFileName(file.name);
-        const mimeType = chatUploadMimeType(file.name, file.type);
-        const path = currentUserId + '/' + crypto.randomUUID() + '/' + name;
-        const uploaded = await supabase.storage.from(CHAT_BUCKET).upload(path, file, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: mimeType,
-        });
-        if (uploaded.error) throw uploaded.error;
-        uploadedPaths.push(path);
-        attachments.push({ storagePath: path, fileName: name, mimeType, sizeBytes: file.size });
-      }
-      posting = true;
-      const submit = () =>
-        post<{ messageId: string; createdAt: string }>(
-          'chat/conversations/' + selectedConversation.id + '/messages',
-          {
-            clientMessageId: optimistic.id,
-            body,
-            messageType: codeMode ? 'code' : 'text',
-            codeLanguage: codeMode ? codeLanguage : undefined,
-            attachments,
-          },
-        );
-
-      // Retry a network interruption once using the same ID and uploaded files.
-      const response = await submit().catch((cause: unknown) => {
-        if (cause instanceof TypeError && navigator.onLine) return submit();
-        throw cause;
-      });
-      const confirmed = { ...optimistic, id: response.messageId, createdAt: response.createdAt };
-      setMessages((current) => mergeChatHistory([confirmed], current));
-      setPendingMessage(null);
-      void typingChannelRef.current?.send({
-        type: 'broadcast',
-        event: 'message-ready',
-        payload: {},
-      });
-      broadcastTyping(false);
-      setBody('');
-      setFiles([]);
-      setCodeMode(false);
-      onUpdate(selectedConversation.id);
-    } catch (cause) {
-      // A lost HTTP response can still mean the transaction committed.
-      if (posting) onUpdate(conversationId);
-      if (!posting && uploadedPaths.length) {
-        await supabase.storage
-          .from(CHAT_BUCKET)
-          .remove(uploadedPaths)
-          .catch(() => undefined);
-      }
-      setError(cause instanceof Error ? cause.message : 'The message could not be sent.');
-    } finally {
-      setPendingMessage(null);
-      sendingRef.current = false;
-      setSending(false);
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body)
-          composerRef.current?.focus({ preventScroll: true });
-      });
-    }
+    composerRef.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -533,7 +507,7 @@ export function ConversationWindow({
           type="button"
           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           onClick={onClose}
-          disabled={sending || unsending}
+          disabled={outbox.length > 0 || unsending}
           title="Close conversation"
           aria-label="Close conversation"
         >
@@ -574,6 +548,7 @@ export function ConversationWindow({
         ) : null}
         {visibleMessages.map((message) => {
           const own = message.senderId === currentUserId;
+          const outgoing = pending.get(message.id);
           if (message.unsentAt) {
             return (
               <div key={message.id} className={'flex ' + (own ? 'justify-end' : 'justify-start')}>
@@ -583,11 +558,11 @@ export function ConversationWindow({
               </div>
             );
           }
-          const selectable = selecting && own && pendingMessage?.id !== message.id;
+          const selectable = selecting && own && !pending.has(message.id);
           return (
             <div
               key={message.id}
-              data-new-message={newMessageIds.includes(message.id) && !searching}
+              data-new-message={!own && newMessageIds.includes(message.id) && !searching}
               className={
                 'staff-chat-message flex items-center gap-2 ' +
                 (own ? 'justify-end' : 'justify-start')
@@ -642,13 +617,14 @@ export function ConversationWindow({
                       {message.body}
                     </p>
                   ))}
-                {!message.body && !message.attachments.length && (
-                  <p className="text-sm opacity-75">
-                    {pendingMessage?.id === message.id
-                      ? 'Sending attachment…'
-                      : 'Loading attachment…'}
-                  </p>
+                {!message.body && !message.attachments.length && !outgoing && (
+                  <p className="text-sm opacity-75">Loading attachment…</p>
                 )}
+                {outgoing?.fileNames.map((name, index) => (
+                  <p key={index} className="text-xs [overflow-wrap:anywhere]">
+                    {name}
+                  </p>
+                ))}
                 {message.attachments.map((attachment) => (
                   <div key={attachment.id} className="mt-2">
                     {attachment.kind === 'image' && attachment.url ? (
@@ -698,6 +674,27 @@ export function ConversationWindow({
                   {formatTime(message.createdAt)}
                   {own && <span className="ml-2">{receiptLabel(message)}</span>}
                 </p>
+                {outgoing?.error && (
+                  <div role="alert" className="mt-1 text-xs [overflow-wrap:anywhere]">
+                    <p>{outgoing.error}</p>
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        className="focus-ring min-h-10 font-semibold underline"
+                        onClick={() => enqueue(outgoing)}
+                      >
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        className="focus-ring min-h-10 underline"
+                        onClick={() => dismiss(message.id)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -742,7 +739,7 @@ export function ConversationWindow({
                   onClick={() =>
                     setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
                   }
-                  disabled={sending}
+
                   aria-label={'Remove ' + file.name}
                 >
                   <X size={12} />
@@ -756,7 +753,7 @@ export function ConversationWindow({
             <Code2 size={15} className="text-slate-500" />
             <input
               className="input !min-h-8 !py-1 text-xs"
-              disabled={sending}
+
               maxLength={40}
               value={codeLanguage}
               onChange={(event) => setCodeLanguage(event.target.value)}
@@ -765,7 +762,7 @@ export function ConversationWindow({
             <button
               type="button"
               className="text-xs text-slate-500 underline"
-              disabled={sending}
+
               onClick={() => setCodeMode(false)}
             >
               Cancel code
@@ -778,7 +775,7 @@ export function ConversationWindow({
           className="input min-h-20 resize-none text-sm"
           placeholder={codeMode ? 'Paste your code snippet…' : 'Write a message…'}
           value={body}
-          disabled={sending}
+
           onChange={(event) => {
             const nextBody = event.target.value;
             setBody(nextBody);
@@ -787,7 +784,7 @@ export function ConversationWindow({
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              void sendMessage();
+              if (!event.repeat) sendMessage();
             }
           }}
         />
@@ -799,13 +796,13 @@ export function ConversationWindow({
               multiple
               className="hidden"
               accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip,.js,.jsx,.ts,.tsx,.json,.py,.sql,.html,.css,.sh,.yaml,.yml,.xml,.java,.c,.cpp,.h,.go,.rs,.php,.rb,.swift,.kt,.dart"
-              disabled={sending}
+
               onChange={selectFiles}
             />
             <button
               type="button"
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              disabled={sending}
+
               onClick={() => fileInputRef.current?.click()}
               title="Attach images and files"
               aria-label="Attach images and files"
@@ -818,7 +815,7 @@ export function ConversationWindow({
                 'rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800 ' +
                 (codeMode ? 'text-blue-700' : 'text-slate-500')
               }
-              disabled={sending}
+
               onClick={() => setCodeMode((value) => !value)}
               title="Send code snippet"
               aria-label="Send code snippet"
@@ -832,10 +829,10 @@ export function ConversationWindow({
           <button
             type="button"
             className="staff-chat-send btn btn-primary !min-h-10 !px-4"
-            disabled={sending || (!body.trim() && !files.length)}
-            onClick={() => void sendMessage()}
+            disabled={!body.trim() && !files.length}
+            onClick={sendMessage}
           >
-            {sending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}
+            <Send size={16} />
             Send
           </button>
         </div>
