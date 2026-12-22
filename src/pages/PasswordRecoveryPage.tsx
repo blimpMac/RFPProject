@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { Button, Spinner } from '../components/ui';
-import { supabase } from '../lib/supabase';
+import { invitationUserId, supabase } from '../lib/supabase';
 
 type RecoveryVerificationResult = { ok: true } | { ok: false; message: string };
 
@@ -269,6 +269,17 @@ export function PasswordResetPage() {
       };
     }
 
+    if (invitationUserId) {
+      void invitationUserId.then((userId) => {
+        if (!active) return;
+        setRecoveryStatus(userId ? 'ready' : 'invalid');
+        window.history.replaceState({}, document.title, '/reset-password');
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     const recoveryMarker =
       params.has('code') || params.get('type') === 'recovery' || hash.get('type') === 'recovery';
 
@@ -324,6 +335,14 @@ export function PasswordResetPage() {
     setBusy(true);
     setError('');
     try {
+      if (invitationUserId) {
+        const expected = await invitationUserId;
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !expected || data.session?.user.id !== expected) {
+          setRecoveryStatus('invalid');
+          return;
+        }
+      }
       const { error: authError } = await supabase.auth.updateUser({ password });
       if (authError) throw authError;
       // Password update is the success criterion. A local sign-out failure must
@@ -347,12 +366,22 @@ export function PasswordResetPage() {
 
   return (
     <RecoveryLayout
-      eyebrow="PASSWORD RECOVERY"
-      title={recoveryStatus === 'invalid' ? 'Recovery link expired' : 'Create a new password'}
-      description={
+      eyebrow={invitationUserId ? 'STAFF INVITATION' : 'PASSWORD RECOVERY'}
+      title={
         recoveryStatus === 'invalid'
-          ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
-          : 'Set a new password to restore access to your RFP Monitoring System account.'
+          ? invitationUserId
+            ? 'Invitation unavailable'
+            : 'Recovery link expired'
+          : 'Create a new password'
+      }
+      description={
+        invitationUserId
+          ? recoveryStatus === 'invalid'
+            ? 'Ask your administrator for a new invitation.'
+            : 'Set a password to finish setting up your RFP staff account.'
+          : recoveryStatus === 'invalid'
+            ? 'This link is invalid, expired, or already used. Request a new password reset email to continue.'
+            : 'Set a new password to restore access to your RFP Monitoring System account.'
       }
     >
       {recoveryStatus === 'checking' ? (
@@ -368,8 +397,10 @@ export function PasswordResetPage() {
             className="rounded-xl border border-[#8b5b32] bg-[#3a291b] p-4 text-sm leading-6 text-[#ffe2bd]"
             role="alert"
           >
-            {verificationError ||
-              'This password reset link cannot be used. Recovery links are single-use and expire. Request a new one to continue.'}
+            {invitationUserId
+              ? 'This invitation is invalid, expired or already used.'
+              : verificationError ||
+                'This password reset link cannot be used. Recovery links are single-use and expire. Request a new one to continue.'}
           </p>
           <Link
             to="/admin/forgot-password"
