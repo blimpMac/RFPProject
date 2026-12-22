@@ -1,4 +1,12 @@
-import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
 import {
   Code2,
   Eye,
@@ -18,6 +26,7 @@ import { get, post } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 import {
   mergeChatHistory,
+  parseChatInsert,
   withPendingMessages,
   redactChatMessage,
   type ChatInsert,
@@ -42,6 +51,7 @@ type ConversationWindowProps = {
   fullName: string;
   visible: boolean;
   refreshVersion: number;
+  realtimeConnected: boolean;
   subscribeToMessages: (id: string, receive: (row: ChatInsert) => void) => () => void;
   onDirectory: () => void;
   onClose: () => void;
@@ -56,6 +66,7 @@ export function ConversationWindow({
   fullName,
   visible,
   refreshVersion,
+  realtimeConnected,
   subscribeToMessages,
   onDirectory,
   onClose,
@@ -99,36 +110,83 @@ export function ConversationWindow({
   const lastReadMessageRef = useRef('');
   const conversationId = selectedConversation.id;
 
-  useEffect(
-    () =>
-      subscribeToMessages(conversationId, (row) => {
-        const senderName =
-          row.senderId === currentUserId
-            ? fullName
-            : selectedConversation.participants.find((person) => person.id === row.senderId)
-                ?.fullName || 'Staff member';
-        const message = { ...row, senderName, attachments: [], sequence: ++liveSequence.current };
-        if (row.unsentAt) {
-          const removed = redactChatMessage(message, row.unsentAt);
-          setMessages((current) => mergeChatHistory(current, [removed]));
-          setLiveMessages((current) => current.filter((item) => item.id !== row.id));
-          setSelectedMessageIds((current) => current.filter((id) => id !== row.id));
-          return;
-        }
-        setLiveMessages((current) => mergeChatHistory(current, [message]));
-        if (!knownMessageIdsRef.current?.has(row.id)) {
-          setNewMessageIds((current) => [...current, row.id]);
-          knownMessageIdsRef.current = new Set([...(knownMessageIdsRef.current || []), row.id]);
-        }
-      }),
-    [
-      conversationId,
-      currentUserId,
-      fullName,
-      selectedConversation.participants,
-      subscribeToMessages,
-    ],
+  const receive = useCallback(
+    (row: ChatInsert) => {
+      const senderName =
+        row.senderId === currentUserId
+          ? fullName
+          : selectedConversation.participants.find((person) => person.id === row.senderId)
+              ?.fullName || 'Staff member';
+      const message = { ...row, senderName, attachments: [], sequence: ++liveSequence.current };
+      if (row.unsentAt) {
+        const removed = redactChatMessage(message, row.unsentAt);
+        setMessages((current) => mergeChatHistory(current, [removed]));
+        setLiveMessages((current) => current.filter((item) => item.id !== row.id));
+        setSelectedMessageIds((current) => current.filter((id) => id !== row.id));
+        return;
+      }
+      setLiveMessages((current) => mergeChatHistory(current, [message]));
+      if (!knownMessageIdsRef.current?.has(row.id)) {
+        setNewMessageIds((current) => [...current, row.id]);
+        knownMessageIdsRef.current = new Set([...(knownMessageIdsRef.current || []), row.id]);
+      }
+    },
+    [currentUserId, fullName, selectedConversation.participants],
   );
+  useEffect(
+    () => subscribeToMessages(conversationId, receive),
+    [conversationId, receive, subscribeToMessages],
+  );
+
+  // Broadcast is a hint only. Resolve missing inserts under the same RLS policy
+  // as Realtime, never accepting message bodies or senders from another client.
+  const receiver = useRef(receive);
+  useLayoutEffect(() => {
+    receiver.current = receive;
+  }, [receive]);
+  const checkLatest = useCallback(
+    async (signal: AbortSignal) => {
+      if (signal.aborted || document.visibilityState !== 'visible') return;
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .select('id,conversation_id,sender_id,body,message_type,code_language,created_at,unsent_at')
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: false })
+        .limit(10)
+        .abortSignal(signal);
+      if (error || signal.aborted) return;
+      for (const item of (data || []).slice().reverse()) {
+        const row = parseChatInsert(item);
+        if (
+          row &&
+          row.conversationId === conversationId &&
+          !knownMessageIdsRef.current?.has(row.id)
+        )
+          receiver.current(row);
+      }
+    },
+    [conversationId],
+  );
+  useEffect(() => {
+    if (!visible || realtimeConnected) return;
+    const controller = new AbortController();
+    let busy = false;
+    const refresh = () => {
+      if (busy) return;
+      busy = true;
+      void checkLatest(controller.signal)
+        .catch(() => {})
+        .finally(() => {
+          busy = false;
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 900);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [visible, realtimeConnected, checkLatest]);
 
   useEffect(() => {
     if (!visible) return;
@@ -142,7 +200,7 @@ export function ConversationWindow({
       '/messages?limit=60' +
       (knownSince ? '&knownSince=' + encodeURIComponent(knownSince) : '');
     void get<ChatMessagesResponse>(historyPath)
-      .then(async (result) => {
+      .then((result) => {
         if (!active) return;
         setHistoryError('');
         const incoming = result.messages || [];
@@ -181,22 +239,6 @@ export function ConversationWindow({
               (message.sequence > observedSequence || !confirmedIds.has(message.id)),
           ),
         );
-        const latest = incoming[incoming.length - 1];
-        if (
-          latest &&
-          document.visibilityState === 'visible' &&
-          lastReadMessageRef.current !== latest.id
-        ) {
-          await onRead(conversationId, latest.id);
-          if (active) {
-            lastReadMessageRef.current = latest.id;
-            void typingChannelRef.current?.send({
-              type: 'broadcast',
-              event: 'seen',
-              payload: {},
-            });
-          }
-        }
       })
       .catch((cause) => {
         if (active)
@@ -208,7 +250,7 @@ export function ConversationWindow({
     return () => {
       active = false;
     };
-  }, [conversationId, onRead, refreshVersion, visible]);
+  }, [conversationId, refreshVersion, visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -235,7 +277,24 @@ export function ConversationWindow({
     });
     // A private-channel receipt is only a signal to refetch authoritative server state.
     channel.on('broadcast', { event: 'seen' }, () => onUpdate(conversationId));
-    channel.on('broadcast', { event: 'message-ready' }, () => onUpdate(conversationId));
+    const controller = new AbortController();
+    let checking = false;
+    channel.on('broadcast', { event: 'message-ready' }, ({ payload }) => {
+      if (
+        !active ||
+        (typeof payload?.id === 'string' && knownMessageIdsRef.current?.has(payload.id))
+      )
+        return;
+      if (!checking) {
+        checking = true;
+        void checkLatest(controller.signal)
+          .catch(() => {})
+          .finally(() => {
+            checking = false;
+          });
+        onUpdate(conversationId);
+      }
+    });
     void supabase.realtime
       .setAuth()
       .then(() => {
@@ -244,6 +303,7 @@ export function ConversationWindow({
       .catch(() => {});
     return () => {
       active = false;
+      controller.abort();
       if (typingIdleTimerRef.current !== null) window.clearTimeout(typingIdleTimerRef.current);
       if (remoteTypingTimerRef.current !== null) window.clearTimeout(remoteTypingTimerRef.current);
       typingIdleTimerRef.current = null;
@@ -257,7 +317,7 @@ export function ConversationWindow({
       });
       void supabase.removeChannel(channel);
     };
-  }, [conversationId, currentUserId, fullName, onUpdate, visible]);
+  }, [checkLatest, conversationId, currentUserId, fullName, onUpdate, visible]);
 
   const broadcastTyping = (isTyping: boolean) => {
     const channel = typingChannelRef.current;
@@ -301,6 +361,42 @@ export function ConversationWindow({
         : current,
     );
   }, [confirmed]);
+  // Mark only a confirmed message rendered in the visible conversation.
+  // A slow history response should not hold up receipts for realtime messages.
+  const latestConfirmedId = confirmed.at(-1)?.id;
+  useEffect(() => {
+    if (
+      !visible ||
+      searching ||
+      !latestConfirmedId ||
+      lastReadMessageRef.current === latestConfirmedId
+    )
+      return;
+    const mark = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        lastReadMessageRef.current !== latestConfirmedId
+      ) {
+        lastReadMessageRef.current = latestConfirmedId;
+        void onRead(conversationId, latestConfirmedId)
+          .then(() => {
+            if (lastReadMessageRef.current === latestConfirmedId)
+              void typingChannelRef.current?.send({
+                type: 'broadcast',
+                event: 'seen',
+                payload: {},
+              });
+          })
+          .catch(() => {
+            if (lastReadMessageRef.current === latestConfirmedId) lastReadMessageRef.current = '';
+          });
+      }
+    };
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
+  }, [conversationId, latestConfirmedId, onRead, searching, visible, refreshVersion]);
+
   const pending = useMemo(() => new Map(outbox.map((job) => [job.message.id, job])), [outbox]);
   const displayedMessages = useMemo(
     () =>
@@ -417,7 +513,7 @@ export function ConversationWindow({
         void typingChannelRef.current?.send({
           type: 'broadcast',
           event: 'message-ready',
-          payload: {},
+          payload: { id: saved.id },
         });
       } catch (cause) {
         const reason =

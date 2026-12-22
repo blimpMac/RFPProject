@@ -509,6 +509,44 @@ try {
   assert.equal(received.messages.filter((item) => item.id === textId).length, 1);
   pass('Text-only sends require membership and reach the recipient once on retry');
 
+  const fastId = crypto.randomUUID();
+  const fastInput = {
+    p_conversation_id: conversation.id,
+    p_message_id: fastId,
+    p_expected_user: department.id,
+    p_body: 'Direct authenticated text',
+    p_kind: 'text',
+    p_language: null,
+  };
+  const rpcName = 'deliver_staff_chat_text';
+  assert.ok((await publicClient().rpc(rpcName, fastInput)).error);
+  assert.ok((await it.client.rpc(rpcName, { ...fastInput, p_expected_user: it.id })).error);
+  assert.ok((await finance.client.rpc(rpcName, fastInput)).error);
+  assert.ok((await department.client.rpc(rpcName, { ...fastInput, p_body: ' ' })).error);
+  let startedAt = 0;
+  let savedAt = 0;
+  const fastSend = async () => {
+    startedAt = performance.now();
+    const result = await department.client.rpc(rpcName, fastInput);
+    if (result.error) throw result.error;
+    savedAt = performance.now();
+    assert.equal(result.data.messageId, fastId);
+  };
+  const fastEvent = await expectRealtime(finance, conversation.id, 'INSERT', fastId, fastSend);
+  const completedAt = performance.now();
+  assert.equal(fastEvent.sender_id, department.id);
+  assert.equal(fastEvent.body, fastInput.p_body);
+  console.log(
+    'Chat timing (isolated) save_ms=' +
+      Math.round(savedAt - startedAt) +
+      ' save_and_receive_ms=' +
+      Math.round(completedAt - startedAt),
+  );
+  await fastSend();
+  const checkText = await finance.client.from('chat_messages').select('id').eq('id', fastId);
+  assert.deepEqual(checkText.data, [{ id: fastId }]);
+  pass('Fast chat delivery to second account, retry deduplication and access checks');
+
   completed = true;
 } finally {
   await mkdir(outputDir, { recursive: true });

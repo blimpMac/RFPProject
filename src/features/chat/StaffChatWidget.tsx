@@ -219,6 +219,32 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
           if (!row) return;
           // The payload is from membership-filtered Postgres Changes, not client Broadcast.
           liveListeners.current.get(row.conversationId)?.(row);
+          // Avoid waiting for the full inbox lookup to show a verified insert.
+          conversationRequest.current += 1;
+          setConversations((current) => {
+            const chat = current.find((item) => item.id === row.conversationId);
+            if (
+              !chat ||
+              row.unsentAt ||
+              chat.lastMessageId === row.id ||
+              Date.parse(chat.lastMessageAt) > Date.parse(row.createdAt)
+            )
+              return current;
+            const preview =
+              row.messageType === 'code' ? 'Code snippet' : row.body.trim() || 'Attachment';
+            return [
+              {
+                ...chat,
+                lastMessage: preview.slice(0, 120),
+                lastMessageId: row.id,
+                lastMessageAt: row.createdAt,
+                lastMessageSenderId: row.senderId,
+                lastMessageUnsent: false,
+                unreadCount: chat.unreadCount + Number(row.senderId !== currentUserId),
+              },
+              ...current.filter((item) => item.id !== chat.id),
+            ];
+          });
           refreshConversation(row.conversationId);
           if (row.senderId && row.senderId !== currentUserId && !row.unsentAt) {
             notify({ id: row.id, conversationId: row.conversationId, senderId: row.senderId });
@@ -629,6 +655,7 @@ function StaffChatDock({ currentUserId, fullName }: { currentUserId: string; ful
               fullName={fullName}
               visible={open && displayedChats.some((item) => item.id === chat.id)}
               refreshVersion={(refreshVersions[chat.id] || 0) + syncVersion}
+              realtimeConnected={realtimeConnected}
               subscribeToMessages={subscribeToMessages}
               onDirectory={showConversations}
               onClose={() => closeConversation(chat.id)}

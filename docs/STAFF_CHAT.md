@@ -21,7 +21,7 @@ The server checks eligibility for every chat API request. Conversation creation 
 - Up to two independent conversation windows with separate drafts, typing and search; all panels use uniform 400 × 520 px dimensions, constrained by the viewport.
 - Narrow screens display one conversation at a time; the other window retains its draft.
 - Read cursors advance only for visible conversations after history is loaded; hidden chats retain unread counts.
-- Authenticated Realtime INSERT events render messages directly. Outgoing messages appear immediately with a Sending status and a shared client/server message ID; private message-ready signals refresh authorized attachment URLs after files are committed. Reconnect and focus refresh history; incoming messages merge by ID. A three-second fallback refresh runs while disconnected.
+- Authenticated Realtime INSERT events render messages directly. Outgoing messages appear immediately with a Sending status and a shared client/server message ID; private message-ready signals refresh authorized attachment URLs after files are committed. Reconnect and focus refresh history; incoming messages merge by ID. During a disconnect, visible chats check for recent messages every 900 ms, alongside the three-second inbox refresh.
 - Sent and seen states use the existing server-side participant read cursors.
 - One-to-one direct messages and multi-person group chats.
 - Select up to 100 of your own sent messages and choose Unsend for everyone. The server verifies ownership and replaces the body with a permanent, synchronized removal notice. New attachment preview/download requests are blocked for removed messages; previously issued links can remain valid until expiration and private historical backups remain retained.
@@ -50,8 +50,8 @@ Files are uploaded into a private `staff-chat-files` bucket under the sender's o
 Migration: `20261211000200_staff_messenger_chat.sql`
 
 - Conversation, participant and attachment metadata is server-only.
-- Authenticated browser clients receive SELECT-only access to `chat_messages` for Realtime. RLS checks active chat eligibility and conversation membership.
-- Message inserts and all metadata changes go through the authenticated server API.
+- Authenticated browser clients receive SELECT-only access to `chat_messages` for Realtime and missed-message recovery. RLS checks active chat eligibility and conversation membership.
+- Text and code use the authenticated `deliver_staff_chat_text` RPC. It verifies the current session, active staff privileges and membership, derives the sender from the session, and calls the existing transactional writer. File sends and transport fallback use the server API with the same client message ID. Private broadcasts carry only a message ID as a refresh hint. Recipients render verified database rows.
 - The chat message table is added to the `supabase_realtime` publication.
 - Typing uses private Broadcast channels with RLS policies that allow only conversation members to send or receive typing events.
 - In Supabase Dashboard → Realtime Settings, disable **Allow public access** so private-channel authorization is enforced.

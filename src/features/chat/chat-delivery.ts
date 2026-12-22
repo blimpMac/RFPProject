@@ -75,6 +75,30 @@ export function prepareDelivery(optimistic: ChatMessage, files: File[], userId: 
             attachments,
           },
         );
+      // Text/code use a single authenticated transaction. Never send storage
+      // references through this route or retry a rejected permission check.
+      if (!attachments.length) {
+        const { data, error, status } = await supabase.rpc('deliver_staff_chat_text', {
+          p_conversation_id: optimistic.conversationId,
+          p_message_id: optimistic.id,
+          p_expected_user: userId,
+          p_body: optimistic.body,
+          p_kind: optimistic.messageType,
+          p_language: optimistic.codeLanguage,
+        });
+        if (!error) {
+          if (data?.messageId !== optimistic.id || !data.createdAt)
+            throw new Error('Could not confirm delivery.');
+          return { ...optimistic, createdAt: data.createdAt };
+        }
+        // The existing API is a safe fallback for connection and deployment
+        // failures. It uses the same message ID if the first delivery committed.
+        if (status && status < 500 && error.code !== 'PGRST202') {
+          if (error.code === '42501')
+            throw new Error('Chat access unavailable. Check your session.');
+          throw new Error('Message not accepted. Check your message and try again.');
+        }
+      }
       const response = await submit().catch((cause: unknown) => {
         if (cause instanceof TypeError && navigator.onLine) return submit();
         throw cause;
