@@ -1,3 +1,4 @@
+import { splitDepartment } from '../../shared/domain/departments';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileText, Search, X } from 'lucide-react';
@@ -384,6 +385,7 @@ export function ResubmissionPage() {
                 <select
                   className="input"
                   value={form.company}
+                  disabled={Boolean(splitDepartment(request.department).company)}
                   onChange={(e) => update('company', e.target.value)}
                 >
                   {companyOptions.map((value) => (

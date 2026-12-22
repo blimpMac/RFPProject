@@ -9,6 +9,7 @@ import { get } from '../../lib/api';
 export function useAccountDirectory(enabled: boolean) {
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
+  const [financeDepartment, setFinanceDepartment] = useState('Finance');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -23,6 +24,11 @@ export function useAccountDirectory(enabled: boolean) {
       setUsers(accountResult.users);
       const submission = settingsResult.settings.find(
         (setting) => setting.key === 'submission_options',
+      );
+      setFinanceDepartment(
+        typeof submission?.value.financeDepartment === 'string'
+          ? submission.value.financeDepartment
+          : 'Finance',
       );
       setDepartments(
         Array.isArray(submission?.value.departments)
@@ -40,5 +46,5 @@ export function useAccountDirectory(enabled: boolean) {
     if (enabled) void load();
   }, [enabled, load]);
 
-  return { users, departments, loading, error, setError, load };
+  return { users, departments, financeDepartment, loading, error, setError, load };
 }

@@ -16,6 +16,7 @@ import { Button, Spinner } from '../components/ui';
 import { get, post } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import type { PublicOptions } from '../types';
+import { departmentMatchesCompany } from '../../shared/domain/departments';
 import { companies } from '../../shared/constants/companies';
 import {
   isValidSofNumber,
@@ -401,12 +402,16 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
               label="Company"
               value={form.company}
               options={[...companies]}
-              onChange={(v) => update('company', v)}
+              onChange={(company) =>
+                setForm((prev) => ({ ...prev, company, department: '', approvingHead: '' }))
+              }
             />
             <Select
               label="Department"
               value={form.department}
-              options={options.departments}
+              options={options.departments.filter((label) =>
+                departmentMatchesCompany(label, form.company),
+              )}
               onChange={(v) => update('department', v)}
             />
             <FormSection

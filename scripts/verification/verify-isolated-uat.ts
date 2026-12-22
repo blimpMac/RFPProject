@@ -114,6 +114,45 @@ try {
   const head = await createPersona('finance-head', 'UAT Finance Head', 'super_administrator');
   const it = await createPersona('it', 'UAT IT', 'it_administrator');
   pass('Five isolated dummy accounts signed in');
+  const newDepartment = { name: 'UAT Inventory', scope: 'both' };
+  await api('departments', { body: newDepartment, status: 401 });
+  for (const persona of [requestor, department, finance, it]) {
+    await api('departments', { session: persona.session, body: newDepartment, status: 403 });
+    await api('departments', {
+      session: persona.session,
+      method: 'PATCH',
+      body: { ...newDepartment, original: 'Sales' },
+      status: 403,
+    });
+  }
+  const added = await api<{ departments: string[] }>('departments', {
+    session: head.session,
+    body: newDepartment,
+    status: 201,
+  });
+  assert.deepEqual(added.departments, ['UAT Inventory - Greenlight', 'UAT Inventory - GEMCOR']);
+  await api('departments', {
+    session: head.session,
+    body: { ...newDepartment, name: 'uat inventory' },
+    status: 409,
+  });
+  const edited = await api<{ departments: string[] }>('departments', {
+    session: head.session,
+    method: 'PATCH',
+    body: { original: added.departments[0], name: 'UAT Stock', scope: 'Greenlight' },
+  });
+  assert.deepEqual(edited.departments, ['UAT Stock - Greenlight']);
+  await api('submissions/start', {
+    body: {
+      request: { ...requestData, department: added.departments[1] },
+      attachments: [],
+      idempotencyKey: crypto.randomUUID(),
+    },
+    status: 400,
+  });
+  pass(
+    'Finance Head alone adds and edits company departments, with duplicate and cross-company rejection',
+  );
 
   const cases = [
     [requestor, 'submission_received'],

@@ -3,7 +3,11 @@ export const LOGISTICS_APPROVAL_CEILING = 30_000;
 
 export function isLogisticsDepartment(department: string) {
   return ['logistics', 'greenlightlogistics', 'greenmetallogistics'].includes(
-    department.trim().toLowerCase().replace(/[\s-]+/gu, ''),
+    department
+      .trim()
+      .replace(/ - (Greenlight|GEMCOR)$/iu, '')
+      .toLowerCase()
+      .replace(/[\s-]+/gu, ''),
   );
 }
 

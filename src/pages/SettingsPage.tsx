@@ -4,6 +4,7 @@ import { Navigate } from 'react-router-dom';
 import type { StaffUser } from '../../shared/contracts/accounts';
 import { useAuth } from '../components/AuthProvider';
 import { Button, Spinner } from '../components/ui';
+import { DepartmentManager } from '../features/accounts/DepartmentManager';
 import { AccountPagination } from '../features/accounts/AccountPagination';
 import { FinanceEmailChecklist } from '../features/accounts/FinanceEmailChecklist';
 import { AccountForm, AccountRow } from '../features/accounts/AccountManagementForms';
@@ -17,7 +18,8 @@ export function SettingsPage() {
   const { roles, session } = useAuth();
   const isSuper = roles.includes('super_administrator');
   const currentUserId = session?.user.id;
-  const { users, departments, loading, error, setError, load } = useAccountDirectory(isSuper);
+  const { users, departments, financeDepartment, loading, error, setError, load } =
+    useAccountDirectory(isSuper);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [accessFilter, setAccessFilter] = useState<AccessFilter>('all');
@@ -97,10 +99,21 @@ export function SettingsPage() {
             <h1>Account Management</h1>
             <p>Manage staff access, department ownership, and Finance assignments.</p>
           </div>
-          <Button onClick={() => setAccount('new')}>
-            <UserPlus size={16} />
-            Add account
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <DepartmentManager
+              departments={departments}
+              users={users}
+              financeDepartment={financeDepartment}
+              onSaved={(message) => {
+                setNotice(message);
+                void load();
+              }}
+            />
+            <Button onClick={() => setAccount('new')}>
+              <UserPlus size={16} />
+              Add account
+            </Button>
+          </div>
         </div>
         <div className="account-summary-grid" aria-label="Account summary">
           <article>
@@ -224,6 +237,7 @@ export function SettingsPage() {
           value={account}
           users={users.filter((user) => user.id !== currentUserId)}
           departments={departments}
+          financeDepartment={financeDepartment}
           onClose={() => setAccount(undefined)}
           onSaved={async () => {
             const added = account === 'new';

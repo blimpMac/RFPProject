@@ -11,7 +11,7 @@ import { accessRole } from '../../lib/staff-access.js';
 import {
   assignDepartmentHead,
   clearDepartmentHeadAssignments,
-  FINANCE_DEPARTMENT,
+  financeDepartmentName,
   resolveDepartmentHeadTarget,
 } from '../../services/account-governance.js';
 import { refreshPendingDepartmentReviews } from '../../services/workflow-notifications.js';
@@ -226,7 +226,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
               undefined,
               input.logisticsPosition,
             )
-          : FINANCE_DEPARTMENT;
+          : await financeDepartmentName(db);
       const invitedUser = await inviteStaffUser(db, {
         email,
         fullName: input.fullName,
@@ -321,7 +321,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
               input.userId,
               input.logisticsPosition,
             )
-          : FINANCE_DEPARTMENT;
+          : await financeDepartmentName(db);
       // A former reviewer must not regain stale permissions on a later role change.
       if (
         input.accessLevel !== 'staff' ||

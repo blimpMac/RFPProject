@@ -1,3 +1,9 @@
+import {
+  companyLabels,
+  departmentLabels,
+  splitDepartment,
+} from '../../shared/domain/departments.js';
+import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
 import { z } from 'zod';
 import { administrativeRoles, protectedAccountLabel } from '../domain/access.js';
 import {
@@ -7,7 +13,7 @@ import {
 } from '../email/service.js';
 import { emailTemplateKeys, renderEmailPreview } from '../email/templates.js';
 import { requireStaff } from '../lib/auth.js';
-import { HttpError, json, readJson } from '../lib/http.js';
+import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
 import { canSendCorrection, queueCorrectionLink } from '../services/correction-links.js';
 import { getApprovingHeadOverview } from '../services/approving-heads.js';
 import { refreshPendingDepartmentReviews } from '../services/workflow-notifications.js';
@@ -32,6 +38,54 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
 
   const accountResponse = await handleAccountAdministrationRoutes({ event, route, db, config });
   if (accountResponse) return accountResponse;
+
+  if (route === 'departments') {
+    ensureMethod(event, 'POST', 'PATCH');
+    const actor = await requireStaff(event, ['super_administrator']);
+    const input = z
+      .object({
+        original: z.string().min(1).max(100).optional(),
+        name: z.string().trim().min(1).max(100),
+        scope: z.enum([...companyLabels, 'both', 'shared']),
+        keep: z.enum(companyLabels).optional(),
+      })
+      .strict()
+      .parse(readJson(event));
+    const { original, name, scope, keep } = input;
+    if ((event.httpMethod === 'PATCH') !== Boolean(original))
+      throw new HttpError(400, 'Choose an existing department to edit.');
+    if (
+      !/^[\p{L}\p{N}]/u.test(name) ||
+      /[<>"\\\p{C}]/u.test(name) ||
+      splitDepartment(name.replace(/\s+/gu, ' ')).company
+    )
+      throw new HttpError(400, 'Enter the department name without the company suffix.');
+    const oldScope = splitDepartment(original || '').company;
+    if (scope === 'shared' && (!original || oldScope))
+      throw new HttpError(400, 'Select a company or create two separate departments.');
+    if (original && isLogisticsDepartment(original) !== isLogisticsDepartment(name))
+      throw new HttpError(400, 'Keep the Logistics name to preserve its two approval tiers.');
+    const labels = departmentLabels(name, scope);
+    if (labels.some((item) => item.length > 100))
+      throw new HttpError(
+        400,
+        'Shorten the department name to fit 100 characters including the company.',
+      );
+    if (scope === 'both' && original && !oldScope && !keep)
+      throw new HttpError(400, 'Select the company that keeps the current head.');
+    const primary = scope === 'both' && (oldScope ?? keep) === 'GEMCOR' ? labels[1] : labels[0];
+    const result = await db.rpc('manage_rfp_department', {
+      p_actor: actor.user.id,
+      p_original: original ?? null,
+      p_primary: primary,
+      p_secondary: labels.find((item) => item !== primary) ?? null,
+    });
+    if (result.error) {
+      if (result.error.code === 'P0001') throw new HttpError(409, result.error.message);
+      throw result.error;
+    }
+    return json(original ? 200 : 201, { ok: true, departments: labels });
+  }
 
   if (route === 'settings') {
     const settingsStaff = await requireStaff(event, administrativeRoles);

@@ -11,6 +11,15 @@ export function isFinanceDepartment(value: string | null | undefined) {
   return normalizeDepartment(value) === normalizeDepartment(FINANCE_DEPARTMENT);
 }
 
+export async function financeDepartmentName(db: DatabaseClient) {
+  const { data, error } = await db
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'submission_options')
+    .single();
+  if (error) throw error;
+  return (data?.value as { financeDepartment?: string })?.financeDepartment || FINANCE_DEPARTMENT;
+}
 export async function resolveDepartmentHeadTarget(
   db: DatabaseClient,
   department: string,
@@ -23,14 +32,18 @@ export async function resolveDepartmentHeadTarget(
     .eq('key', 'submission_options')
     .single();
   if (settings.error) throw settings.error;
-  const value = settings.data?.value as { departments?: unknown } | undefined;
+  const value = settings.data?.value as
+    { departments?: unknown; financeDepartment?: string } | undefined;
   const departments = Array.isArray(value?.departments)
     ? value.departments.filter((item): item is string => typeof item === 'string')
     : [];
   const targetKey = normalizeDepartment(department);
   const configured = departments.find((item) => normalizeDepartment(item) === targetKey);
   if (!configured) throw new HttpError(400, 'Choose a configured department.');
-  if (isFinanceDepartment(configured)) {
+  if (
+    isFinanceDepartment(configured) ||
+    (value?.financeDepartment && normalizeDepartment(value.financeDepartment) === targetKey)
+  ) {
     throw new HttpError(
       409,
       'Finance does not use a separate Department Head. The Super Administrator is the Finance Head.',

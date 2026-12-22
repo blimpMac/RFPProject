@@ -10,7 +10,6 @@ const normalizeDepartment = (value: string | null | undefined) =>
     .replace(/^[-–—\s]+/, '')
     .trim()
     .toLowerCase();
-const isFinance = (value: string | null | undefined) => normalizeDepartment(value) === 'finance';
 
 export function AccountRow({
   user,
@@ -95,15 +94,19 @@ export function AccountForm({
   value,
   users,
   departments,
+  financeDepartment,
   onClose,
   onSaved,
 }: {
   value: StaffUser | 'new';
   users: StaffUser[];
   departments: string[];
+  financeDepartment: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const isFinance = (label: string) =>
+    normalizeDepartment(label) === normalizeDepartment(financeDepartment);
   const editing = value !== 'new';
   const editingId = editing ? value.id : '';
   const [email, setEmail] = useState(editing ? value.email : '');
@@ -175,7 +178,7 @@ export function AccountForm({
             onChange={(event) => {
               const next = event.target.value as AccessLevel | '';
               setAccessLevel(next);
-              if (next === 'staff') setDepartment('Finance');
+              if (next === 'staff') setDepartment(financeDepartment);
               else if (next === 'approver' && isFinance(department)) setDepartment('');
             }}
           >

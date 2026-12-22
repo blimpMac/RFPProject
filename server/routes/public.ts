@@ -1,3 +1,4 @@
+import { departmentMatchesCompany } from '../../shared/domain/departments.js';
 import { flushEmailQueueForRequest } from '../email/service.js';
 import { randomToken, seal, sha256 } from '../lib/crypto.js';
 import { ensureMethod, HttpError, json, readJson } from '../lib/http.js';
@@ -343,6 +344,9 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       );
     }
     const c = input.corrections;
+    if (!departmentMatchesCompany(current.data.normalized_department, c.company)) {
+      throw new HttpError(400, 'This department is assigned to a different company.');
+    }
     if (current.data.rfp_type === 'CA Liquidation' && !c.liquidationExpenses?.length) {
       throw new HttpError(
         400,
@@ -413,6 +417,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       })
       .eq('id', current.data.id)
       .eq('version', current.data.version)
+      .eq('normalized_department', current.data.normalized_department)
       .eq('final_status', 'Returned to Requestor')
       .select('id')
       .maybeSingle();
@@ -507,7 +512,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       .single();
     if (optionRow.error) throw optionRow.error;
     const options = optionRow.data.value as { departments?: string[] };
-    const departmentAllowed = options.departments?.some(
+    const configuredDepartment = options.departments?.find(
       (department) =>
         normalizeDepartment(department) === normalizeDepartment(input.request.department),
     );
@@ -515,10 +520,15 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       (requestType) =>
         normalizeDepartment(requestType) === normalizeDepartment(input.request.rfpType),
     );
-    if (!departmentAllowed || !requestTypeAllowed) {
+    if (
+      !configuredDepartment ||
+      !departmentMatchesCompany(configuredDepartment, input.request.company) ||
+      !requestTypeAllowed
+    ) {
       throw new HttpError(400, 'Department or Type is not an allowed option.');
     }
 
+    input.request.department = configuredDepartment;
     const trackingToken = randomToken();
     const started = await db.rpc('start_rfp_submission', {
       p_request: input.request,
@@ -529,10 +539,17 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     if (started.error) throw new HttpError(400, started.error.message);
     const existingRequest = await db
       .from('rfp_requests')
-      .select('raw_record')
+      .select('raw_record,normalized_department,company')
       .eq('id', started.data.requestId)
       .single();
     if (existingRequest.error) throw existingRequest.error;
+    if (
+      existingRequest.data.normalized_department !== normalizeDepartment(configuredDepartment) ||
+      (started.data.duplicate &&
+        existingRequest.data.company &&
+        existingRequest.data.company !== input.request.company)
+    )
+      throw new HttpError(409, 'The department or company changed. Start a new request.');
     const existingRaw =
       existingRequest.data.raw_record &&
       typeof existingRequest.data.raw_record === 'object' &&
