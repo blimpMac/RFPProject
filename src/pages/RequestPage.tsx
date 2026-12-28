@@ -1,5 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, Copy, Info } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  ArrowLeft,
+  ArrowRight,
+  Clock3,
+  Pencil,
+  ChevronDown,
+} from 'lucide-react';
+import { RequestGuide } from '../features/requests/RequestGuide';
+import {
+  ReviewDetails,
+  ReviewSummary,
+  AttachmentPreview,
+} from '../features/requests/RequestReview';
+import {
+  getSteps,
+  fields,
+  sectionFields,
+  type RequestFields,
+  type InputStep,
+  type Step,
+  validateStep,
+  type Issues,
+} from '../features/requests/requestSteps';
+import '../styles/guided-request.css';
 import { FileDropzone } from '../components/FileDropzone';
 import { CaLiquidationEditor, type CaLiquidationExpense } from '../components/CaLiquidationEditor';
 import {
@@ -24,21 +50,7 @@ import {
   SOF_NUMBER_FORMAT_MESSAGE,
 } from '../../shared/utils/sof-number';
 
-type FormState = {
-  requestorName: string;
-  requestorEmail: string;
-  company: string;
-  department: string;
-  projectClass: string;
-  rfpType: string;
-  requestType: string;
-  supplierPayee: string;
-  purposeDescription: string;
-  amount: string;
-  requiredPaymentDate: string;
-  approvingHead: string;
-};
-const initial: FormState = {
+const initial: RequestFields = {
   requestorName: '',
   requestorEmail: '',
   company: '',
@@ -71,6 +83,13 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const [approvers, setApprovers] = useState<{ department: string; approver_name: string }[]>([]);
   const [limits, setLimits] = useState({ maxFiles: 10, maxSizeMb: 10 });
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step>('requestor');
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [issues, setIssues] = useState<Issues>({});
+  const [preview, setPreview] = useState<File>();
+  const submitting = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<{ rfpNumber: string; trackingToken: string }>();
@@ -120,9 +139,180 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     setForm((f) => ({ ...f, approvingHead: selectedApprover?.approver_name || '' }));
   }, [selectedApprover]);
-  const update = (key: keyof FormState, value: string) => setForm((f) => ({ ...f, [key]: value }));
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const steps = getSteps(form.rfpType);
+  const reviewing = step === 'review';
+  const current = steps.findIndex((s) => s.id === step);
+  const values = { ...form, amount: requestAmount };
+  const focusTitle = () =>
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  function move(target: Step) {
+    if (submitting.current) return;
+    setStep(target);
+    setGuideOpen(false);
+    setIssues({});
+    setError('');
+    focusTitle();
+  }
+  function validate(targets: InputStep[]) {
+    for (const target of targets) {
+      const problems = validateStep(target, values, rfDraft, liquidationExpenses, files);
+      const [first] = Object.keys(problems);
+      if (first) {
+        setGuideOpen(false);
+        setStep(target);
+        setIssues(problems);
+        requestAnimationFrame(() => {
+          const el = document.getElementById('input-' + first);
+          el?.focus({ preventScroll: true });
+          el?.scrollIntoView({ block: 'center', behavior: 'instant' });
+        });
+        return false;
+      }
+    }
+    return true;
+  }
+  function review() {
+    if (!reviewing && !submitting.current && validate(steps.map((s) => s.id))) move('review');
+  }
+  function advance(event: React.FormEvent) {
+    event.preventDefault();
+    if (reviewing || busy) return;
+    if (step === 'files') review();
+    else if (validate([step])) move(steps[current + 1].id);
+  }
+  function field(key: keyof RequestFields) {
+    const id = 'input-' + key;
+    const rfAmount = key === 'amount' && isRfLiquidation;
+    const readOnly = key === 'approvingHead' || rfAmount;
+    const label = rfAmount ? 'Replenishment (PHP)' : fields[key];
+    const problem =
+      issues[key] ||
+      (key === 'department' && form.department && !selectedApprover
+        ? 'This department has no active approving head. Ask an administrator to configure its approval routing.'
+        : '');
+    const choices =
+      key === 'company'
+        ? companies
+        : key === 'department'
+          ? options.departments.filter((d) => departmentMatchesCompany(d, form.company))
+          : key === 'rfpType'
+            ? options.requestTypes
+            : key === 'requestType'
+              ? ['Regular', 'Emergency']
+              : null;
+    const locked = key === 'department' && !form.company;
+    const prompt = locked ? 'Select a company first' : 'Select…';
+    const common = {
+      id,
+      value: values[key],
+      required: !readOnly,
+      'aria-invalid': !!problem,
+      'aria-describedby': problem ? id + '-error' : undefined,
+      onChange: (
+        event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+      ) => {
+        const value = event.target.value;
+        setForm((prev) => ({
+          ...prev,
+          [key]: key === 'projectClass' ? normalizeSofNumber(value) : value,
+          ...(key === 'company' ? { department: '', approvingHead: '' } : {}),
+        }));
+        setIssues((old) => ({
+          ...old,
+          [key]: undefined,
+          ...(key === 'company'
+            ? { department: undefined }
+            : key === 'rfpType'
+              ? { amount: undefined }
+              : {}),
+        }));
+      },
+    };
+    return (
+      <div
+        key={key}
+        className={
+          'gr-field ' + (key === 'purposeDescription' || key === 'approvingHead' ? 'gr-wide' : '')
+        }
+      >
+        <label htmlFor={id}>
+          {label}
+          {readOnly ? (
+            <small>{rfAmount ? 'From expenses' : 'Assigned automatically'}</small>
+          ) : (
+            <span aria-hidden="true"> *</span>
+          )}
+        </label>
+        {choices ? (
+          <div className={'gr-select ' + (locked ? 'gr-muted' : '')}>
+            <span aria-hidden="true">{values[key].replace(/^[- ]+/, '') || prompt}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+            <select {...common} disabled={locked}>
+              <option value="">{prompt}</option>
+              {choices.map((o) => (
+                <option key={o} value={o}>
+                  {o.replace(/^[- ]+/, '')}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : key === 'purposeDescription' ? (
+          <textarea
+            {...common}
+            maxLength={3000}
+            rows={3}
+            placeholder="Describe what this payment covers"
+          />
+        ) : (
+          <input
+            {...common}
+            type={
+              key === 'amount'
+                ? 'number'
+                : key === 'requiredPaymentDate'
+                  ? 'date'
+                  : key === 'requestorEmail'
+                    ? 'email'
+                    : 'text'
+            }
+            readOnly={readOnly}
+            maxLength={
+              key === 'requestorName'
+                ? 120
+                : key === 'requestorEmail' || key === 'projectClass'
+                  ? 160
+                  : 180
+            }
+            {...(key === 'amount'
+              ? { step: '.01', min: '.01', inputMode: 'decimal' as const, placeholder: '0.00' }
+              : key === 'projectClass'
+                ? {
+                    pattern: 'SOF[0-9]+',
+                    autoCapitalize: 'characters',
+                    spellCheck: false,
+                    placeholder: 'SOF followed by digits',
+                  }
+                : key === 'requestorName'
+                  ? { autoComplete: 'name', placeholder: 'First and last name' }
+                  : key === 'requestorEmail'
+                    ? { autoComplete: 'email', placeholder: 'Email address' }
+                    : {})}
+          />
+        )}
+        {problem && (
+          <p role="alert" className="gr-error" id={id + '-error'}>
+            {problem}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const submit = async () => {
+    if (!reviewing || submitting.current || busy || !validate(steps.map((s) => s.id))) return;
+
     setError('');
     const missing = Object.values({ ...form, amount: requestAmount }).some(
       (value) => !value.trim(),
@@ -158,6 +348,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
       setError('Add the expense date, description, and amount for each liquidation item.');
       return;
     }
+    submitting.current = true;
+    setProgress({});
     setBusy(true);
     try {
       const started = await post<StartResult>('submissions/start', {
@@ -215,6 +407,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Submission failed.');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -268,7 +461,11 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
                 <button
                   className="mt-5 text-sm font-bold text-[#315c93] hover:underline"
                   onClick={() => {
+                    setStep('requestor');
+                    setGuideOpen(true);
+                    setProgress({});
                     setSuccess(undefined);
+                    focusTitle();
                     setCopied(false);
                   }}
                 >
@@ -345,255 +542,251 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
       <PageBody
         className={
           embedded
-            ? 'page-enter mx-auto w-full min-w-0 max-w-6xl pb-6'
-            : 'page-enter mx-auto w-full max-w-5xl flex-1 px-4 py-8'
+            ? 'guided-rfp page-enter mx-auto w-full min-w-0 max-w-6xl pb-6'
+            : 'guided-rfp page-enter mx-auto w-full min-w-0 max-w-[1092px] flex-1 px-4 py-5 sm:py-8'
         }
       >
-        <div className="request-page-intro mb-6">
-          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#315c93]">
-            Payment request
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">New RFP request</h1>
-          <p className="mt-2 max-w-2xl text-base text-slate-600">
-            All fields are required. Complete the request details and review the internal and
-            external document requirements for the selected type.
-          </p>
-        </div>
-        <div
-          className="mb-4 flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950"
-          role="status"
-          aria-label="Finance processing notice"
-        >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="font-semibold">Reminder:</p>
-            <p className="mt-0.5 text-blue-900">
-              Submit before 3:00 PM on a working day for Day 1 to count that day. Requests received
-              at or after the cutoff, on weekends, or on holidays start on the next working day.
-            </p>
-            <p className="mt-1 text-blue-900">
-              Finance’s 3-working-day processing period starts once all required approvals are
-              complete and the original hard-copy documents have been received.
-            </p>
-          </div>
-        </div>
-        <form onSubmit={submit} className="card p-5 shadow-sm sm:p-7">
-          <div className="grid gap-5 md:grid-cols-2">
-            <FormSection
-              number="1"
-              title="Requestor & organization"
-              description="Tell us who is requesting payment and which company and department own the request."
-            />
-            <Field
-              label="Requestor Full Name (First and Last)"
-              placeholder="First name and last name"
-              autoComplete="name"
-              value={form.requestorName}
-              onChange={(v) => update('requestorName', v)}
-            />
-            <Field
-              label="Requestor Email"
-              type="email"
-              autoComplete="email"
-              value={form.requestorEmail}
-              onChange={(v) => update('requestorEmail', v)}
-            />
-            <Select
-              label="Company"
-              value={form.company}
-              options={[...companies]}
-              onChange={(company) =>
-                setForm((prev) => ({ ...prev, company, department: '', approvingHead: '' }))
-              }
-            />
-            <Select
-              label="Department"
-              value={form.department}
-              options={options.departments.filter((label) =>
-                departmentMatchesCompany(label, form.company),
-              )}
-              onChange={(v) => update('department', v)}
-            />
-            <FormSection
-              number="2"
-              title="Payment details"
-              description="Classify the request, identify the payee, and provide the amount and date needed."
-            />
-            <div className="field">
-              <label htmlFor="sof-number">
-                SOF #{' '}
-                <span aria-hidden="true" className="text-red-600">
-                  *
-                </span>
-              </label>
-              <input
-                id="sof-number"
-                className="input"
-                type="text"
-                required
-                minLength={4}
-                maxLength={160}
-                pattern="SOF[0-9]+"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="SOF#"
-                value={form.projectClass}
-                onChange={(e) => update('projectClass', normalizeSofNumber(e.target.value))}
-              />
+        <div className="gr-intro">
+          <h1 ref={heading} tabIndex={-1}>
+            {reviewing ? 'Review your request' : 'New Payment Request'}
+          </h1>
+          {reviewing ? (
+            <p>Check the payee, amount and supporting documents. Use Edit to make corrections.</p>
+          ) : (
+            <div role="note" aria-label="Finance processing notice" className="gr-notice">
+              <Clock3 aria-hidden="true" />
+              <div>
+                <strong>3:00 PM cutoff</strong> · Submit before 3:00 PM on a working day for that
+                day to count as Day 1. Later requests, weekends and holidays roll over to the next
+                working day. Finance’s three working days begin after all approvals and receipt of
+                original hard copies.
+              </div>
             </div>
-            <Select
-              label="Type"
-              value={form.rfpType}
-              options={options.requestTypes}
-              onChange={(v) => {
-                update('rfpType', v);
-              }}
-            />
-            <Select
-              label="Type of Request"
-              value={form.requestType}
-              options={['Regular', 'Emergency']}
-              onChange={(v) => update('requestType', v)}
-            />
-            <Field
-              label="Supplier / Payee"
-              value={form.supplierPayee}
-              onChange={(v) => update('supplierPayee', v)}
-            />
-            <Field
-              label={
-                isRfLiquidation
-                  ? 'Replenishment amount (PHP) · calculated from expenses'
-                  : 'Amount (PHP)'
-              }
-              type="number"
-              inputMode="decimal"
-              min="0.01"
-              step="0.01"
-              readOnly={isRfLiquidation}
-              value={requestAmount}
-              onChange={(v) => {
-                if (!isRfLiquidation) update('amount', v);
-              }}
-            />
-            <Field
-              label="Date Needed"
-              type="date"
-              value={form.requiredPaymentDate}
-              onChange={(v) => update('requiredPaymentDate', v)}
-            />
-            <Field
-              label="Approving Head"
-              value={form.approvingHead}
-              readOnly
-              onChange={(v) => update('approvingHead', v)}
-              placeholder="Selected from active department approver"
-            />
-            <div className="field md:col-span-2">
-              <label htmlFor="purpose-description">
-                Purpose / Description{' '}
-                <span aria-hidden="true" className="text-red-600">
-                  *
-                </span>
-              </label>
-              <textarea
-                id="purpose-description"
-                className="input min-h-28"
-                required
-                maxLength={3000}
-                value={form.purposeDescription}
-                onChange={(e) => update('purposeDescription', e.target.value)}
-              />
-            </div>
-            {isRfLiquidation && (
-              <RfLiquidationEditor
-                value={rfDraft}
-                onChange={setRfDraft}
-                company={form.company}
-                department={form.department}
-                requestorName={form.requestorName}
-              />
-            )}
-            {form.rfpType === 'CA Liquidation' && (
-              <CaLiquidationEditor
-                expenses={liquidationExpenses}
-                onChange={setLiquidationExpenses}
-              />
-            )}
-            <FormSection
-              number="3"
-              title="Supporting documents"
-              description="Review the required and optional documents for the selected Type, including whether a hard copy is required. Upload the applicable supporting files below."
-            />
-            <RequestSupportingDocuments rfpType={form.rfpType} />
-            <div className="md:col-span-2">
-              <FileDropzone
-                files={files}
-                onChange={setFiles}
-                maxFiles={limits.maxFiles}
-                maxSizeMb={limits.maxSizeMb}
-              />
-              {Object.entries(progress).map(([id, value]) => (
-                <div key={id} className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                  <div
-                    className="h-full bg-emerald-600 transition-all"
-                    style={{ width: `${value}%` }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-          {error && (
-            <p className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
-              {error}
-            </p>
           )}
-          {form.department && !selectedApprover && (
-            <p
-              className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-              role="alert"
+          <nav className="gr-switch" aria-label="Form and review">
+            <button
+              type="button"
+              disabled={busy}
+              aria-current={!reviewing ? 'page' : undefined}
+              onClick={() => reviewing && move('requestor')}
             >
-              This department does not yet have an active Approving Head. Ask an administrator to
-              configure its approval routing before submitting.
-            </p>
-          )}
-          <div className="mt-6 flex justify-end">
-            <Button disabled={busy || !selectedApprover}>
-              {busy ? (
-                <Spinner label="Submitting" />
-              ) : isRfLiquidation ? (
-                'Submit RF liquidation for review'
-              ) : (
-                'Submit request'
+              Form
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-current={reviewing ? 'page' : undefined}
+              onClick={review}
+            >
+              Review
+            </button>
+          </nav>
+        </div>
+        {!reviewing && (
+          <RequestGuide
+            open={guideOpen}
+            limits={limits}
+            toggle={() => setGuideOpen((v) => !v)}
+            goToForm={() => {
+              setGuideOpen(false);
+              requestAnimationFrame(() => {
+                content.current?.focus({ preventScroll: true });
+                content.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+              });
+            }}
+          />
+        )}
+        <div className="gr-work">
+          <nav
+            className={'gr-steps gr-card ' + (steps.length === 4 ? 'gr-five' : '')}
+            aria-label="Request progress"
+          >
+            <h2>Request progress</h2>
+            {[...steps, { id: 'review' as const, label: 'Review', note: 'Check and confirm' }].map(
+              ({ id, label, note }, i) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-current={step === id ? 'step' : undefined}
+                  disabled={busy}
+                  onClick={() => (id === 'review' ? review() : move(id))}
+                >
+                  <span className="gr-number">{i + 1}</span>
+                  <span>
+                    {id === 'liquidation' ? (
+                      <>
+                        <span className="gr-long">{label}</span>
+                        <span className="gr-short">Expenses</span>
+                      </>
+                    ) : (
+                      label
+                    )}
+                    <small>{note}</small>
+                  </span>
+                </button>
+              ),
+            )}
+          </nav>
+          <div ref={content} tabIndex={-1} className="gr-main">
+            {reviewing && <ReviewSummary values={values} />}
+            <form className="gr-card" noValidate onSubmit={advance}>
+              {steps.map(({ id, title }, i) => {
+                if (!reviewing && id !== step) return null;
+                return (
+                  <section key={id} aria-label={title} className={'gr-section gr-' + id}>
+                    <div className="gr-heading">
+                      <span className="gr-number">{i + 1}</span>
+                      <h2>{title}</h2>
+                      {reviewing && (
+                        <button
+                          type="button"
+                          className="gr-edit"
+                          aria-label={'Edit ' + title}
+                          disabled={busy}
+                          onClick={() => move(id)}
+                        >
+                          <Pencil size={16} /> Edit
+                        </button>
+                      )}
+                    </div>
+                    {reviewing ? (
+                      <ReviewDetails
+                        step={id}
+                        values={values}
+                        expenses={liquidationExpenses}
+                        rf={isRfLiquidation ? rfLiquidation : undefined}
+                        files={files}
+                        preview={setPreview}
+                      />
+                    ) : id === 'requestor' || id === 'payment' ? (
+                      <div className="gr-fields">{sectionFields[id].map(field)}</div>
+                    ) : id === 'liquidation' ? (
+                      <>
+                        {issues.liquidation && (
+                          <p role="alert" tabIndex={-1} className="gr-alert" id="input-liquidation">
+                            {issues.liquidation}
+                          </p>
+                        )}
+                        {isRfLiquidation ? (
+                          <RfLiquidationEditor
+                            value={rfDraft}
+                            onChange={(next) => {
+                              setRfDraft(next);
+                              setIssues({});
+                            }}
+                            company={form.company}
+                            department={form.department}
+                            requestorName={form.requestorName}
+                          />
+                        ) : (
+                          <CaLiquidationEditor
+                            expenses={liquidationExpenses}
+                            onChange={(next) => {
+                              setLiquidationExpenses(next);
+                              setIssues({});
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {form.rfpType ? (
+                          <RequestSupportingDocuments rfpType={form.rfpType} />
+                        ) : (
+                          <p>Select a payment type to see its document requirements.</p>
+                        )}
+                        <p className="gr-hint">
+                          PDF, JPG, PNG, WebP or GIF · Up to {limits.maxFiles} files,{' '}
+                          {limits.maxSizeMb} MB each
+                        </p>
+                        {issues.files && (
+                          <p role="alert" tabIndex={-1} id="input-files" className="gr-alert">
+                            {issues.files}
+                          </p>
+                        )}
+                        <FileDropzone
+                          files={files}
+                          onChange={(next) => {
+                            setFiles(next);
+                            setIssues({});
+                          }}
+                          maxFiles={limits.maxFiles}
+                          maxSizeMb={limits.maxSizeMb}
+                          onPreview={setPreview}
+                        />
+                      </>
+                    )}
+                  </section>
+                );
+              })}
+              {error && (
+                <p className="gr-alert" role="alert">
+                  {error}
+                </p>
               )}
-            </Button>
+              {busy &&
+                Object.entries(progress).map(([id, value]) => (
+                  <progress key={id} max={100} value={value} aria-label="Upload progress" />
+                ))}
+              <div className="gr-actions">
+                {reviewing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="gr-btn"
+                      disabled={busy}
+                      onClick={() => move('requestor')}
+                    >
+                      <ArrowLeft size={17} />
+                      Back to edit
+                    </button>
+                    <button
+                      type="button"
+                      className="gr-btn gr-primary"
+                      disabled={busy || !selectedApprover}
+                      onClick={() => void submit()}
+                    >
+                      {busy ? (
+                        <Spinner label="Submitting" />
+                      ) : (
+                        <>
+                          Confirm and submit
+                          <Check size={17} />
+                        </>
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {current > 0 && (
+                      <button
+                        type="button"
+                        className="gr-btn"
+                        onClick={() => move(steps[current - 1].id)}
+                      >
+                        <ArrowLeft size={17} />
+                        Back
+                      </button>
+                    )}
+                    <button type="submit" className="gr-btn gr-primary">
+                      {step === 'files' ? 'Review changes' : 'Continue'}
+                      <ArrowRight size={17} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
+        {preview && (
+          <AttachmentPreview
+            key={preview.name}
+            file={preview}
+            close={() => setPreview(undefined)}
+          />
+        )}
       </PageBody>
       {!embedded && <SiteFooter />}
-    </div>
-  );
-}
-
-function FormSection({
-  number,
-  title,
-  description,
-}: {
-  number: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="form-section-heading md:col-span-2">
-      <span className="form-step-badge" aria-hidden="true">
-        {number}
-      </span>
-      <div>
-        <h2>{title}</h2>
-        <p>{description}</p>
-      </div>
     </div>
   );
 }
@@ -628,65 +821,5 @@ function GithubMark() {
     <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
       <path d="M12 .7A11.3 11.3 0 0 0 8.43 22.72c.57.1.78-.25.78-.55v-2.18c-3.18.69-3.85-1.35-3.85-1.35-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.25 3.33.96.1-.74.4-1.25.73-1.54-2.54-.29-5.21-1.27-5.21-5.65 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.11 1.17A10.8 10.8 0 0 1 12 5.9c.96 0 1.92.13 2.83.38 2.15-1.48 3.11-1.17 3.11-1.17.62 1.57.23 2.73.11 3.02.73.8 1.18 1.82 1.18 3.07 0 4.39-2.68 5.36-5.22 5.64.41.35.77 1.05.77 2.12v3.2c0 .31.21.66.79.55A11.3 11.3 0 0 0 12 .7Z" />
     </svg>
-  );
-}
-function Field({
-  label,
-  onChange,
-  ...props
-}: { label: string; onChange: (v: string) => void } & Omit<
-  React.InputHTMLAttributes<HTMLInputElement>,
-  'onChange'
->) {
-  const id = props.id || label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  return (
-    <div className="field">
-      <label htmlFor={id}>
-        {label}{' '}
-        <span aria-hidden="true" className="text-red-600">
-          *
-        </span>
-      </label>
-      <input
-        id={id}
-        className="input"
-        required
-        maxLength={180}
-        {...props}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-}
-function Select({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
-}) {
-  const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        className="input"
-        required
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Select...</option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o.replace(/^[- ]+/, '')}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

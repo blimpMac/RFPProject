@@ -86,7 +86,33 @@ async function createRequest(): Promise<Created> {
   );
   assert.ok(finalized.delivery.sent >= 2, 'Submission receipt and review email must be accepted');
   assert.equal(finalized.delivery.failed, 0);
-  const tracked = await api<RequestResult>('track/' + started.trackingToken);
+  const tracked = await api<
+    RequestResult & {
+      request: {
+        company: string;
+        rfp_type: string;
+        request_type: string;
+        project_class: string;
+        supplier_payee: string;
+        amount: number;
+        required_payment_date: string;
+      };
+      attachments: { original_filename: string }[];
+    }
+  >('track/' + started.trackingToken);
+  // These values are shown on the review screen and feed the tracking receipt.
+  assert.equal(tracked.request.rfp_number, finalized.rfpNumber);
+  assert.equal(tracked.request.company, requestData.company);
+  assert.equal(tracked.request.project_class, requestData.projectClass);
+  assert.equal(tracked.request.rfp_type, requestData.rfpType);
+  assert.equal(tracked.request.request_type, requestData.requestType);
+  assert.equal(tracked.request.supplier_payee, requestData.supplierPayee);
+  assert.equal(Number(tracked.request.amount), requestData.amount);
+  assert.equal(tracked.request.required_payment_date, requestData.requiredPaymentDate);
+  assert.deepEqual(
+    tracked.attachments.map((file) => file.original_filename),
+    ['uat-support.png'],
+  );
   assert.equal(tracked.request.final_status, 'Pending Department Approval');
   assert.equal(tracked.request.id, started.requestId);
   return {

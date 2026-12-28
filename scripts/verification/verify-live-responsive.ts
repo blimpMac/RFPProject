@@ -22,7 +22,7 @@ const viewports = [
   { name: 'desktop-1440', width: 1440, height: 1000 },
 ];
 const publicRoutes = [
-  { path: '/', heading: 'New RFP request', name: 'request' },
+  { path: '/', heading: 'New Payment Request', name: 'request' },
   { path: '/admin/login', heading: 'Staff sign in', name: 'login' },
 ];
 const staffRoutes = [

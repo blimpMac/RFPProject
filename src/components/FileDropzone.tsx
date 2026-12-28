@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FileText, Image, UploadCloud, X } from 'lucide-react';
+import { Eye, FileText, Image, UploadCloud, X } from 'lucide-react';
 import { Button } from './ui';
 
 const accepted = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -8,15 +8,18 @@ export function FileDropzone({
   onChange,
   maxFiles,
   maxSizeMb,
+  onPreview,
 }: {
   files: File[];
   onChange: (files: File[]) => void;
   maxFiles: number;
   maxSizeMb: number;
+  onPreview?: (file: File) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const add = (incoming: File[]) => {
+    setError('');
     const next = [...files];
     for (const file of incoming) {
       if (!accepted.includes(file.type)) {
@@ -82,6 +85,16 @@ export function FileDropzone({
               <p className="truncate text-sm font-medium">{file.name}</p>
               <p className="text-xs text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
             </div>
+            {onPreview && (
+              <button
+                type="button"
+                className="gr-preview"
+                aria-label={'Preview ' + file.name}
+                onClick={() => onPreview(file)}
+              >
+                <Eye size={18} />
+              </button>
+            )}
             <button
               type="button"
               className="grid min-h-11 min-w-11 place-items-center rounded-md text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"

@@ -1,0 +1,768 @@
+/* Restrict form styles to the new request page in the public and staff layouts. */
+.guided-rfp {
+  --ink: #122f48;
+  --muted: #536b80;
+  --text: #28455d;
+  --card: #fff;
+  --input: #bccfde;
+  --line: #d9e3ea;
+  --light: #f6f9fb;
+  --accent: #086e53;
+  --leaf: #e2f4ec;
+  --blue: #e9f1f9;
+  --azure: #245888;
+  --error: #ad303b;
+  container: request / inline-size;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dark .guided-rfp {
+  --ink: #eef5ff;
+  --text: #deebf8;
+  --muted: #b0c4d6;
+  --card: #152438;
+  --light: #1d3046;
+  --input: #4d6881;
+  --line: #334b62;
+  --leaf: #1c403b;
+  --accent: #7ce6c1;
+  --blue: #233e5a;
+  --azure: #c0ddff;
+  --error: #ffb2b4;
+}
+.guided-rfp :is(button, input, select, textarea, summary):focus-visible,
+.gr-select:focus-within {
+  outline: 3px solid #459dd7;
+  outline-offset: 2px;
+}
+.guided-rfp button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.guided-rfp svg {
+  flex: none;
+}
+.gr-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 18px;
+  margin-bottom: 20px;
+}
+.gr-intro h1 {
+  font-size: clamp(23px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+  outline: 0;
+  scroll-margin-top: 110px;
+}
+.gr-intro > p,
+.gr-notice {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.gr-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 17px;
+  background: var(--blue);
+  color: var(--text);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  line-height: 1.6;
+}
+.gr-notice strong {
+  white-space: nowrap;
+  color: var(--ink);
+}
+.gr-notice svg {
+  width: 19px;
+  height: 19px;
+  margin-top: 2px;
+  color: var(--azure);
+}
+.gr-switch {
+  grid-row: 1;
+  grid-column: 2;
+  display: flex;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--line);
+}
+.gr-switch button {
+  padding: 7px 18px;
+  min-height: 36px;
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 13px;
+  border-radius: 7px;
+}
+.gr-switch button[aria-current] {
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #14375412;
+}
+.gr-work {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: 255px minmax(0, 1fr);
+  align-items: start;
+}
+.gr-main {
+  min-width: 0;
+  scroll-margin-top: 112px;
+  outline: 0;
+}
+.gr-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 2px 4px #13344c05;
+  min-width: 0;
+}
+.gr-steps {
+  padding: 13px;
+  position: sticky;
+  top: 86px;
+}
+.gr-steps h2 {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+  padding: 7px 12px 12px;
+}
+.gr-steps button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  width: 100%;
+  padding: 15px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  color: var(--text);
+}
+.gr-steps small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.gr-steps button:hover,
+.gr-edit:hover,
+.gr-btn:hover {
+  background: var(--light);
+}
+.gr-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--azure);
+  background: var(--blue);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.gr-steps button[aria-current] {
+  color: var(--accent);
+  background: var(--leaf);
+}
+.gr-steps button[aria-current] .gr-number {
+  color: white;
+  background: #086e53;
+}
+.gr-short {
+  display: none;
+}
+.gr-section {
+  min-width: 0;
+  padding: 22px 26px 26px;
+}
+.gr-section + .gr-section,
+.gr-actions {
+  border-top: 1px solid var(--line);
+}
+.gr-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 19px;
+}
+.gr-heading h2 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  flex: 1;
+}
+.gr-edit,
+.gr-preview {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  min-height: 42px;
+  min-width: 40px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.gr-fields,
+.gr-pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 20px;
+}
+.gr-wide {
+  grid-column: 1/-1;
+}
+.gr-field {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.gr-field label {
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+}
+.gr-field label small {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 6px;
+  font-weight: 500;
+}
+.gr-field label span,
+.gr-error,
+.gr-alert {
+  color: var(--error);
+}
+.gr-field input,
+.gr-field textarea,
+.gr-select {
+  color: var(--ink);
+  background: var(--card);
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--input);
+}
+.gr-field input[readonly],
+.gr-select.gr-muted {
+  color: var(--muted);
+  background: var(--light);
+}
+.gr-field :is(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 0.88;
+}
+.gr-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.gr-select svg {
+  color: var(--muted);
+}
+.gr-select select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.gr-field [aria-invalid='true'],
+.gr-select:has([aria-invalid='true']) {
+  border-color: var(--error);
+}
+.gr-error {
+  font-size: 13px;
+}
+.gr-alert {
+  margin: 14px;
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+.gr-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 18px 25px;
+}
+.gr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--input);
+  min-height: 46px;
+  padding: 10px 20px;
+  background: var(--card);
+  color: var(--text);
+}
+.gr-btn.gr-primary {
+  background: #087556;
+  color: white;
+  border-color: #087556;
+}
+.gr-primary:hover {
+  background: #056045;
+}
+.gr-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.gr-summary {
+  border-radius: 14px;
+  background: #102e48;
+  color: white;
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 0.8fr;
+  gap: 18px;
+  padding: 22px;
+  margin-bottom: 18px;
+}
+.gr-summary dt {
+  color: #cadcea;
+  font-size: 13px;
+}
+.gr-summary dd {
+  font-size: 17px;
+  font-weight: 700;
+}
+.gr-summary div:first-child dd {
+  font-size: 24px;
+}
+.gr-summary div + div {
+  border-left: 1px solid #ffffff40;
+  padding-left: 18px;
+}
+.gr-pairs dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gr-pairs dd {
+  margin-top: 4px;
+  font-weight: 650;
+  white-space: pre-wrap;
+}
+.gr-liquidation > h3 {
+  font-weight: 700;
+  margin: 18px 0 6px;
+}
+.gr-row {
+  padding: 12px 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+}
+.gr-row > div {
+  min-width: 0;
+}
+.gr-row > .gr-edit {
+  flex: none;
+}
+.gr-row p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.gr-total {
+  color: var(--accent);
+}
+.gr-hint,
+.gr-docs summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 16px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.gr-docs summary {
+  display: list-item;
+  color: var(--azure);
+  font-weight: 700;
+  cursor: pointer;
+}
+.gr-files > .field > .grid {
+  grid-template-columns: 1fr;
+}
+.gr-files > .field > .grid > div {
+  gap: 6px;
+  min-width: 0;
+}
+.gr-card progress {
+  display: block;
+  margin: 5px auto;
+  width: 90%;
+  accent-color: var(--accent);
+}
+.gr-liquidation .rf-editor :is(.rf-actions, .rf-balances) {
+  position: static;
+}
+@container request (max-width:960px) {
+  .gr-work {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 15px;
+  }
+  .gr-steps {
+    padding: 7px;
+  }
+  .gr-steps button {
+    gap: 8px;
+    padding: 13px 8px;
+    font-size: 13px;
+  }
+  .gr-steps button small {
+    font-size: 12px;
+  }
+  .gr-section {
+    padding: 18px;
+  }
+  .gr-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .gr-summary div:first-child {
+    grid-column: 1/-1;
+  }
+  .gr-summary div:nth-child(2) {
+    border: 0;
+    padding: 0;
+  }
+  .gr-files section > div.grid {
+    grid-template-columns: 1fr;
+  }
+}
+@container request (max-width:830px) {
+  .gr-fields,
+  .gr-pairs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+@container request (max-width:680px) {
+  .gr-switch,
+  .gr-steps h2,
+  .gr-steps small,
+  .gr-long {
+    display: none;
+  }
+  .gr-short {
+    display: inline;
+  }
+  .gr-intro {
+    display: block;
+    margin-bottom: 14px;
+  }
+  .gr-notice,
+  .gr-intro > p {
+    margin-top: 11px;
+    padding: 11px 12px;
+    font-size: 13px;
+    line-height: 1.52;
+  }
+  .gr-intro > p {
+    padding: 0;
+  }
+  .gr-notice svg {
+    display: none;
+  }
+  .gr-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .gr-steps {
+    display: grid;
+    position: static;
+    grid-template-columns: 1.22fr 1.1fr 0.75fr 1fr;
+    gap: 2px;
+    padding: 5px;
+  }
+  .gr-steps.gr-five {
+    grid-template-columns: 1.23fr 1.12fr 1.2fr 0.75fr 1fr;
+  }
+  .gr-steps button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 6px;
+    line-height: 1.25;
+    min-width: 0;
+    min-height: 56px;
+    padding: 7px 0;
+    text-align: center;
+  }
+  .gr-number {
+    font-size: 12px;
+    width: 25px;
+    height: 25px;
+  }
+  .gr-section {
+    padding: 18px 15px;
+  }
+  .gr-heading {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .gr-heading h2 {
+    font-size: 16px;
+  }
+  .gr-actions {
+    padding: 14px 15px;
+  }
+  .gr-actions .gr-btn {
+    flex: auto;
+    padding-inline: 10px;
+  }
+  .gr-actions:has(button[type='button'].gr-primary) button {
+    flex-basis: 100%;
+  }
+  .gr-field input,
+  .gr-field textarea,
+  .gr-select,
+  .gr-liquidation .input {
+    font-size: 16px;
+    min-height: 46px;
+    min-width: 0;
+  }
+  .gr-field input[type='date'],
+  .gr-liquidation input[type='date'] {
+    -webkit-appearance: none;
+  }
+  .gr-liquidation {
+    padding-inline: 10px;
+  }
+  .gr-liquidation .rf-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gr-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+  }
+  .gr-summary div + div {
+    border: 0;
+    padding: 0;
+  }
+}
+@container request (max-width:390px) {
+  .gr-five button {
+    font-size: 11px;
+  }
+  .gr-heading h2 {
+    font-size: 15px;
+  }
+  .gr-section {
+    padding-inline: 12px;
+  }
+  .gr-liquidation {
+    padding-inline: 8px;
+  }
+  .gr-actions .gr-btn {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+}
+@container request (max-width:320px) {
+  .gr-steps {
+    gap: 0;
+    padding: 4px 2px;
+  }
+  .gr-steps button {
+    font-size: 10.5px;
+  }
+  .gr-steps.gr-five {
+    grid-template-columns: 1.25fr 1.15fr 1.23fr 0.72fr 1fr;
+  }
+  .gr-heading {
+    gap: 5px;
+  }
+  .gr-heading h2 {
+    font-size: 14px;
+  }
+}
+.request-guide {
+  margin: 0 0 20px;
+  --inset: 22px;
+}
+.request-guide h2 button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px var(--inset);
+  text-align: left;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.request-guide h2 button:hover {
+  background: var(--light);
+}
+.request-guide h2 button:focus-visible {
+  outline-offset: -3px;
+}
+.request-guide h2 svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.request-guide h2 span {
+  flex: 1;
+}
+.request-guide h2 small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.request-guide h2 [aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px 36px;
+  padding: 20px var(--inset);
+  border-top: 1px solid var(--line);
+}
+.guide-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.guide-steps h3 {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0 0 4px;
+}
+.guide-steps svg {
+  color: var(--azure);
+  width: 31px;
+  height: 31px;
+  background: var(--blue);
+  border-radius: 8px;
+  padding: 6px;
+}
+.guide-steps p,
+.guide-extra,
+.guide-end {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.guide-steps b,
+.guide-extra b {
+  color: var(--ink);
+}
+.guide-extra {
+  padding: 11px 14px;
+  background: var(--light);
+  border-radius: 8px;
+  margin: 0 var(--inset);
+}
+.guide-end {
+  padding: 15px var(--inset);
+  gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.guide-end b {
+  color: var(--error);
+}
+.guide-end .gr-btn {
+  min-height: 44px;
+}
+@container request (max-width:890px) {
+  .request-guide {
+    --inset: 17px;
+  }
+  .guide-steps {
+    gap: 16px 20px;
+  }
+  .guide-steps li {
+    gap: 9px;
+  }
+}
+@container request (max-width:700px) {
+  .request-guide {
+    margin-bottom: 14px;
+    --inset: 15px;
+  }
+  .request-guide h2 button {
+    min-height: 50px;
+    gap: 9px;
+    font-size: 15px;
+  }
+  .request-guide h2 small {
+    display: none;
+  }
+  .guide-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+    padding-block: 16px;
+  }
+  .guide-steps li {
+    gap: 10px;
+  }
+  .guide-steps h3 {
+    margin-bottom: 2px;
+  }
+  .guide-steps svg {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+  }
+  .guide-steps p,
+  .guide-extra {
+    font-size: 14px;
+    line-height: 1.48;
+  }
+  .guide-end {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+  .guide-end .gr-btn {
+    min-height: 46px;
+  }
+}
+@container request (max-width:359px) {
+  .request-guide {
+    --inset: 12px;
+  }
+  .request-guide h2 button {
+    gap: 7px;
+    font-size: 14px;
+  }
+  .guide-steps li {
+    gap: 8px;
+  }
+}
