@@ -44,6 +44,9 @@ const DocumentsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const HolidayPage = lazy(() =>
+  import('./pages/HolidayPage').then((m) => ({ default: m.HolidayPage })),
+);
 const ManualPage = lazy(() =>
   import('./pages/ManualPage').then((m) => ({ default: m.ManualPage })),
 );
@@ -102,6 +105,7 @@ export default function App() {
               <Route path="approvals" element={<ApprovalsPage />} />
               <Route path="documents" element={<DocumentsPage />} />
               <Route path="document-requirements" element={<DocumentRequirementsPage />} />
+              <Route path="holidays" element={<HolidayPage />} />
               <Route path="manual" element={<ManualPage />} />
               <Route path="preview-forms" element={<PreviewFormsPage />} />
               <Route path="account-management" element={<SettingsPage />} />

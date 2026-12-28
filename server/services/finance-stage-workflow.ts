@@ -1,7 +1,7 @@
 import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
 import { resolveReviewProfile } from './department-review-routing.js';
 import { HttpError } from '../lib/http.js';
-import { manilaReceiptSchedule } from '../../shared/utils/processing-sla.js';
+import { processingCalendar } from './custom-holidays.js';
 import { adminClient } from '../lib/supabase.js';
 import { canPerformFinanceStageAction } from '../lib/staff-access.js';
 import { issueFinanceRequestorResubmissionAccess } from './workflow-notifications.js';
@@ -148,7 +148,8 @@ export async function performFinanceStageAction(
           'Record the original documents received date and mark document verification Complete before approving.',
         );
       }
-      const schedule = manilaReceiptSchedule(now);
+      const { schedule, dates } = await processingCalendar(db, now);
+      nextWorkflow.processing_holidays = dates;
       const operations = {
         ...financeOperations,
         originals_received_date: input.originalsReceivedDate,
@@ -267,7 +268,8 @@ export async function performFinanceStageAction(
           'Record the hard-copy received date and mark document verification Complete before approval.',
         );
       }
-      const schedule = manilaReceiptSchedule(now);
+      const { schedule, dates } = await processingCalendar(db, now);
+      nextWorkflow.processing_holidays = dates;
       nextStatus = 'Processing';
       actionLabel = 'Hard Copy Approved · Processing Started';
       nextWorkflow.hard_copy_status = 'Approved';

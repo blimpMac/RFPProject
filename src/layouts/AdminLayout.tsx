@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  CalendarDays,
   BarChart3,
   CheckSquare,
   FileStack,
@@ -100,6 +101,20 @@ const navigationItems: NavigationItem[] = [
     group: 'Workspace',
     icon: FileStack,
     allowedRoles: ['super_administrator', 'finance_reviewer'],
+  },
+  {
+    to: '/admin/holidays',
+    label: 'Holiday calendar',
+    description: 'Non-working dates and Finance deadlines',
+    group: 'Administration',
+    icon: CalendarDays,
+    allowedRoles: [
+      'finance_head',
+      'super_administrator',
+      'finance_reviewer',
+      'department_approver',
+      'it_administrator',
+    ],
   },
   {
     to: '/admin/account-management',
@@ -341,6 +356,7 @@ export function AdminLayout() {
       '/admin/it',
       '/admin/audit-trail',
       '/admin/manual',
+      '/admin/holidays',
       '/admin/document-requirements',
     ].includes(location.pathname)
   ) {

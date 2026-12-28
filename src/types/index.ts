@@ -48,6 +48,7 @@ export type RfpRequest = {
       hard_copy_status?: string | null;
       hard_copy_approved_at?: string | null;
       hard_copy_approved_by?: string | null;
+      processing_holidays?: string[];
       processing_started_at?: string | null;
       processing_due_at?: string | null;
       updated_at?: string | null;

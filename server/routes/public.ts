@@ -1,3 +1,6 @@
+import { manilaDateKey } from '../../shared/utils/philippine-holidays.js';
+import { noticeDays } from '../../shared/domain/holiday-notices.js';
+import { addManilaCalendarDays } from '../../shared/utils/processing-sla.js';
 import { departmentMatchesCompany } from '../../shared/domain/departments.js';
 import { flushEmailQueueForRequest } from '../email/service.js';
 import { randomToken, seal, sha256 } from '../lib/crypto.js';
@@ -457,6 +460,21 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     if (consumed.error) throw consumed.error;
     const delivery = await flushEmailQueueForRequest(current.data.id);
     return json(200, { ok: true, request: result.data, delivery });
+  }
+
+  if (route === 'holiday-notices') {
+    ensureMethod(event, 'GET');
+    const today = manilaDateKey(Date.now());
+    const end = addManilaCalendarDays(today, noticeDays);
+    // Fixed four-day window only. No staff identifiers or administrative metadata.
+    const { data, error } = await db
+      .from('rfp_custom_holidays')
+      .select('day,name')
+      .gte('day', today)
+      .lte('day', end)
+      .order('day');
+    if (error) throw error;
+    return json(200, { ok: true, holidays: data || [] });
   }
 
   if (route === 'public-config') {

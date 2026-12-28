@@ -140,6 +140,39 @@ try {
   const head = await createPersona('finance-head', 'UAT Finance Head', 'super_administrator');
   const it = await createPersona('it', 'UAT IT', 'it_administrator');
   pass('Five isolated dummy accounts signed in');
+  // Use the disposable local database only. Remove the date before the workflow checks.
+  const holiday = { day: '2027-01-11', name: 'Isolated closure' };
+  const renamed = { ...holiday, name: 'Updated closure' };
+  const createHoliday = { action: 'add', holiday };
+  const editHoliday = { action: 'edit', original: holiday, holiday: renamed };
+  const removeHoliday = { action: 'remove', original: renamed };
+  await api('custom-holidays', { body: createHoliday, status: 401 });
+  for (const persona of [requestor, department, finance, it]) {
+    for (const body of [createHoliday, editHoliday, removeHoliday]) {
+      await api('custom-holidays', { session: persona.session, body, status: 403 });
+    }
+  }
+  const savedCalendar = await api<{ holidays: (typeof holiday)[] }>('custom-holidays', {
+    session: head.session,
+    body: createHoliday,
+  });
+  assert.ok(
+    savedCalendar.holidays.some((item) => item.day === holiday.day && item.name === holiday.name),
+  );
+  await api('custom-holidays', { session: head.session, body: createHoliday, status: 409 });
+  await api('custom-holidays', { session: head.session, body: editHoliday });
+  const memberCalendar = await api<{ holidays: (typeof holiday)[] }>('custom-holidays', {
+    session: finance.session,
+  });
+  assert.ok(
+    memberCalendar.holidays.some((item) => item.day === renamed.day && item.name === renamed.name),
+  );
+  const clearedCalendar = await api<{ holidays: (typeof holiday)[] }>('custom-holidays', {
+    session: head.session,
+    body: removeHoliday,
+  });
+  assert.ok(!clearedCalendar.holidays.some((item) => item.day === holiday.day));
+  pass('Only the active Finance Head can add, edit and remove calendar dates');
   const newDepartment = { name: 'UAT Inventory', scope: 'both' };
   await api('departments', { body: newDepartment, status: 401 });
   for (const persona of [requestor, department, finance, it]) {

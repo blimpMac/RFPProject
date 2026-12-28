@@ -1,3 +1,4 @@
+import { RequestHolidayNotice } from '../features/holidays/RequestHolidayNotice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -563,6 +564,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
               </div>
             </div>
           )}
+          {!reviewing && <RequestHolidayNotice />}
           <nav className="gr-switch" aria-label="Form and review">
             <button
               type="button"

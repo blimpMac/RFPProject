@@ -7,11 +7,18 @@ import { addPhilippineWorkingDaysToDate, nextPhilippineWorkingDay } from './phil
  */
 const DAY_MS = 86_400_000;
 const formatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
 });
 const partsFor = (date: Date) => {
-  const pieces = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
+  const pieces = Object.fromEntries(
+    formatter.formatToParts(date).map((part) => [part.type, part.value]),
+  );
   return {
     day: `${pieces.year}-${pieces.month}-${pieces.day}`,
     hour: Number(pieces.hour),
@@ -22,11 +29,14 @@ export function addManilaCalendarDays(day: string, offset: number): string {
   const [year, month, date] = day.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, date) + offset * DAY_MS).toISOString().slice(0, 10);
 }
-export function manilaReceiptSchedule(receivedAt: string | number | Date) {
+export function manilaReceiptSchedule(
+  receivedAt: string | number | Date,
+  customDates?: ReadonlySet<string>,
+) {
   const received = partsFor(new Date(receivedAt));
   const afterCutoff = received.hour >= 15;
-  const day1 = nextPhilippineWorkingDay(received.day, !afterCutoff);
-  const day3 = addPhilippineWorkingDaysToDate(day1, 2);
+  const day1 = nextPhilippineWorkingDay(received.day, !afterCutoff, customDates);
+  const day3 = addPhilippineWorkingDaysToDate(day1, 2, customDates);
   return {
     afterCutoff,
     day1,

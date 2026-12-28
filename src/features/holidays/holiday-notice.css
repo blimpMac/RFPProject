@@ -1,0 +1,130 @@
+.rfp-holiday-alert {
+  grid-column: 1/-1;
+  container-type: inline-size;
+  min-width: 0;
+  text-align: left;
+}
+.rfp-holiday-alert:empty {
+  display: none;
+}
+.rfp-holiday-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 26px;
+  align-items: center;
+  border-radius: 13px;
+  padding: 16px 20px;
+  background: #fff9e9;
+  border: 1px solid #efd699;
+  color: #654619;
+  font-size: 13px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+.rfp-holiday-panel.is-holiday {
+  background: #edf6ff;
+  border-color: #bdd8f0;
+  color: #244969;
+}
+.rfp-holiday-panel .rfp-holiday-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 220px;
+}
+.rfp-holiday-label > svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.rfp-holiday-panel .rfp-holiday-label strong {
+  display: block;
+  letter-spacing: -0.25px;
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+  margin-bottom: 2px;
+}
+.rfp-holiday-panel .rfp-holiday-label div div {
+  font-size: 12px;
+}
+.rfp-holiday-panel ul {
+  display: grid;
+  flex: 2.4 1 390px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  gap: 12px 0;
+}
+.rfp-holiday-alert .rfp-holiday-panel li {
+  list-style: none;
+  min-width: 0;
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+  border-left: 1px solid #d5bd8a;
+}
+.rfp-holiday-alert .rfp-holiday-panel.is-holiday li {
+  border-color: #bed4e7;
+}
+.rfp-holiday-panel li > span {
+  font-weight: 700;
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 0.1px;
+}
+.rfp-holiday-panel li.is-today > span {
+  border-radius: 5px;
+  padding: 1px 8px;
+  background: #164c75;
+  color: white;
+}
+.rfp-holiday-panel li strong {
+  display: block;
+  font-weight: 700;
+  font-size: 14px;
+  color: #183550;
+}
+.rfp-holiday-panel time {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+@container (max-width: 720px) {
+  .rfp-holiday-panel {
+    display: block;
+    padding: 15px 16px;
+  }
+  .rfp-holiday-panel ul {
+    display: block;
+  }
+  .rfp-holiday-alert .rfp-holiday-panel li {
+    padding: 9px 0 0;
+    margin-top: 9px;
+    border-left: none;
+    border-top: 1px solid #ecdaae;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: center;
+  }
+  .rfp-holiday-panel li > span {
+    flex-shrink: 0;
+  }
+  .rfp-holiday-panel li strong {
+    font-size: 13px;
+  }
+  .rfp-holiday-panel .rfp-holiday-label {
+    gap: 8px;
+  }
+  .rfp-holiday-panel .rfp-holiday-label strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .gr-intro .rfp-holiday-alert:not(:empty) {
+    margin-top: 11px;
+  }
+}

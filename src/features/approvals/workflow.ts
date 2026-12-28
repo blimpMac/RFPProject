@@ -69,9 +69,10 @@ export function getSlaInfo(request: RfpRequest, now: number): SlaInfo {
   ) {
     const processingStart =
       financeWorkflow(request).processing_started_at || request.submitted_at || now;
-    const schedule = manilaReceiptSchedule(processingStart);
+    const dates = new Set(financeWorkflow(request).processing_holidays || []);
+    const schedule = manilaReceiptSchedule(processingStart, dates);
     const today = manilaDay(now);
-    const overdue = philippineWorkingDaysBetween(schedule.day3, today);
+    const overdue = philippineWorkingDaysBetween(schedule.day3, today, dates);
     if (overdue > 0) {
       return {
         label: `${overdue} day${overdue === 1 ? '' : 's'} overdue`,
@@ -79,14 +80,15 @@ export function getSlaInfo(request: RfpRequest, now: number): SlaInfo {
         tone: 'danger',
       };
     }
-    const currentDay = Math.max(0, philippineWorkingDaysBetween(schedule.day1, today) + 1);
+    const currentDay =
+      today < schedule.day1 ? 0 : philippineWorkingDaysBetween(schedule.day1, today, dates) + 1;
     const stageLabel = ['Check Approval', 'Check Releasing', 'Awaiting Signatory'].includes(status)
       ? 'Check Approval'
       : 'Processing';
     return {
       label:
         currentDay === 0
-          ? `${stageLabel} · Day 1 tomorrow`
+          ? `${stageLabel} · Day 1 on ${schedule.day1}`
           : `${stageLabel} · Day ${Math.min(3, currentDay)} of 3`,
       detail: `Day 1: ${schedule.day1} · Day 3 deadline: ${schedule.day3} (Philippine working days)`,
       tone: currentDay >= 3 ? 'warning' : 'good',

@@ -18,9 +18,11 @@ import { canSendCorrection, queueCorrectionLink } from '../services/correction-l
 import { getApprovingHeadOverview } from '../services/approving-heads.js';
 import { refreshPendingDepartmentReviews } from '../services/workflow-notifications.js';
 import { handleAccountAdministrationRoutes } from './administration/accounts.js';
+import { handleCustomHolidays } from '../services/custom-holidays.js';
 import type { RouteHandler } from './context.js';
 
 export const handleAdministrationRoutes: RouteHandler = async ({ event, route, db, config }) => {
+  if (route === 'custom-holidays') return handleCustomHolidays({ event, route, db, config });
   if (route === 'approving-heads') {
     if (event.httpMethod === 'GET') {
       await requireStaff(event, administrativeRoles);
