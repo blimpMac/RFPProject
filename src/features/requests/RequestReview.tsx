@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, Download, Printer } from 'lucide-react';
+import { Eye, Download, Printer, ExternalLink } from 'lucide-react';
 import { Modal } from '../../components/ui';
 import type { CaLiquidationExpense } from '../../components/CaLiquidationEditor';
 import { RequestSupportingDocuments } from '../../components/RequestSupportingDocuments';
@@ -21,14 +21,20 @@ export function AttachmentPreview({ file, close }: { file: File; close: () => vo
       {url && (
         <>
           {file.type === 'application/pdf' ? (
-            <object
-              data={url}
-              type="application/pdf"
-              aria-label="PDF preview"
-              className="h-[55vh] w-full"
-            >
-              <p>Save a copy to read this PDF on your device.</p>
-            </object>
+            <div>
+              <p>
+                Open the PDF in a separate tab to check it before submitting. If your browser cannot
+                display PDFs, save a copy to view on your device.
+              </p>
+              <a
+                className="btn btn-primary mt-3"
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={16} /> Open PDF in new tab
+              </a>
+            </div>
           ) : (
             <img
               src={url}

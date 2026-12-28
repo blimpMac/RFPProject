@@ -46,7 +46,9 @@ try {
   await websitePage.goto('http://127.0.0.1:4173/');
   await websitePage.getByLabel('Requestor full name').fill('Juan Dela Cruz');
   await websitePage.getByLabel('Requestor Email').fill('juan@example.com');
-  await websitePage.getByLabel('Company').selectOption('Greenlight Power Inc.');
+  await websitePage
+    .getByRole('combobox', { name: 'Company' })
+    .selectOption('Greenlight Power Inc.');
   await websitePage.getByLabel('Department').selectOption('Finance');
   await websitePage.getByRole('button', { name: 'Continue', exact: true }).click();
   await websitePage.getByLabel('SOF #').fill('SOF10248');
