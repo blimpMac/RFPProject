@@ -56,3 +56,8 @@ export function trackingEvents(events: unknown): Pick<PaymentEvent, 'stage' | 'a
     )
     .map(({ stage, at }) => ({ stage, at }));
 }
+
+// Payment milestones refine Check Approval until release or payment supersedes them.
+export function currentPaymentStage(status: string, events: unknown) {
+  return isReleaseStage(status) ? trackingEvents(events).at(-1)?.stage : undefined;
+}

@@ -1,3 +1,4 @@
+import { currentPaymentStage } from '../../shared/domain/payment-progress';
 import { companyBrand } from '../../shared/contracts/digital-rfp';
 import { manilaDate, php } from '../lib/format';
 import { rfTotals, type RfLiquidation } from '../../shared/utils/rf-liquidation';
@@ -53,7 +54,14 @@ function FundTrackingReceipt({ request, liquidationExpenses = [], rfLiquidation 
         </header>
         <div className="fund-tracking-status">
           <span>Current status</span>
-          <strong>{request.final_status || 'Pending'}</strong>
+          <strong>
+            {currentPaymentStage(
+              request.final_status,
+              request.paymentEvents ?? request.raw_record?.payment_events,
+            ) ||
+              request.final_status ||
+              'Pending'}
+          </strong>
         </div>
         <section className="fund-tracking-grid" aria-label="Request details">
           <Field label="Requestor" value={request.requestor_name} />

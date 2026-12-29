@@ -1,4 +1,4 @@
-import { isReleaseStage, type PaymentEvent } from '../../shared/domain/payment-progress';
+import { currentPaymentStage, type PaymentEvent } from '../../shared/domain/payment-progress';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Printer, Plus, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -158,8 +158,8 @@ export function TrackPage() {
     );
   const r = data!.request;
   const payments = data!.paymentEvents || [];
-  const current = isReleaseStage(r.final_status) ? payments.at(-1) : undefined;
-  const displayedStatus = current?.stage || displayRequestStatus(r);
+  const current = currentPaymentStage(r.final_status, payments);
+  const displayedStatus = current || displayRequestStatus(r);
   const timeline = [...data!.logs];
   const addEvent = (at: string | null | undefined, action: string) => {
     if (
@@ -198,7 +198,7 @@ export function TrackPage() {
           {[
             ['Status', displayedStatus],
             ['Last updated (Manila)', last ? timestamp(last.occurred_at) : '—'],
-            ['Last action', current?.stage || r.last_action || last?.action || '—'],
+            ['Last action', current || r.last_action || last?.action || '—'],
             ['Company', r.company || 'Not recorded'],
             ['Department', r.department],
             ['RFP type', r.rfp_type],
@@ -364,7 +364,7 @@ export function TrackPage() {
           </div>
           <div className="tracking-receipt">
             <RequestTrackingReceipt
-              request={r}
+              request={{ ...r, paymentEvents: payments }}
               attachments={data!.attachments}
               workflow={data!.workflow}
               financeOperations={data!.financeOperations}

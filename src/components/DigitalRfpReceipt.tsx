@@ -1,3 +1,4 @@
+import { currentPaymentStage } from '../../shared/domain/payment-progress';
 import { documentRequirementsFor } from '../../shared/constants/document-requirements';
 import {
   companyBrand,
@@ -40,7 +41,9 @@ export type DigitalRfpRequest = {
   project_class: string;
   rfp_type: string;
   request_type?: string | null;
+  paymentEvents?: { stage: string; at: string }[];
   raw_record?: {
+    payment_events?: { stage: string; at: string }[];
     request_type?: string | null;
     payment_method?: string | null;
     liquidation_expenses?: { date: string; description: string; amount: number }[];
@@ -135,9 +138,17 @@ export function DigitalRfpReceipt({
     new Date(workflow.processing_due_at).getTime() < Date.now() &&
     !/paid|completed|liquidation|check released|payment released/i.test(request.final_status),
   );
-  const processStatus = processingOverdue
-    ? 'Overdue'
-    : receipt.processing.status || request.final_status;
+  const milestone = currentPaymentStage(
+    request.final_status,
+    request.paymentEvents ?? request.raw_record?.payment_events,
+  );
+  const processStatus =
+    milestone ||
+    (processingOverdue
+      ? 'Overdue'
+      : stageIndex(request.final_status) >= 1
+        ? request.final_status
+        : receipt.processing.status || request.final_status);
   const availableAttachments = attachments.filter((attachment) => attachment.status !== 'deleted');
   const requirements = documentRequirementsFor(request.rfp_type);
   const selected = new Set(submissionChecklist.map((item) => item.toLowerCase()));

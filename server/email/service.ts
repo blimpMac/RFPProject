@@ -1,11 +1,11 @@
-import { coveredByTrackingEmail } from './tracking-policy.js';
+import { coveredByTrackingEmail, directNotice } from './tracking-policy.js';
 import nodemailer from 'nodemailer';
 import { financeMemberNotificationTemplates } from '../../shared/constants/finance-email-types.js';
 import { adminClient } from '../lib/supabase.js';
 import { config } from '../lib/config.js';
 import { renderEmail, renderEmailPreview, type EmailTemplateKey } from './templates.js';
 import { isCorrection, prepareCorrectionLink } from '../services/correction-links.js';
-import { openSealed } from '../lib/crypto.js';
+import { openSealed, sha256 } from '../lib/crypto.js';
 import { assertRecipientsAccepted } from './delivery.js';
 
 type Notification = {
@@ -59,9 +59,10 @@ async function deliverNotification(notification: Notification) {
   const db = adminClient();
   const replacement =
     isCorrection(notification.template_key) && Boolean(notification.payload?.correctionRequestedBy);
+  const direct = replacement || directNotice(notification.template_key);
   const [requestResult, attachmentResult] = await Promise.all([
     db.from('rfp_requests').select('*').eq('id', notification.request_id).single(),
-    replacement
+    direct
       ? { data: [], error: null }
       : db
           .from('request_attachments')
@@ -72,14 +73,26 @@ async function deliverNotification(notification: Notification) {
   if (requestResult.error) throw requestResult.error;
   if (attachmentResult.error) throw attachmentResult.error;
   const request = requestResult.data;
-  if (
-    coveredByTrackingEmail(
-      notification.template_key,
-      notification.recipient_email,
-      request.requestor_email,
-    )
-  ) {
-    // Legacy requests may have no private tracking email. Preserve their alerts.
+  const payload = { ...(notification.payload || {}) };
+  const requestor = request.requestor_email?.trim().toLowerCase();
+  const recipient = notification.recipient_email.trim().toLowerCase();
+  const approval = notification.template_key === 'department_approved';
+  if (approval && recipient !== requestor) return null;
+  // Old queued processing jobs targeted requestors and department heads.
+  if (notification.template_key === 'processing_started') {
+    if (!request.finance_reviewed_by) return null;
+    const reviewer = await db
+      .from('profiles')
+      .select('email')
+      .eq('id', request.finance_reviewed_by)
+      .eq('active', true)
+      .maybeSingle();
+    if (reviewer.error) throw reviewer.error;
+    if (recipient !== reviewer.data?.email?.trim().toLowerCase()) return null;
+  }
+  const covered = coveredByTrackingEmail(notification.template_key, recipient, requestor);
+  if (covered || approval) {
+    // Only the requestor's approval notice may reuse the original private link.
     const receipt = await db
       .from('email_notifications')
       .select('recipient_email,payload,status')
@@ -91,8 +104,15 @@ async function deliverNotification(notification: Notification) {
       receipt.data?.payload?.trackingTokenCiphertext &&
       receipt.data.recipient_email.toLowerCase() === notification.recipient_email.toLowerCase() &&
       !['cancelled', 'failed'].includes(receipt.data.status)
-    )
-      return null;
+    ) {
+      if (covered) return null;
+      try {
+        const token = openSealed(receipt.data.payload.trackingTokenCiphertext);
+        if (sha256(token) === request.public_tracking_hash) payload.trackingToken = token;
+      } catch {
+        // A legacy encryption key may be unavailable. Still send the instructions.
+      }
+    }
   }
   const rows = attachmentResult.data;
   const attachments: { filename: string; content: Buffer; cid: string; contentType?: string }[] =
@@ -119,7 +139,6 @@ async function deliverNotification(notification: Notification) {
       .createSignedUrl(item.storage_path, 60 * 60 * 24 * 3);
     links.push({ name: item.original_filename, url: signed.data?.signedUrl });
   }
-  const payload = { ...(notification.payload || {}) };
   if (typeof payload.reviewTokenCiphertext === 'string') {
     payload.reviewToken = openSealed(payload.reviewTokenCiphertext);
     delete payload.reviewTokenCiphertext;
@@ -140,7 +159,7 @@ async function deliverNotification(notification: Notification) {
   const result = await transport.sendMail({
     from: fromEmail,
     to: notification.recipient_email,
-    bcc: replacement ? undefined : fromEmail,
+    bcc: direct ? undefined : fromEmail,
     subject: rendered.subject,
     html: rendered.html,
     attachments,
@@ -148,7 +167,7 @@ async function deliverNotification(notification: Notification) {
   const processMailbox = fromEmail.match(/<([^<>]+)>/u)?.[1] || fromEmail;
   assertRecipientsAccepted(
     result,
-    replacement ? [notification.recipient_email] : [notification.recipient_email, processMailbox],
+    direct ? [notification.recipient_email] : [notification.recipient_email, processMailbox],
   );
   return result.messageId;
 }

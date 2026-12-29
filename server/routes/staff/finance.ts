@@ -52,7 +52,8 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
     } catch (cause) {
       throw new HttpError(400, cause instanceof Error ? cause.message : 'Invalid payment status.');
     }
-    const result = await db.rpc('apply_finance_update', {
+    const result = await db.rpc('apply_finance_update_with_notice', {
+      p_notice: 'payment_progress',
       p_request_id: input.requestId,
       p_actor_user_id: staff.user.id,
       p_expected_version: input.expectedVersion,
@@ -60,7 +61,8 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
     });
     if (result.error)
       throw new HttpError(409, 'Payment status was not saved. Refresh and try again.');
-    return json(200, { ok: true, request: result.data });
+    const delivery = await flushEmailQueueForRequest(input.requestId);
+    return json(200, { ok: true, request: result.data, delivery });
   }
   if (route === 'finance/action') {
     ensureMethod(event, 'POST');

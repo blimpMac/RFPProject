@@ -11,6 +11,7 @@ export const emailTemplateKeys = [
   'finance_head_rejected',
   'hard_copy_verification_required',
   'processing_started',
+  'payment_progress',
   'finance_returned',
   'finance_returned_to_requestor',
   'documentation_required',
@@ -93,7 +94,7 @@ export function renderEmail(
       subject: `${request.rfp_number} was submitted`,
       html: brandedShell(
         `${rfp} received`,
-        `<p>Your payment request was received. Save this email to check its progress through payment.</p>${summary(request)}${trackingUrl ? `<p style="margin-top:24px">${button('View live request status', trackingUrl, '#315c93')}</p>` : ''}<p style="font-size:12px;color:#667085;line-height:1.5">The private page refreshes every 15 seconds and records each payment update in Manila time. Keep this link private. You will not receive a new email for each status change.</p>`,
+        `<p>Your payment request was received. Save this email to check its progress through payment.</p>${summary(request)}${trackingUrl ? `<p style="margin-top:24px">${button('View live request status', trackingUrl, '#315c93')}</p>` : ''}<p style="font-size:12px;color:#667085;line-height:1.5">The private page refreshes every 15 seconds and records each payment update in Manila time. Keep this link private. We will email you separately when your Department Head approves your request and when Finance updates its payment status.</p>`,
         `Request ${request.rfp_number} was received`,
       ),
     };
@@ -123,14 +124,22 @@ export function renderEmail(
       ),
     };
   }
-  if (template === 'department_approved')
+  if (template === 'department_approved') {
+    const link =
+      typeof payload.trackingToken === 'string' && payload.trackingToken
+        ? button(
+            'Open RFP to print',
+            `${siteUrl.replace(/\/$/u, '')}/track/${encodeURIComponent(payload.trackingToken)}`,
+          )
+        : '';
     return {
-      subject: `${request.rfp_number} approved by department`,
+      subject: `${request.rfp_number} approved by Department Head — print your RFP`,
       html: brandedShell(
         `${rfp} approved by Department Head`,
-        `<p>Your Department Head approved this request. Finance members have been notified and your digital RFP receipt is below.</p>${digitalReceipt(request)}${remarks}`,
+        `<p>Your Department Head approved your request.</p><p><strong>Print your RFP and submit the hard copy to Finance</strong> with the required supporting documents.</p><p>${link ? 'Open the request below and select <strong>Print / Save PDF</strong>.' : 'Open the private tracking link in your submission email and select Print / Save PDF. If you need a copy, contact Finance.'}</p>${link}${digitalReceipt(request)}${remarks}`,
       ),
     };
+  }
   if (template === 'department_rejected')
     return {
       subject: `${request.rfp_number} requires your attention`,
@@ -185,6 +194,21 @@ export function renderEmail(
         `<p>The Finance Head approved this request. Finance must receive and manually verify the hard-copy documents in the website before actual processing can start.</p>${digitalReceipt(request)}${remarks}<p style="margin-top:24px">${button('Open Finance approvals', `${siteUrl}/admin/approvals`, '#315c93')}</p>`,
       ),
     };
+  if (template === 'payment_progress') {
+    const stage = String(payload.stage);
+    const time = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila',
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    }).format(new Date(String(payload.at)));
+    return {
+      subject: `${request.rfp_number} · ${stage}`,
+      html: brandedShell(
+        `${rfp} · ${escape(stage)}`,
+        `<p>Finance updated the payment status to <strong>${escape(stage)}</strong>.</p><p>${escape(time)} (Manila time)</p>${summary(request)}`,
+      ),
+    };
+  }
   if (template === 'processing_started')
     return {
       subject: `${request.rfp_number} is processing`,
@@ -303,6 +327,8 @@ export function renderEmailPreview(template: EmailTemplateKey, siteUrl: string) 
     trackingToken: 'preview-only-not-valid',
     reviewToken: 'preview-only-not-valid',
     previewOnly: true,
+    stage: 'For Deposit',
+    at: '2026-10-29T02:30:00Z',
     remarks: 'Please review the attached supporting documents.',
     plannedCheckDate: '2026-10-30',
   };

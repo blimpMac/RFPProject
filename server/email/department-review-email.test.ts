@@ -165,9 +165,7 @@ test('one private tracking link covers informational status changes without supp
   const { coveredByTrackingEmail } = await import('./tracking-policy.ts');
   const recipient = 'requestor@example.test';
   for (const event of [
-    'department_approved',
     'department_rejected',
-    'processing_started',
     'check_released',
     'payment_completed',
     'liquidation_approved',
@@ -177,6 +175,9 @@ test('one private tracking link covers informational status changes without supp
   }
   for (const event of [
     'submission_received',
+    'department_approved',
+    'processing_started',
+    'payment_progress',
     'supervisor_review',
     'finance_review_required',
     'department_returned',
@@ -195,4 +196,39 @@ test('one private tracking link covers informational status changes without supp
   );
   assert.equal(mail.html.split('/track/test-reference').length, 2);
   assert.match(mail.html, /15 seconds/);
+});
+
+test('department approval sends instructions and a private print link with a legacy fallback', async () => {
+  const { directNotice } = await import('./tracking-policy.ts');
+  const mail = renderEmail(
+    'department_approved',
+    request,
+    { trackingToken: 'private-test' },
+    url,
+    [],
+  );
+  assert.match(mail.subject, /approved by Department Head/);
+  assert.match(mail.html, /Print your RFP and submit the hard copy to Finance/);
+  assert.match(mail.html, /greenlight-rfp.vercel.app\/track\/private-test/);
+  assert.match(renderEmail('department_approved', request, {}, url, []).html, /submission email/);
+  for (const key of ['department_approved', 'processing_started', 'payment_progress'])
+    assert.ok(directNotice(key));
+  assert.ok(!directNotice('supervisor_review'));
+});
+
+test('every payment milestone uses the event time in Manila and excludes private fields', async () => {
+  const { paymentStages } = await import('../../shared/domain/payment-progress.ts');
+  for (const stage of paymentStages) {
+    const mail = renderEmail(
+      'payment_progress',
+      request,
+      { stage, at: '2026-12-29T05:06:08Z', remarks: 'internal note', trackingToken: 'secret' },
+      url,
+      [],
+    );
+    assert.ok(mail.subject.includes(stage));
+    assert.ok(mail.html.includes(stage));
+    assert.match(mail.html, /1:06:08\s*PM.*Manila/i);
+    assert.doesNotMatch(mail.html, /secret|internal note|\/track\/|\/review\//);
+  }
 });

@@ -328,17 +328,23 @@ export async function performFinanceStageAction(
 
   nextWorkflow.updated_at = nowIso;
   nextWorkflow.updated_by = actor.email;
-  const updated = await db.rpc('apply_finance_update', {
-    p_request_id: input.requestId,
-    p_actor_user_id: actor.userId,
-    p_expected_version: version,
-    p_changes: {
-      ...updateFields,
-      raw_record: { ...raw, finance_workflow: nextWorkflow },
-      final_status: nextStatus,
-      last_action: actionLabel,
+  const startsProcessing =
+    input.action === 'member_approve' || input.action === 'hard_copy_approve';
+  const updated = await db.rpc(
+    startsProcessing ? 'apply_finance_update_with_notice' : 'apply_finance_update',
+    {
+      ...(startsProcessing ? { p_notice: 'processing_started' } : {}),
+      p_request_id: input.requestId,
+      p_actor_user_id: actor.userId,
+      p_expected_version: version,
+      p_changes: {
+        ...updateFields,
+        raw_record: { ...raw, finance_workflow: nextWorkflow },
+        final_status: nextStatus,
+        last_action: actionLabel,
+      },
     },
-  });
+  );
   if (updated.error || !updated.data) {
     throw new HttpError(
       updated.error?.code === '42501' ? 403 : 409,
@@ -359,25 +365,7 @@ export async function performFinanceStageAction(
   if (log.error) throw log.error;
 
   const rfpNumber = asText(request.rfp_number);
-  if (input.action === 'member_approve') {
-    const recipients = [
-      asText(request.requestor_email),
-      ...(await departmentHeadEmails(db, request)),
-    ];
-    await queueNotifications(
-      db,
-      request,
-      recipients,
-      'processing_started',
-      `${rfpNumber} is processing and ready for check approval`,
-      {
-        processingDueAt: asText(nextWorkflow.processing_due_at),
-        plannedCheckDate: asText(nextWorkflow.processing_day3),
-        remarks: input.remarks.trim() || null,
-      },
-      nextVersion,
-    );
-  } else if (input.action === 'member_reject') {
+  if (input.action === 'member_reject') {
     const heads = await departmentHeadEmails(db, request);
     await queueNotifications(
       db,
@@ -412,25 +400,6 @@ export async function performFinanceStageAction(
       input.action === 'liquidation_approve' ? 'liquidation_approved' : 'liquidation_returned',
       `${rfpNumber} expense liquidation ${input.action === 'liquidation_approve' ? 'approved' : 'returned'}`,
       { remarks: input.remarks.trim() || null },
-      nextVersion,
-    );
-  } else if (input.action === 'hard_copy_approve') {
-    const dueAt = asText(nextWorkflow.processing_due_at);
-    const recipients = [
-      asText(request.requestor_email),
-      ...(await departmentHeadEmails(db, request)),
-    ];
-    await queueNotifications(
-      db,
-      request,
-      recipients,
-      'processing_started',
-      `${rfpNumber} is processing`,
-      {
-        processingDueAt: dueAt,
-        plannedCheckDate: dueAt ? dueAt.slice(0, 10) : null,
-        remarks: input.remarks.trim() || null,
-      },
       nextVersion,
     );
   }

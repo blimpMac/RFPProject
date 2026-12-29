@@ -57,3 +57,19 @@ test('requestor tracking exposes only valid dated stages without staff emails or
   );
   assert.deepEqual(trackingEvents(undefined), []);
 });
+
+test('tracking and printed receipts show milestones only while awaiting release', async () => {
+  const { currentPaymentStage, paymentStages } =
+    await import('../../../shared/domain/payment-progress');
+  const at = '2026-12-29T05:06:08Z';
+  for (const stage of paymentStages) {
+    const events = [
+      { stage: 'For Funding', at },
+      { stage, at },
+    ];
+    assert.equal(currentPaymentStage('Check Approval', events), stage);
+    for (const final of ['Paid', 'Check Released', 'Liquidation Submitted', 'Liquidation Complete'])
+      assert.equal(currentPaymentStage(final, events), undefined);
+  }
+  assert.equal(currentPaymentStage('Check Approval', []), undefined);
+});

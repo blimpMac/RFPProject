@@ -839,6 +839,8 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         .from('approval_logs')
         .select('occurred_at,action,remarks,new_status')
         .eq('request_id', request.data.id)
+        // Receipt edits retain the previous workflow state. Keep them in the staff audit trail only.
+        .neq('action', 'Digital RFP Receipt Updated')
         .order('occurred_at'),
       db
         .from('request_attachments')
