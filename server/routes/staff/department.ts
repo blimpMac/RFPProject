@@ -24,7 +24,11 @@ export const handleDepartmentRoutes: RouteHandler = async ({ event, route, db })
       .single();
     if (request.error || !request.data || isControlledUatRfp(request.data.rfp_number))
       throw new HttpError(404, 'Request not found.');
-    {
+    // Logistics still requires the exact assigned amount tier.
+    if (
+      !staff.roles.includes('super_administrator') ||
+      isLogisticsDepartment(request.data.department)
+    ) {
       let assignmentQuery = db
         .from('department_approving_heads')
         .select('id')

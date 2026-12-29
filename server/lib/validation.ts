@@ -1,4 +1,10 @@
+import { validCaReference } from '../../shared/utils/ca-reference.js';
 import { z } from 'zod';
+import {
+  isValidSofNumber,
+  normalizeSofNumber,
+  SOF_NUMBER_FORMAT_MESSAGE,
+} from '../../shared/utils/sof-number.js';
 const toCentavos = (amount: number) => Math.round(amount * 100);
 const rfExpenseRowsPerForm = (company: string) => (/greenmetal|gemcor/i.test(company) ? 35 : 49);
 
@@ -7,8 +13,8 @@ const sofNumberSchema = z
   .string()
   .trim()
   .max(160)
-  .transform((value) => value.toUpperCase().replace(/\s+/gu, ''))
-  .pipe(z.string().regex(/^SOF[0-9]+$/u, 'Enter a valid SOF#.'));
+  .transform(normalizeSofNumber)
+  .refine(isValidSofNumber, SOF_NUMBER_FORMAT_MESSAGE);
 
 export const allowedMimes = [
   'application/pdf',
@@ -28,6 +34,7 @@ const money = z
   );
 const rfExpenseSchema = z.object({
   date: z.iso.date(),
+  sofNumber: z.string().trim().max(160).optional(),
   invoiceOrNo: z.string().trim().min(1).max(160),
   name: z.string().trim().min(2).max(160),
   itemDescription: z.string().trim().min(2).max(280),
@@ -70,6 +77,7 @@ export const requestSchema = z
     requestorEmail: z.string().trim().toLowerCase().email().max(160),
     company: z.enum(companies),
     department: z.string().trim().min(1).max(100),
+    caReference: z.string().trim().toUpperCase().max(40).refine(validCaReference).optional(),
     projectClass: sofNumberSchema,
     rfpType: z.string().trim().min(1).max(100),
     requestType: z.enum(['Regular', 'Emergency']),
@@ -92,6 +100,12 @@ export const requestSchema = z
     rfLiquidation: rfLiquidationSchema.optional(),
   })
   .superRefine((request, ctx) => {
+    if (request.rfpType === 'CA Liquidation' && !request.caReference)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['caReference'],
+        message: 'Cash advance reference required.',
+      });
     if (request.rfpType !== 'RF Liquidation') return;
     if (!request.rfLiquidation) {
       ctx.addIssue({
@@ -127,7 +141,7 @@ export const attachmentSchema = z.object({
 });
 export const startSchema = z.object({
   request: requestSchema,
-  attachments: z.array(attachmentSchema),
+  attachments: z.array(attachmentSchema).min(1, 'Attach at least one external document.'),
   idempotencyKey: z.uuid(),
 });
 export const completeAttachmentSchema = z.object({
@@ -191,6 +205,7 @@ export const resubmitSchema = z.object({
   correctionNote: z.string().trim().min(2).max(1500),
   corrections: z
     .object({
+      caReference: z.string().trim().toUpperCase().max(40).refine(validCaReference).optional(),
       projectClass: sofNumberSchema,
       supplierPayee: z.string().trim().min(1).max(180),
       purposeDescription: z.string().trim().min(5).max(3000),
@@ -235,6 +250,7 @@ export const resubmissionSaveSchema = resubmissionLookupSchema.extend({
     requestorName: z.string().trim().min(3).max(120),
     requestorEmail: z.string().trim().toLowerCase().email().max(160),
     company: z.enum(companies),
+    caReference: z.string().trim().toUpperCase().max(40).refine(validCaReference).optional(),
     projectClass: sofNumberSchema,
     supplierPayee: z.string().trim().min(1).max(180),
     purposeDescription: z.string().trim().min(5).max(3000),

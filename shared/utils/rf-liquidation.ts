@@ -1,6 +1,7 @@
 /** RF liquidation fields and row capacities from the supplied workbook. */
 export type RfExpense = {
   date: string;
+  sofNumber?: string;
   invoiceOrNo: string;
   name: string;
   itemDescription: string;
@@ -46,9 +47,7 @@ export function rfTotals(form: RfLiquidation) {
   const previousReplenishment = fromCentavos(toCentavos(form.previousReplenishment));
   const revolvingFundAmount = fromCentavos(toCentavos(form.revolvingFundAmount));
   const cashOnHand = fromCentavos(
-    toCentavos(revolvingFundAmount) -
-      toCentavos(expenses) -
-      toCentavos(unliquidatedAdvances),
+    toCentavos(revolvingFundAmount) - toCentavos(expenses) - toCentavos(unliquidatedAdvances),
   );
 
   return {

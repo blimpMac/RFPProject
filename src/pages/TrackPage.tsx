@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { isReleaseStage, type PaymentEvent } from '../../shared/domain/payment-progress';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Printer, Plus, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { get, post } from '../lib/api';
@@ -8,6 +9,15 @@ import { RequestTrackingReceipt } from '../components/RequestTrackingReceipt';
 import { displayRequestStatus } from '../features/requests/sla';
 import type { FinanceReceipt } from '../../shared/contracts/digital-rfp';
 import type { RfLiquidation } from '../../shared/utils/rf-liquidation';
+const manilaClock = new Intl.DateTimeFormat('en-PH', {
+  timeZone: 'Asia/Manila',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
 type Expense = { date: string; description: string; amount: string };
 type Tracking = {
   request: {
@@ -32,7 +42,10 @@ type Tracking = {
     last_action: string;
     planned_check_date: string | null;
   };
+  paymentEvents?: Pick<PaymentEvent, 'stage' | 'at'>[];
   workflow: {
+    payment_completed_at?: string | null;
+    check_released_at?: string | null;
     member_status?: string | null;
     member_reviewed_at?: string | null;
     member_reviewed_by?: string | null;
@@ -66,18 +79,33 @@ export function TrackPage() {
   const [notice, setNotice] = useState('');
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(
-    () =>
-      get<Tracking>(`track/${encodeURIComponent(token)}`)
-        .then((result) => {
-          setData(result);
-          setError('');
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Unable to load tracking.')),
-    [token],
-  );
+  const sequence = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++sequence.current;
+    try {
+      const result = await get<Tracking>(`track/${encodeURIComponent(token)}`);
+      if (id !== sequence.current) return;
+      setData(result);
+      setError('');
+    } catch (e) {
+      if (id === sequence.current)
+        setError(e instanceof Error ? e.message : 'Unable to load tracking.');
+    }
+  }, [token]);
   useEffect(() => {
     void load();
+    const refresh = () => {
+      if (!document.hidden) void load();
+    };
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      sequence.current++;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [load]);
 
   const submitExpenses = async () => {
@@ -129,7 +157,31 @@ export function TrackPage() {
       </div>
     );
   const r = data!.request;
-  const displayedStatus = displayRequestStatus(r);
+  const payments = data!.paymentEvents || [];
+  const current = isReleaseStage(r.final_status) ? payments.at(-1) : undefined;
+  const displayedStatus = current?.stage || displayRequestStatus(r);
+  const timeline = [...data!.logs];
+  const addEvent = (at: string | null | undefined, action: string) => {
+    if (
+      at &&
+      !timeline.some(
+        (entry) => entry.action === action && Date.parse(entry.occurred_at) === Date.parse(at),
+      )
+    )
+      timeline.push({ occurred_at: at, action, new_status: action, remarks: null });
+  };
+  if (!timeline.some((entry) => entry.action === 'Submitted'))
+    addEvent(r.submitted_at, 'Submitted');
+  if (!timeline.some((entry) => entry.new_status === 'Check Approval'))
+    addEvent(data!.workflow.processing_started_at, 'Check Approval');
+  for (const event of payments) addEvent(event.at, event.stage);
+  if (!timeline.some((entry) => entry.new_status === 'Check Released'))
+    addEvent(data!.workflow.check_released_at, 'Check Released');
+  if (!timeline.some((entry) => entry.new_status === 'Paid'))
+    addEvent(data!.workflow.payment_completed_at, 'Paid');
+  timeline.sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
+  const last = timeline.at(-1);
+  const timestamp = (at: string) => manilaClock.format(new Date(at));
   return (
     <main className="track-page mx-auto min-h-screen max-w-3xl space-y-4 p-4 py-10">
       <section className="card overflow-hidden">
@@ -139,13 +191,14 @@ export function TrackPage() {
             <h1 className="mt-1 text-2xl font-semibold">{r.rfp_number}</h1>
           </div>
           <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold">
-            Live status · 15s
+            {error ? 'Refresh interrupted' : 'Auto-refresh · 15s'}
           </span>
         </div>
         <div className="grid gap-4 p-6 sm:grid-cols-2">
           {[
             ['Status', displayedStatus],
-            ['Last action', r.last_action],
+            ['Last updated (Manila)', last ? timestamp(last.occurred_at) : '—'],
+            ['Last action', current?.stage || r.last_action || last?.action || '—'],
             ['Company', r.company || 'Not recorded'],
             ['Department', r.department],
             ['RFP type', r.rfp_type],
@@ -274,13 +327,24 @@ export function TrackPage() {
       )}
 
       <section className="card">
-        <h2 className="border-b p-4 font-semibold">Progress history</h2>
-        <ol className="divide-y">
-          {data!.logs.map((log) => (
-            <li className="p-4" key={`${log.occurred_at}-${log.action}`}>
+        <h2 className="border-b p-4 font-semibold">
+          Progress history{' '}
+          <span className="ml-2 text-xs font-normal text-slate-500">Manila time</span>
+        </h2>
+        <ol className="divide-y" aria-live="polite" aria-label="Status history">
+          {timeline.map((log, index) => (
+            <li className="p-4" key={`${log.occurred_at}-${log.action}-${index}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="font-medium">{log.action}</p>
-                <span className="text-xs text-slate-500">{manilaDate(log.occurred_at, true)}</span>
+                <p className="font-medium">
+                  {log.new_status === 'Paid'
+                    ? 'Paid'
+                    : log.new_status === 'Check Approval'
+                      ? 'Check Approval'
+                      : log.action}
+                </p>
+                <time dateTime={log.occurred_at} className="text-xs text-slate-500">
+                  {timestamp(log.occurred_at)}
+                </time>
               </div>
               {log.remarks && <p className="mt-1 text-sm text-slate-600">{log.remarks}</p>}
             </li>

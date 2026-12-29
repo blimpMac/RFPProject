@@ -1,6 +1,7 @@
 /** Bounded RF form row helpers shared by the editor and tests. Empty rows are not saved. */
 export type RfExpenseDraftRow = {
   date: string;
+  sofNumber?: string;
   invoiceOrNo: string;
   name: string;
   itemDescription: string;
@@ -17,6 +18,7 @@ export const RF_MAX_EXPENSE_ROWS = 49;
 export const RF_MAX_ADVANCE_ROWS = 2;
 export const blankRfExpense = (): RfExpenseDraftRow => ({
   date: '',
+  sofNumber: '',
   invoiceOrNo: '',
   name: '',
   itemDescription: '',

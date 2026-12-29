@@ -1,3 +1,4 @@
+import { CaReference } from '../components/CaReference';
 import { RequestHolidayNotice } from '../features/holidays/RequestHolidayNotice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -76,6 +77,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const identityEmail = identity?.email;
   const identityFullName = identity?.fullName;
   const PageBody = embedded ? 'section' : 'main';
+  const [ca, setCa] = useState('');
+  const [verifiedCa, setVerifiedCa] = useState('');
   const [form, setForm] = useState(initial);
   const [files, setFiles] = useState<File[]>([]);
   const [rfDraft, setRfDraft] = useState(emptyRfLiquidationDraft);
@@ -96,6 +99,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const [success, setSuccess] = useState<{ rfpNumber: string; trackingToken: string }>();
   const [copied, setCopied] = useState(false);
   const isRfLiquidation = form.rfpType === 'RF Liquidation';
+  const caKey = form.company + '|' + ca;
+  const caReady = verifiedCa === caKey;
   const rfLiquidation = normalizeRfDraft(rfDraft);
   const rfExpenseTotal = rfTotals(rfLiquidation).expenses;
   const requestAmount = isRfLiquidation
@@ -160,6 +165,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   function validate(targets: InputStep[]) {
     for (const target of targets) {
       const problems = validateStep(target, values, rfDraft, liquidationExpenses, files);
+      if (target === 'liquidation' && form.rfpType === 'CA Liquidation' && !caReady)
+        problems.liquidation = 'Verify the original CA reference before entering expenses.';
       const [first] = Object.keys(problems);
       if (first) {
         setGuideOpen(false);
@@ -291,10 +298,10 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
               ? { step: '.01', min: '.01', inputMode: 'decimal' as const, placeholder: '0.00' }
               : key === 'projectClass'
                 ? {
-                    pattern: 'SOF[0-9]+',
+                    pattern: '((PRF|SOF)-[0-9]{5}|SOF[0-9]+)',
                     autoCapitalize: 'characters',
                     spellCheck: false,
-                    placeholder: 'SOF followed by digits',
+                    placeholder: 'PRF-12345 or SOF-12345',
                   }
                 : key === 'requestorName'
                   ? { autoComplete: 'name', placeholder: 'First and last name' }
@@ -356,6 +363,7 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
       const started = await post<StartResult>('submissions/start', {
         request: {
           ...form,
+          caReference: form.rfpType === 'CA Liquidation' ? ca : undefined,
           amount: Number(requestAmount),
           rfLiquidation: isRfLiquidation ? rfLiquidation : undefined,
           liquidationExpenses: isRfLiquidation
@@ -403,6 +411,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
         requestorEmail: embedded ? identity?.email || '' : '',
       });
       setFiles([]);
+      setCa('');
+      setVerifiedCa('');
       setLiquidationExpenses([]);
       setRfDraft(emptyRfLiquidationDraft());
     } catch (e) {
@@ -651,6 +661,11 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
                         </button>
                       )}
                     </div>
+                    {reviewing && id === 'liquidation' && form.rfpType === 'CA Liquidation' && (
+                      <p>
+                        CA Reference # <strong>{ca}</strong>
+                      </p>
+                    )}
                     {reviewing ? (
                       <ReviewDetails
                         step={id}
@@ -681,13 +696,27 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
                             requestorName={form.requestorName}
                           />
                         ) : (
-                          <CaLiquidationEditor
-                            expenses={liquidationExpenses}
-                            onChange={(next) => {
-                              setLiquidationExpenses(next);
-                              setIssues({});
-                            }}
-                          />
+                          <>
+                            <CaReference
+                              company={form.company}
+                              value={ca}
+                              verified={caReady}
+                              onChange={(v) => {
+                                setCa(v);
+                                setVerifiedCa('');
+                              }}
+                              onVerify={() => {
+                                setVerifiedCa(caKey);
+                                setIssues({});
+                              }}
+                            />
+                            {caReady && (
+                              <CaLiquidationEditor
+                                expenses={liquidationExpenses}
+                                onChange={setLiquidationExpenses}
+                              />
+                            )}
+                          </>
                         )}
                       </>
                     ) : (
@@ -698,8 +727,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
                           <p>Select a payment type to see its document requirements.</p>
                         )}
                         <p className="gr-hint">
-                          PDF, JPG, PNG, WebP or GIF · Up to {limits.maxFiles} files,{' '}
-                          {limits.maxSizeMb} MB each
+                          Attach at least one external document. PDF, JPG, PNG, WebP or GIF · Up to{' '}
+                          {limits.maxFiles} files, {limits.maxSizeMb} MB each
                         </p>
                         {issues.files && (
                           <p role="alert" tabIndex={-1} id="input-files" className="gr-alert">

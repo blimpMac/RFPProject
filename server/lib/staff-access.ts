@@ -17,7 +17,7 @@ export const canAccessFinance = (roles: string[]) =>
   roles.some((role) => ['super_administrator', 'finance_reviewer'].includes(role));
 
 export const canPerformFinanceStageAction = (action: string, roles: string[]) => {
-  if (!roles.includes('finance_reviewer') || roles.includes('super_administrator')) return false;
+  if (!canAccessFinance(roles)) return false;
   return [
     'member_approve',
     'member_reject',

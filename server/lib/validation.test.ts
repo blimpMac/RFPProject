@@ -127,3 +127,28 @@ test('accepts Finance Member return directly to the requestor', () => {
     true,
   );
 });
+
+test('required attachments, keyed references and CA validation', async () => {
+  const { startSchema } = await import('./validation.ts');
+  for (const projectClass of ['PRF-12345', 'sof-00001']) {
+    const request = { ...validRequest, projectClass };
+    const body = { request, attachments: [], idempotencyKey: crypto.randomUUID() };
+    assert.equal(requestSchema.parse(request).projectClass, projectClass.toUpperCase());
+    assert.equal(startSchema.safeParse(body).success, false);
+    assert.equal(
+      startSchema.safeParse({
+        ...body,
+        attachments: [{ name: 'proof.pdf', size: 3, type: 'application/pdf' }],
+      }).success,
+      true,
+    );
+  }
+  const ca = { ...validRequest, rfpType: 'CA Liquidation' };
+  assert.equal(requestSchema.safeParse(ca).success, false);
+  assert.equal(requestSchema.safeParse({ ...ca, caReference: 'CA-2026-0001' }).success, true);
+  for (const projectClass of ['PRF-1234', 'SOF-1234A', 'PRF-123456'])
+    assert.equal(
+      requestSchema.safeParse({ ...ca, caReference: 'CA-0001', projectClass }).success,
+      false,
+    );
+});

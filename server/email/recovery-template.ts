@@ -16,14 +16,14 @@ const recoveryOrigin = 'https://greenlight-rfp.vercel.app';
  * email scanners can fetch the landing page without sending the token to the
  * server or consuming it at Supabase.
  */
-export function buildRecoveryUrl(tokenHash: string) {
+export function buildRecoveryUrl(tokenHash: string, type: 'invite' | 'recovery' = 'recovery') {
   const token = tokenHash.trim();
   if (!token || token.length > 512) {
     throw new Error('A valid recovery token is required.');
   }
 
   const url = new URL('/reset-password', recoveryOrigin);
-  url.hash = new URLSearchParams({ token_hash: token, type: 'recovery' }).toString();
+  url.hash = new URLSearchParams({ token_hash: token, type }).toString();
   return url.toString();
 }
 

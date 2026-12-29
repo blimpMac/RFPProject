@@ -14,12 +14,14 @@ import {
   validateRfDraft,
   type RfLiquidationDraft,
 } from '../components/RfLiquidationEditor';
+import { CaReference } from '../components/CaReference';
 import { isValidSofNumber } from '../../shared/utils/sof-number';
 import { rfTotals } from '../../shared/utils/rf-liquidation';
 
 type Resubmission = {
   id: string;
   rfp_number: string;
+  ca_reference?: string;
   requestor_name: string;
   requestor_email: string;
   company: string;
@@ -47,6 +49,7 @@ type LookupResult = {
     cashOnHandAsOf?: string;
     expenses?: {
       date: string;
+      sofNumber?: string;
       invoiceOrNo: string;
       name: string;
       itemDescription: string;
@@ -81,6 +84,7 @@ function toRfDraft(value: LookupResult['rfLiquidation']): RfLiquidationDraft {
     cashOnHandAsOf: value.cashOnHandAsOf || '',
     expenses: (value.expenses || []).map((row) => ({
       date: row.date || '',
+      sofNumber: row.sofNumber || '',
       invoiceOrNo: row.invoiceOrNo || '',
       name: row.name || '',
       itemDescription: row.itemDescription || '',
@@ -101,6 +105,8 @@ export function ResubmissionPage() {
   const accessToken = searchParams.get('access') || '';
   const [reference, setReference] = useState('');
   const [request, setRequest] = useState<Resubmission>();
+  const [ca, setCa] = useState('');
+  const [verifiedCa, setVerifiedCa] = useState('');
   const [attachments, setAttachments] = useState<LookupResult['attachments']>([]);
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [returnDetails, setReturnDetails] = useState<LookupResult['returnDetails']>(null);
@@ -135,6 +141,8 @@ export function ResubmissionPage() {
         rfpNumber: reference.trim().toUpperCase(),
       });
       setRequest(result.request);
+      setCa(result.request.ca_reference || '');
+      setVerifiedCa('');
       setAttachments(result.attachments || []);
       setReturnDetails(result.returnDetails || null);
       setNewFiles([]);
@@ -185,8 +193,16 @@ export function ResubmissionPage() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!request || !form) return;
+    if (!attachments.some((file) => file.status === 'available') && !newFiles.length) {
+      setError('Attach at least one external document before resubmitting.');
+      return;
+    }
+    if (request.rfp_type === 'CA Liquidation' && verifiedCa !== form.company + '|' + ca) {
+      setError('Verify the original cash advance number.');
+      return;
+    }
     if (!isValidSofNumber(form.projectClass)) {
-      setError('Update the SOF number using SOF followed by digits only.');
+      setError('Use PRF-12345 or SOF-12345.');
       return;
     }
     if (correctionNote.trim().length < 2) {
@@ -251,6 +267,7 @@ export function ResubmissionPage() {
         correctionNote,
         corrections: {
           ...form,
+          caReference: request.rfp_type === 'CA Liquidation' ? ca : undefined,
           amount: Number(submittedAmount),
           liquidationExpenses:
             request.rfp_type === 'CA Liquidation'
@@ -398,7 +415,7 @@ export function ResubmissionPage() {
                 <input className="input" value={request.department} readOnly disabled />
               </label>
               <label className="field">
-                <span>SOF #</span>
+                <span>PRF / SOF #</span>
                 <input
                   className="input"
                   required
@@ -411,8 +428,8 @@ export function ResubmissionPage() {
                 />
                 <span id="correction-sof-help" className="text-xs text-slate-600">
                   {isValidSofNumber(form.projectClass)
-                    ? 'Use SOF followed by digits only.'
-                    : 'Update this field before resubmitting. Use SOF followed by digits only.'}
+                    ? 'Use PRF-12345 or SOF-12345.'
+                    : 'Update this field before resubmitting. Use PRF-12345 or SOF-12345.'}
                 </span>
               </label>
               <label className="field">
@@ -481,10 +498,22 @@ export function ResubmissionPage() {
 
             {request.rfp_type === 'CA Liquidation' && (
               <div className="mt-6">
-                <CaLiquidationEditor
-                  expenses={liquidationExpenses}
-                  onChange={setLiquidationExpenses}
+                <CaReference
+                  company={form.company}
+                  value={ca}
+                  verified={verifiedCa === form.company + '|' + ca}
+                  onChange={(v) => {
+                    setCa(v);
+                    setVerifiedCa('');
+                  }}
+                  onVerify={() => setVerifiedCa(form.company + '|' + ca)}
                 />
+                {verifiedCa === form.company + '|' + ca && (
+                  <CaLiquidationEditor
+                    expenses={liquidationExpenses}
+                    onChange={setLiquidationExpenses}
+                  />
+                )}
               </div>
             )}
             {request.rfp_type === 'RF Liquidation' && (
@@ -534,7 +563,9 @@ export function ResubmissionPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-sm text-slate-500">No attachments recorded.</p>
+                <p className="mt-2 text-sm text-slate-500">
+                  Attach at least one external document.
+                </p>
               )}
               <div className="mt-4">
                 <FileDropzone

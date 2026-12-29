@@ -44,7 +44,9 @@ export const processingOverdue = (request: RfpRequest, now: number) => {
 };
 
 export const displayStatus = (request: RfpRequest, now: number) =>
-  processingOverdue(request, now) ? 'Overdue' : request.final_status;
+  (['Check Approval', 'Check Releasing', 'Awaiting Signatory'].includes(request.final_status) &&
+    request.raw_record?.payment_events?.at(-1)?.stage) ||
+  (processingOverdue(request, now) ? 'Overdue' : request.final_status);
 
 function elapsedDays(value: string | null, now: number) {
   if (!value) return 0;
@@ -80,6 +82,12 @@ export function getSlaInfo(request: RfpRequest, now: number): SlaInfo {
         tone: 'danger',
       };
     }
+    if (Date.parse(processingDue) < now)
+      return {
+        label: 'Outside SLA',
+        detail: 'Processing deadline passed on ' + manilaDay(processingDue),
+        tone: 'danger',
+      };
     const currentDay =
       today < schedule.day1 ? 0 : philippineWorkingDaysBetween(schedule.day1, today, dates) + 1;
     const stageLabel = ['Check Approval', 'Check Releasing', 'Awaiting Signatory'].includes(status)
@@ -215,7 +223,7 @@ export const financeActionOptions = (status: string): Action[] => {
     )
   ) {
     return [
-      { value: 'member_approve', label: 'Approve as Finance member' },
+      { value: 'member_approve', label: 'Approve for processing' },
       { value: 'member_reject', label: 'Return to Department Head' },
       { value: 'member_return_requestor', label: 'Return to Requestor for correction' },
       { value: 'request_documents', label: 'Request documents / clarification' },

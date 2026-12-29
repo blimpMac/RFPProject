@@ -1,3 +1,4 @@
+import { financeReviewTarget } from '../../lib/finance-review-target.js';
 import { financeScope } from '../../lib/finance-assignments.js';
 import { z } from 'zod';
 import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
@@ -21,6 +22,15 @@ import {
 } from '../../../shared/utils/finance-review-sla.js';
 import { manilaMonthRange } from '../../../shared/utils/manila-month.js';
 import type { DatabaseClient, RouteHandler } from '../context.js';
+
+type MonitoredRequest = {
+  final_status: string;
+  updated_at: string;
+  raw_record?: {
+    payment_events?: { stage: string; at: string }[];
+    finance_workflow?: { payment_completed_at?: string };
+  };
+};
 
 const tableMap: Record<string, { table: string; order: string; roles?: string[] }> = {
   requests: { table: 'rfp_requests', order: 'submitted_at' },
@@ -93,24 +103,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     const staff = await requireStaff(event, financeRoles);
 
     const scope = await financeScope(db, staff);
-    const settings = await db
-      .from('system_settings')
-      .select('value')
-      .eq('key', 'workflow_targets')
-      .maybeSingle();
-    if (settings.error) throw settings.error;
-    const targets =
-      settings.data?.value &&
-      typeof settings.data.value === 'object' &&
-      !Array.isArray(settings.data.value)
-        ? (settings.data.value as Record<string, unknown>)
-        : {};
-    const configuredTarget = Number(targets.financeReviewDays);
-    const targetBusinessDays =
-      Number.isFinite(configuredTarget) && configuredTarget >= 0
-        ? Math.min(30, Math.floor(configuredTarget))
-        : 3;
-
+    const targetBusinessDays = await financeReviewTarget(db);
     type FinanceSlaLog = {
       id: string;
       request_id: string | null;
@@ -371,13 +364,52 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     const scope = await financeScope(db, staff);
     const linked = scope && (key === 'logs' || key === 'documents');
     const table = db.from(specification.table);
+    const search =
+      key === 'requests' || key === 'forms'
+        ? z.string().trim().max(160).optional().parse(event.queryStringParameters?.search)
+        : undefined;
+    // The search functions return table rows so assignment and department
+    // restrictions still apply before the result count, pagination and exports.
     let query = (
-      linked
-        ? table.select('*,rfp_requests!inner(id)', { count: 'exact' })
-        : table.select('*', { count: 'exact' })
+      search
+        ? db.rpc(
+            key === 'requests' ? 'search_monitor_requests' : 'search_monitor_forms',
+            { p_search: search },
+            { count: 'exact' },
+          )
+        : linked
+          ? table.select('*,rfp_requests!inner(id)', { count: 'exact' })
+          : table.select('*', { count: 'exact' })
     )
       .order(specification.order, { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (key === 'requests' || key === 'forms') {
+      const filters = z
+        .object({
+          paymentType: z.string().max(100).optional(),
+          caReference: z.string().max(40).optional(),
+          column: z
+            .enum([
+              'requestor_name',
+              'requestor_email',
+              'company',
+              'department',
+              'project_class',
+              'supplier_payee',
+              'match_status',
+              'purpose_description',
+            ])
+            .optional(),
+          value: z.string().trim().max(160).optional(),
+        })
+        .parse(event.queryStringParameters || {});
+      if (filters.paymentType === 'all-ca')
+        query = query.in('rfp_type', ['Cash Advance (CA)', 'CA Liquidation']);
+      else if (filters.paymentType) query = query.eq('rfp_type', filters.paymentType);
+      if (filters.caReference) query = query.eq('ca_reference', filters.caReference.toUpperCase());
+      if (key === 'forms' && filters.value && filters.column)
+        query = query.ilike(filters.column, '%' + filters.value + '%');
+    }
     if (scope && key === 'requests') query = query.in('finance_category', scope);
     if (scope && linked) query = query.in('rfp_requests.finance_category', scope);
     if (requestRange) {
@@ -450,7 +482,24 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     if (result.error) throw result.error;
     return json(200, {
       ok: true,
-      rows: result.data || [],
+      financeReviewDays:
+        key === 'requests' && !requestRange ? await financeReviewTarget(db) : undefined,
+      rows:
+        key === 'requests'
+          ? (result.data || []).map((row: MonitoredRequest) => {
+              const history = row.raw_record?.payment_events || [];
+              const last = history.at(-1);
+              return {
+                ...row,
+                payment_status:
+                  row.final_status === 'Paid' ? 'Paid' : last?.stage || row.final_status,
+                status_date:
+                  row.raw_record?.finance_workflow?.payment_completed_at ||
+                  last?.at ||
+                  row.updated_at,
+              };
+            })
+          : result.data || [],
       count: result.count,
       page,
       pageSize,

@@ -1,3 +1,4 @@
+import { isLogisticsDepartment } from '../../shared/domain/logistics-approval';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Pencil, Printer, RefreshCw } from 'lucide-react';
 import { Button, Modal, Spinner, StatusBadge } from '../components/ui';
@@ -23,155 +24,18 @@ import {
   type QueueFocus,
 } from '../features/approvals/workflow';
 import { AttachmentPreviewSection } from '../components/AttachmentPreviewSection';
-import {
-  type DigitalRfpAttachment,
-  type DigitalRfpOperations,
-  type DigitalRfpWorkflow,
-  type DigitalRfpRequest,
-} from '../components/DigitalRfpReceipt';
-import { DigitalRfpReceipt } from '../components/DigitalRfpReceipt';
-import { RfLiquidationPrint } from '../components/RfLiquidationPrint';
-import type { FinanceReceipt } from '../../shared/contracts/digital-rfp';
-import type { RfLiquidation } from '../../shared/utils/rf-liquidation';
+import { SubmittedRfpForm } from '../features/approvals/SubmittedRfpForm';
+import { PaymentProgress } from '../features/approvals/PaymentProgress';
+import { isReleaseStage, readyToRelease } from '../../shared/domain/payment-progress';
 import { normalizeFinanceReceipt } from '../../shared/contracts/digital-rfp';
-
-type Result = { rows: RfpRequest[] };
+import { isWithinManilaBusinessDaySla } from '../../shared/utils/finance-review-sla';
+type Result = { rows: RfpRequest[]; financeReviewDays?: number };
 type ModalMode = 'view' | 'edit';
-
-function SubmittedRfpForm({ requestId }: { requestId: string }) {
-  const [data, setData] = useState<{
-    request: RfpRequest;
-    attachments: DigitalRfpAttachment[];
-  }>();
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    get<{ request: RfpRequest; attachments: DigitalRfpAttachment[] }>(
-      `digital-rfp/${encodeURIComponent(requestId)}`,
-    )
-      .then((result) => {
-        if (active) setData(result);
-      })
-      .catch((cause: unknown) => {
-        if (active)
-          setError(cause instanceof Error ? cause.message : 'Could not load submitted form.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [requestId]);
-
-  if (error)
-    return (
-      <p className="mt-4 rounded bg-red-50 p-3 text-sm text-red-700" role="alert">
-        {error}
-      </p>
-    );
-  if (!data) return <Spinner label="Loading submitted form" />;
-
-  const request = data.request;
-  const raw = request.raw_record || {};
-  const rfLiquidation = raw.rf_liquidation as RfLiquidation | undefined;
-  const liquidationExpenses =
-    (raw.liquidation_expenses as { date: string; description: string; amount: number }[]) || [];
-  const type = request.rfp_type || '';
-  const isRf = /revolving\s*fund|\bRF\b/i.test(type);
-  const isCa = /cash\s*advance|\bCA\b/i.test(type);
-  const isFund = isRf || isCa;
-  const isRfLiquidation = isRf && /liquidation/i.test(type) && !!rfLiquidation;
-  const title = isRf ? 'Digital RF Form' : isCa ? 'Digital CA Form' : 'Digital RFP Form';
-  const fields: [string, string][] = [
-    ['Reference number', request.rfp_number],
-    ['Requestor', request.requestor_name],
-    ['Requestor email', request.requestor_email],
-    ['Company', request.company || '—'],
-    ['Department', request.department],
-    ['Request type', String(raw.request_type || request.request_type || '—')],
-    ['Payee / custodian', request.supplier_payee],
-    ['SOF #', request.project_class],
-    ['Purpose', request.purpose_description],
-    ['Amount', php.format(request.amount)],
-    ['Required payment date', manilaDate(request.required_payment_date)],
-    ['Department head', request.approving_head],
-    ['Date submitted', manilaDate(request.submitted_at, true)],
-  ];
-
-  return (
-    <section className="mt-5" aria-labelledby="submitted-request-form-heading">
-      <h3 id="submitted-request-form-heading" className="finance-section-title">
-        {title}
-      </h3>
-      {isRfLiquidation ? (
-        <div className="finance-receipt-preview rf-form-preview">
-          <RfLiquidationPrint
-            form={rfLiquidation}
-            company={request.company || ''}
-            department={request.department}
-            departmentHead={request.approving_head}
-            reference={request.rfp_number}
-          />
-        </div>
-      ) : isFund ? (
-        <div className="finance-detail-grid finance-detail-grid-compact">
-          {fields.map(([label, value]) => (
-            <div className="finance-detail" key={label}>
-              <span>{label}</span>
-              <strong>{value || '—'}</strong>
-            </div>
-          ))}
-          {isCa && liquidationExpenses.length > 0 && (
-            <div className="finance-update-wide">
-              <h4 className="font-semibold">Liquidation expenses</h4>
-              <div className="finance-table-wrap mt-2">
-                <table className="finance-request-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Description</th>
-                      <th>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {liquidationExpenses.map((expense, index) => (
-                      <tr key={index}>
-                        <td>{expense.date || '—'}</td>
-                        <td>{expense.description || '—'}</td>
-                        <td>{php.format(Number(expense.amount || 0))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="finance-receipt-preview">
-          <DigitalRfpReceipt
-            request={request as unknown as DigitalRfpRequest}
-            attachments={data.attachments}
-            workflow={(raw.finance_workflow || {}) as DigitalRfpWorkflow}
-            financeOperations={(raw.finance_operations || {}) as DigitalRfpOperations}
-            financeReceipt={
-              normalizeFinanceReceipt(raw, {
-                finalStatus: request.final_status,
-                plannedCheckDate: request.planned_check_date,
-              }) as FinanceReceipt
-            }
-            submissionChecklist={(raw.submission_checklist as string[]) || []}
-            liquidationExpenses={liquidationExpenses}
-            rfLiquidation={rfLiquidation}
-          />
-        </div>
-      )}
-    </section>
-  );
-}
 
 export function ApprovalsPage() {
   const { roles } = useAuth();
   const [rows, setRows] = useState<RfpRequest[]>([]);
+  const [reviewDays, setReviewDays] = useState(3);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<RfpRequest>();
@@ -204,6 +68,7 @@ export function ApprovalsPage() {
     () =>
       get<Result>('monitoring/requests?page=1&pageSize=200')
         .then((result) => {
+          setReviewDays(result.financeReviewDays ?? 3);
           setRows(result.rows);
           setNow(Date.now());
           setLastRefresh(Date.now());
@@ -220,9 +85,8 @@ export function ApprovalsPage() {
     void load();
   }, [load]);
   const finance = roles.some((role) => ['super_administrator', 'finance_reviewer'].includes(role));
-  const financeMember =
-    roles.includes('finance_reviewer') && !roles.includes('super_administrator');
-  const department = roles.includes('department_approver');
+  const financeHead = roles.includes('super_administrator');
+  const department = roles.includes('department_approver') || financeHead;
   const matchesQueueFocus = useCallback(
     (request: RfpRequest) => {
       if (queueFocus === 'all') return true;
@@ -255,7 +119,9 @@ export function ApprovalsPage() {
       .filter(
         (request) =>
           (!company || request.company === company) &&
-          (!statusFilter || request.final_status === statusFilter) &&
+          (!statusFilter ||
+            request.final_status === statusFilter ||
+            request.raw_record?.payment_events?.at(-1)?.stage === statusFilter) &&
           (!finance ||
             !requestTypeFilter ||
             (request.raw_record?.request_type || request.request_type) === requestTypeFilter) &&
@@ -362,7 +228,16 @@ export function ApprovalsPage() {
   const companyOptions = [
     ...new Set(rows.flatMap((request) => (request.company ? [request.company] : []))),
   ];
-  const statusOptions = [...new Set(rows.map((request) => request.final_status))].sort();
+  const statusOptions = [
+    ...new Set(
+      rows.flatMap((request) => [
+        request.final_status,
+        ...(isReleaseStage(request.final_status)
+          ? (request.raw_record?.payment_events || []).slice(-1).map((e) => e.stage)
+          : []),
+      ]),
+    ),
+  ].sort();
   const queueCounts = useMemo(() => {
     const activeRows = rows.filter(
       (request) =>
@@ -439,7 +314,7 @@ export function ApprovalsPage() {
   const departmentPending = selected?.final_status === 'Pending Department Approval';
   const departmentStage = departmentPending || departmentReturn;
   const choices = selected
-    ? departmentStage && department
+    ? departmentStage && department && !(financeHead && isLogisticsDepartment(selected.department))
       ? [
           {
             value: 'department_approve',
@@ -450,15 +325,54 @@ export function ApprovalsPage() {
           { value: 'department_return', label: 'Return to Requestor for correction' },
           { value: 'department_reject', label: 'Reject request' },
         ]
-      : financeMember
-        ? financeActionOptions(selected.final_status)
+      : finance
+        ? financeActionOptions(selected.final_status).filter(
+            (option) =>
+              option.value !== 'confirm_check_release' ||
+              (!financeHead &&
+                (!isReleaseStage(selected.final_status) ||
+                  readyToRelease(selected.raw_record?.payment_events || []))),
+          )
         : []
     : [];
   const departmentAction = action.startsWith('department_');
   const needsTarget = action === 'payment_processing';
 
+  async function reissueReview() {
+    if (
+      !selected ||
+      !window.confirm('Replace the current review link and send a new one to the assigned head?')
+    )
+      return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      const result = await post<{ status: string }>('department/resend-review', {
+        requestId: selected.id,
+      });
+      setNotice(
+        result.status === 'sent'
+          ? 'New review link sent.'
+          : 'Review email status: ' + result.status + '.',
+      );
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not reissue this review link.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const save = async () => {
     if (!selected || !action) return;
+    if (
+      action === 'confirm_check_release' &&
+      processingOverdue(selected, Date.now()) &&
+      !remarks.trim()
+    ) {
+      setError('Enter the SLA delay explanation in Remarks before confirming payment.');
+      return;
+    }
     if (needsTarget && !checkDate && !selected.planned_check_date) {
       setError('A target release date is required before processing can begin.');
       return;
@@ -596,13 +510,17 @@ export function ApprovalsPage() {
         <div>
           <p className="eyebrow">Finance / Workspace</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-            {financeMember ? 'Finance Dashboard' : finance ? 'Finance Oversight' : 'Approval Queue'}
+            {financeHead
+              ? 'Finance Head Dashboard'
+              : finance
+                ? 'Finance Dashboard'
+                : 'Approval Queue'}
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            {financeMember
-              ? 'Your queue shows request types assigned by the Finance Head. Refresh to see assignment changes.'
+            {financeHead
+              ? 'Review department requests and process all Finance types. Logistics tiers and check release remain assigned.'
               : finance
-                ? 'Oversee request progress, Finance Member activity, and SLA bottlenecks without changing workflow decisions.'
+                ? 'Your queue shows request types assigned by the Finance Head. Refresh to see assignment changes.'
                 : 'Review requests assigned to your department and move them to the next stage.'}
           </p>
         </div>
@@ -667,7 +585,7 @@ export function ApprovalsPage() {
         pageSize={pageSize}
         pageCount={pageCount}
         finance={finance}
-        financeMember={financeMember}
+        financeMember={finance}
         department={department}
         now={now}
         onPageChange={setPage}
@@ -692,15 +610,22 @@ export function ApprovalsPage() {
               </p>
               {finance && (
                 <>
-                  {financeMember && (
+                  {financeHead && departmentPending && (
                     <Button
+                      disabled={busy}
                       variant="secondary"
-                      onClick={() => openRequest(selected, modalMode === 'view' ? 'edit' : 'view')}
+                      onClick={() => void reissueReview()}
                     >
-                      {modalMode === 'view' ? <Pencil size={16} /> : <Eye size={16} />}
-                      {modalMode === 'view' ? 'Edit receipt' : 'View receipt'}
+                      Resend review link
                     </Button>
                   )}
+                  <Button
+                    variant="secondary"
+                    onClick={() => openRequest(selected, modalMode === 'view' ? 'edit' : 'view')}
+                  >
+                    {modalMode === 'view' ? <Pencil size={16} /> : <Eye size={16} />}
+                    {modalMode === 'view' ? 'Edit receipt' : 'View receipt'}
+                  </Button>
                   <Button
                     variant="secondary"
                     onClick={() =>
@@ -727,6 +652,14 @@ export function ApprovalsPage() {
             <p className="mt-4 rounded bg-emerald-50 p-3 text-sm text-emerald-800" role="status">
               {notice}
             </p>
+          )}
+          {finance && (
+            <PaymentProgress
+              key={selected.id}
+              request={selected}
+              editable={modalMode === 'edit'}
+              refresh={load}
+            />
           )}
           {modalMode === 'view' && (department || finance) ? (
             <>
@@ -789,7 +722,7 @@ export function ApprovalsPage() {
               <AttachmentPreviewSection requestId={selected.id} />
             </>
           )}
-          {financeMember && modalMode === 'edit' && (
+          {finance && !departmentStage && modalMode === 'edit' && (
             <FinanceUpdateForm
               request={selected}
               originalsDate={originalsDate}
@@ -812,12 +745,19 @@ export function ApprovalsPage() {
           )}
           {modalMode === 'edit' && (
             <WorkflowActionPanel
+              delayRequired={
+                (action === 'confirm_check_release' &&
+                  Date.parse(financeWorkflow(selected).processing_due_at || '') < now) ||
+                (action === 'member_approve' &&
+                  !!selected.department_approval_at &&
+                  !isWithinManilaBusinessDaySla(selected.department_approval_at, now, reviewDays))
+              }
               choices={choices}
               action={action}
               remarks={remarks}
               departmentAction={departmentAction}
               busy={busy}
-              finance={financeMember}
+              finance={finance}
               department={department}
               onActionChange={setAction}
               onRemarksChange={setRemarks}

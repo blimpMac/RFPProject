@@ -319,7 +319,11 @@ try {
     documentVerification: 'Complete',
   };
   await api('finance/action', { body: financeBody, session: department.session, status: 403 });
-  await api('finance/action', { body: financeBody, session: head.session, status: 403 });
+  await api('finance/action', {
+    body: { ...financeBody, documentVerification: 'Incomplete' },
+    session: head.session,
+    status: 400,
+  });
   await api('finance/action', { body: financeBody, session: it.session, status: 403 });
   const inQueue = async (session = finance.session) => {
     const page = await api<{ rows: { id: string }[] }>('monitoring/requests', { session });
@@ -356,10 +360,23 @@ try {
     remarks: 'Approved check handed over in isolated test',
   };
   await api('finance/action', { body: release, session: department.session, status: 403 });
+  await api('finance/action', { body: release, session: head.session, status: 403 });
   await assign([]);
   await api('finance/action', { body: release, session: finance.session, status: 403 });
   assert.equal(await inQueue(), false);
   await assign(['trade_suppliers']);
+  await api('finance/action', { body: release, session: finance.session, status: 409 });
+  for (const stage of ['For Deposit', 'Deposited']) {
+    const result = await api<RequestResult>('finance/progress', {
+      session: finance.session,
+      body: {
+        requestId: created.requestId,
+        expectedVersion: release.expectedVersion,
+        stage,
+      },
+    });
+    release.expectedVersion = result.request.version;
+  }
   const paid = await api<RequestResult>('finance/action', {
     body: release,
     session: finance.session,
@@ -378,21 +395,24 @@ try {
   ]);
   const notices = await db
     .from('email_notifications')
-    .select('template_key,recipient_email')
+    .select('template_key,status')
     .eq('request_id', created.requestId)
-    .in('template_key', ['check_released', 'payment_completed']);
+    .eq('recipient_email', requestor.email)
+    .neq('status', 'cancelled');
   assert.ifError(notices.error);
-  assert.deepEqual(notices.data, [
-    { template_key: 'payment_completed', recipient_email: requestData.requestorEmail },
-  ]);
-  const payment = await receiveMail(
-    requestor.email,
-    (subject) => subject === created.rfpNumber + ' payment completed',
+  assert.deepEqual(notices.data, [{ template_key: 'submission_received', status: 'sent' }]);
+  assert.match(receipt.HTML, /View live request status/);
+  const latest = await api<{
+    request: { final_status: string };
+    paymentEvents: { stage: string; at: string }[];
+  }>('track/' + created.trackingToken);
+  assert.equal(latest.request.final_status, 'Paid');
+  assert.deepEqual(
+    latest.paymentEvents.map((e) => e.stage),
+    ['For Deposit', 'Deposited'],
   );
-  assert.match(payment.HTML, /Finance confirmed the check was released/);
-  assert.match(payment.HTML, /now marked Paid/);
-  await saveMail(payment, 'workflow-check-release-and-payment');
-  pass('One release confirmation records Paid once and notifies the requestor once');
+  assert.ok(latest.paymentEvents.every((e) => Number.isFinite(Date.parse(e.at))));
+  pass('The original tracking email covers payment updates through Paid');
 
   const returned = await createRequest();
   const returnReview = await reviewLink(returned, 'workflow-return-review');

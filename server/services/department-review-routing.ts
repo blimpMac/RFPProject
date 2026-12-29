@@ -27,7 +27,11 @@ export async function resolveReviewProfile(db: DatabaseClient, department: strin
       .from('user_roles')
       .select('role')
       .eq('user_id', assignment.data.user_id)
-      .eq('role', 'department_approver')
+      .in(
+        'role',
+        logistics ? ['department_approver'] : ['department_approver', 'super_administrator'],
+      )
+      .limit(1)
       .maybeSingle(),
     logistics ? db.auth.admin.getUserById(assignment.data.user_id) : Promise.resolve(null),
   ]);

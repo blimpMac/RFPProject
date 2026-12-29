@@ -5,6 +5,7 @@ export type StaffUser = {
   email: string;
   roles: string[];
   createdAt: string;
+  invitationPending?: boolean;
   lastSignInAt: string | null;
   protected: boolean;
   fullName: string | null;

@@ -1,3 +1,4 @@
+import { coveredByTrackingEmail } from './tracking-policy.js';
 import nodemailer from 'nodemailer';
 import { financeMemberNotificationTemplates } from '../../shared/constants/finance-email-types.js';
 import { adminClient } from '../lib/supabase.js';
@@ -71,6 +72,28 @@ async function deliverNotification(notification: Notification) {
   if (requestResult.error) throw requestResult.error;
   if (attachmentResult.error) throw attachmentResult.error;
   const request = requestResult.data;
+  if (
+    coveredByTrackingEmail(
+      notification.template_key,
+      notification.recipient_email,
+      request.requestor_email,
+    )
+  ) {
+    // Legacy requests may have no private tracking email. Preserve their alerts.
+    const receipt = await db
+      .from('email_notifications')
+      .select('recipient_email,payload,status')
+      .eq('request_id', notification.request_id)
+      .eq('deduplication_key', notification.request_id + ':submission_received:requestor')
+      .maybeSingle();
+    if (receipt.error) throw receipt.error;
+    if (
+      receipt.data?.payload?.trackingTokenCiphertext &&
+      receipt.data.recipient_email.toLowerCase() === notification.recipient_email.toLowerCase() &&
+      !['cancelled', 'failed'].includes(receipt.data.status)
+    )
+      return null;
+  }
   const rows = attachmentResult.data;
   const attachments: { filename: string; content: Buffer; cid: string; contentType?: string }[] =
     [];
@@ -246,7 +269,9 @@ export async function processEmailQueue(options: number | QueueOptions = 10) {
           .from('email_notifications')
           .update({
             status: 'cancelled',
-            last_error: 'This correction invitation is no longer current.',
+            last_error: isCorrection(item.template_key)
+              ? 'This correction invitation is no longer current.'
+              : 'Status available through the original private tracking email.',
           })
           .eq('id', item.id);
         if (cancelled.error) throw cancelled.error;

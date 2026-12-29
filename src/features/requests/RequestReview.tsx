@@ -107,6 +107,7 @@ function LiquidationDetails({
             </strong>
             <p>
               {manilaDate(x.date)}
+              {'sofNumber' in x && x.sofNumber && ' · SOF # ' + x.sofNumber}
               {'invoiceOrNo' in x && ' · ' + x.name + ' · Invoice / OR ' + x.invoiceOrNo}
             </p>
             {'account' in x && <p>Purpose · {x.account}</p>}
@@ -179,7 +180,7 @@ export function ReviewDetails({
             </div>
           ))
         ) : (
-          <p>No files attached. Check the document requirements before submitting.</p>
+          <p>Attach at least one external document before submitting.</p>
         )}
         <details className="gr-docs">
           <summary>Document requirements</summary>

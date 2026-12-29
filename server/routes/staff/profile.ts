@@ -26,7 +26,7 @@ const staffRoles = [
   'department_approver',
 ];
 
-async function ensureEmailAvailable(
+export async function ensureEmailAvailable(
   db: Parameters<RouteHandler>[0]['db'],
   userId: string,
   email: string,

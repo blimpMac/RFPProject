@@ -13,6 +13,7 @@ export type RfpRequest = {
   requestor_name: string;
   company: string | null;
   department: string;
+  ca_reference?: string | null;
   project_class: string;
   rfp_type: string;
   request_type?: string | null;
@@ -36,6 +37,8 @@ export type RfpRequest = {
   finance_email_thread_id: string | null;
   raw_record?: {
     request_type?: 'Regular' | 'Emergency';
+    payment_events?: import('../../shared/domain/payment-progress').PaymentEvent[];
+    paid_at?: string;
     payment_method?: string | null;
     submission_checklist?: string[];
     finance_workflow?: {
@@ -48,6 +51,7 @@ export type RfpRequest = {
       hard_copy_status?: string | null;
       hard_copy_approved_at?: string | null;
       hard_copy_approved_by?: string | null;
+      payment_completed_at?: string;
       processing_holidays?: string[];
       processing_started_at?: string | null;
       processing_due_at?: string | null;

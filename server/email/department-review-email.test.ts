@@ -160,3 +160,39 @@ test('email branding follows the selected company without combined Greenlight an
   assert.match(gemcor.html, /Greenmetal Electric Manufacturing Corp\./);
   assert.doesNotMatch(gemcor.html, /GREENLIGHT POWER\s*&times;\s*GEMCOR/i);
 });
+
+test('one private tracking link covers informational status changes without suppressing action links', async () => {
+  const { coveredByTrackingEmail } = await import('./tracking-policy.ts');
+  const recipient = 'requestor@example.test';
+  for (const event of [
+    'department_approved',
+    'department_rejected',
+    'processing_started',
+    'check_released',
+    'payment_completed',
+    'liquidation_approved',
+  ]) {
+    assert.equal(coveredByTrackingEmail(event, recipient.toUpperCase(), recipient), true);
+    assert.equal(coveredByTrackingEmail(event, 'finance@example.test', recipient), false);
+  }
+  for (const event of [
+    'submission_received',
+    'supervisor_review',
+    'finance_review_required',
+    'department_returned',
+    'finance_returned_to_requestor',
+    'documentation_required',
+    'liquidation_required',
+    'liquidation_returned',
+  ])
+    assert.equal(coveredByTrackingEmail(event, recipient, recipient), false);
+  const mail = renderEmail(
+    'submission_received',
+    request,
+    { trackingToken: 'test-reference' },
+    url,
+    [],
+  );
+  assert.equal(mail.html.split('/track/test-reference').length, 2);
+  assert.match(mail.html, /15 seconds/);
+});

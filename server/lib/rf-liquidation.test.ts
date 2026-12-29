@@ -151,6 +151,23 @@ test('advance editor permits exactly two complete form rows', () => {
   assert.equal(rows.length, 2);
 });
 
+test('RF expense references stay with their own rows and print between description and purpose', () => {
+  const expenses = base.expenses.map((row, i) => ({ ...row, sofNumber: 'SOF-1234' + i }));
+  const parsed = requestSchema.parse({ ...request, rfLiquidation: { ...base, expenses } });
+  assert.deepEqual(
+    parsed.rfLiquidation?.expenses.map((row) => row.sofNumber),
+    ['SOF-12340', 'SOF-12341'],
+  );
+  const receipt = readFileSync('src/components/RfLiquidationPrint.tsx', 'utf8');
+  const editor = readFileSync('src/components/RfLiquidationEditor.tsx', 'utf8');
+  assert.match(
+    receipt,
+    /Item Description<\/th>\s*<th scope="col">SOF #<\/th>\s*<th scope="col">Purpose/,
+  );
+  assert.match(receipt, /entry\?\.itemDescription[^]*?entry\?\.sofNumber[^]*?entry\?\.account/);
+  assert.match(editor, /key: 'itemDescription'[^]*?key: 'sofNumber'[^]*?key: 'account'/);
+});
+
 test('print source contains workbook labels and no invented packet sections', () => {
   const source = readFileSync('src/components/RfLiquidationPrint.tsx', 'utf8');
   for (const label of [

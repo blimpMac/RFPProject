@@ -7,11 +7,13 @@ const workflowSteps = [
   'Finance Member approval + original-document receipt and verification',
   '3-day processing window (Philippine working days)',
   'Check approval',
+  'Record deposit or collection, including any funding or signatory delays',
   'Confirm check released — automatically records Paid',
   'CA / RF expense liquidation follow-up, where applicable',
 ];
 
 export function WorkflowActionPanel({
+  delayRequired,
   choices,
   action,
   remarks,
@@ -23,6 +25,7 @@ export function WorkflowActionPanel({
   onRemarksChange,
   onSave,
 }: {
+  delayRequired: boolean;
   choices: Action[];
   action: string;
   remarks: string;
@@ -63,16 +66,33 @@ export function WorkflowActionPanel({
               </label>
             ))}
           </div>
+          {delayRequired && (
+            <label
+              htmlFor="action-remarks"
+              className="block mt-3 text-sm font-semibold text-amber-700"
+            >
+              Outside SLA · Delay explanation required
+            </label>
+          )}
           <textarea
+            id="action-remarks"
+            required={delayRequired}
             className="input mt-3 min-h-24 w-full"
             placeholder={
-              departmentAction ? 'Remarks (required when returning to requestor)' : 'Remarks'
+              delayRequired
+                ? 'Explain why this request missed its deadline.'
+                : departmentAction
+                  ? 'Remarks (required when returning to requestor)'
+                  : 'Remarks'
             }
             value={remarks}
             onChange={(event) => onRemarksChange(event.target.value)}
           />
           <div className="mt-3 flex justify-end">
-            <Button onClick={onSave} disabled={!action || busy}>
+            <Button
+              onClick={onSave}
+              disabled={!action || busy || (delayRequired && !remarks.trim())}
+            >
               {busy ? (
                 <Spinner label="Saving" />
               ) : (

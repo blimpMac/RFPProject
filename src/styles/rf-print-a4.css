@@ -137,13 +137,16 @@
   width: 12%;
 }
 .rf-col-invoice {
-  width: 15%;
+  width: 13%;
 }
 .rf-col-name {
-  width: 18%;
+  width: 15%;
 }
 .rf-col-description {
-  width: 29%;
+  width: 21%;
+}
+.rf-col-sof {
+  width: 13%;
 }
 .rf-col-account {
   width: 13%;

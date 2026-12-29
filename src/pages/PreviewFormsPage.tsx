@@ -43,6 +43,7 @@ const rfLiquidation: RfLiquidation = {
       invoiceOrNo: 'SAMPLE-OR-001',
       name: 'Sample Supplier',
       itemDescription: 'Sample office supplies',
+      sofNumber: 'SOF-12345',
       account: 'Office Expenses',
       amount: 1500,
     },

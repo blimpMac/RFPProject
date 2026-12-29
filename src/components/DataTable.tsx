@@ -54,7 +54,9 @@ const statusKeys = new Set([
 ]);
 const moneyKeys = new Set(['amount']);
 const columnWidths: Record<string, number> = {
-  rfp_number: 128,
+  rfp_number: 156,
+  rfp_type: 208,
+  ca_reference: 160,
   submitted_at: 176,
   source_timestamp: 176,
   occurred_at: 176,
@@ -75,6 +77,7 @@ const columnWidths: Record<string, number> = {
 };
 const columnWidth = (key: string) => (key === 'actions' ? 72 : (columnWidths[key] ?? 176));
 const dateKeys = new Set([
+  'status_date',
   'submitted_at',
   'source_timestamp',
   'date_time',
@@ -97,7 +100,15 @@ const omitted = new Set([
   'normalized_rfp_type',
 ]);
 const columnLabel = (key: string) =>
-  key === 'rfp_type' ? 'Type' : key === 'project_class' ? 'SOF #' : labelize(key);
+  key === 'ca_reference'
+    ? 'CA Reference #'
+    : key === 'rfp_type'
+      ? 'Payment type'
+      : key === 'project_class'
+        ? 'PRF / SOF #'
+        : key === 'rfp_number'
+          ? 'RFP #'
+          : labelize(key);
 const features = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,

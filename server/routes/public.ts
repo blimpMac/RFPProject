@@ -1,3 +1,6 @@
+import { trackingEvents } from '../../shared/domain/payment-progress.js';
+import { z } from 'zod';
+import { validCaReference, cashAdvanceType } from '../../shared/utils/ca-reference.js';
 import { manilaDateKey } from '../../shared/utils/philippine-holidays.js';
 import { noticeDays } from '../../shared/domain/holiday-notices.js';
 import { addManilaCalendarDays } from '../../shared/utils/processing-sla.js';
@@ -30,7 +33,35 @@ import {
 import type { RouteHandler } from './context.js';
 import { normalizeFinanceReceipt } from '../../shared/contracts/digital-rfp.js';
 
+async function requireAdvance(
+  db: Parameters<RouteHandler>[0]['db'],
+  company: string,
+  reference?: string,
+) {
+  if (!reference || !validCaReference(reference))
+    throw new HttpError(400, 'Enter the original cash advance number.');
+  const match = await db
+    .from('rfp_requests')
+    .select('id')
+    .eq('company', company)
+    .eq('rfp_type', cashAdvanceType)
+    .eq('rfp_number', reference)
+    .not('submitted_at', 'is', null)
+    .neq('final_status', 'Department Rejected')
+    .maybeSingle();
+  if (match.error) throw new HttpError(503, 'The reference could not be checked. Try again.');
+  if (!match.data)
+    throw new HttpError(400, 'No matching cash advance for this company. Check the CA reference.');
+}
 export const handlePublicRoutes: RouteHandler = async ({ event, route, db, config }) => {
+  if (route === 'ca/verify') {
+    ensureMethod(event, 'POST');
+    const body = z
+      .object({ company: z.string().max(160), reference: z.string().trim().toUpperCase().max(40) })
+      .parse(readJson(event));
+    await requireAdvance(db, body.company, body.reference);
+    return json(200, { ok: true });
+  }
   if (route === 'resubmission/lookup') {
     ensureMethod(event, 'POST');
     const input = resubmissionLookupSchema.parse(readJson(event));
@@ -88,6 +119,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       ok: true,
       request: {
         ...request.data,
+        ca_reference: raw.ca_reference,
         request_type: typeof raw.request_type === 'string' ? raw.request_type : 'Regular',
         raw_record: undefined,
       },
@@ -218,7 +250,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     const listed = await db.storage
       .from('rfp-attachments')
       .list(folder, { search: filename, limit: 10 });
-    if (!listed.data?.some((file) => file.name === filename)) {
+    if (!listed.data?.some((file) => file.name === filename && Number(file.metadata?.size) > 0)) {
       throw new HttpError(409, 'The upload was not found in private storage.');
     }
     const updated = await db
@@ -333,20 +365,22 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       !Array.isArray(current.data.raw_record)
         ? (current.data.raw_record as Record<string, unknown>)
         : {};
-    const pendingAttachments = await db
+    const documents = await db
       .from('request_attachments')
-      .select('id')
-      .eq('request_id', current.data.id)
-      .eq('status', 'awaiting_upload')
-      .limit(1);
-    if (pendingAttachments.error) throw pendingAttachments.error;
-    if (pendingAttachments.data?.length) {
+      .select('status,storage_path')
+      .eq('request_id', current.data.id);
+    if (documents.error) throw documents.error;
+    if (!documents.data.some((file) => file.status === 'available' && file.storage_path))
+      throw new HttpError(409, 'Attach at least one external document before resubmitting.');
+    if (documents.data.some((file) => file.status === 'awaiting_upload')) {
       throw new HttpError(
         409,
         'Finish uploading or remove the pending supporting file before resubmitting.',
       );
     }
     const c = input.corrections;
+    if (current.data.rfp_type === 'CA Liquidation')
+      await requireAdvance(db, c.company, c.caReference);
     if (!departmentMatchesCompany(current.data.normalized_department, c.company)) {
       throw new HttpError(400, 'This department is assigned to a different company.');
     }
@@ -385,6 +419,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
       );
     const nextRaw = {
       ...raw,
+      ca_reference: current.data.rfp_type === 'CA Liquidation' ? c.caReference : raw.ca_reference,
       request_type: c.requestType,
       liquidation_expenses: c.liquidationExpenses ?? raw.liquidation_expenses ?? [],
       rf_liquidation: c.rfLiquidation ?? raw.rf_liquidation ?? null,
@@ -498,6 +533,8 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     ensureMethod(event, 'POST');
     await enforceSubmissionLimit(event);
     const input = startSchema.parse(readJson(event));
+    if (input.request.rfpType === 'CA Liquidation')
+      await requireAdvance(db, input.request.company, input.request.caReference);
     const isRfLiquidation = input.request.rfpType === 'RF Liquidation';
     const rfExpenses =
       isRfLiquidation && input.request.rfLiquidation
@@ -580,6 +617,8 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         company: input.request.company,
         raw_record: {
           ...existingRaw,
+          ca_reference:
+            input.request.rfpType === 'CA Liquidation' ? input.request.caReference : undefined,
           request_type: input.request.requestType,
           submission_checklist: input.request.attachmentChecklist || [],
           liquidation_expenses: rfExpenses ?? input.request.liquidationExpenses ?? [],
@@ -634,7 +673,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
     const listed = await db.storage
       .from('rfp-attachments')
       .list(folder, { search: filename, limit: 10 });
-    if (!listed.data?.some((file) => file.name === filename)) {
+    if (!listed.data?.some((file) => file.name === filename && Number(file.metadata?.size) > 0)) {
       throw new HttpError(409, 'The upload was not found in private storage.');
     }
     const updated = await db
@@ -806,6 +845,7 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         .select('id,original_filename,mime_type,status')
         .eq('request_id', request.data.id),
     ]);
+    if (logs.error || attachments.error) throw logs.error || attachments.error;
     return json(200, {
       ok: true,
       request: {
@@ -817,11 +857,16 @@ export const handlePublicRoutes: RouteHandler = async ({ event, route, db, confi
         ? rawRecord.liquidation_expenses
         : [],
       rfLiquidation: rawRecord.rf_liquidation || null,
-      workflow,
+      paymentEvents: trackingEvents(rawRecord.payment_events),
+      workflow: { ...workflow, review_delay_explanation: undefined },
       financeOperations,
       financeReceipt,
       submissionChecklist,
-      logs: logs.data || [],
+      logs: (logs.data || []).map((log) =>
+        ['Check Approval', 'Check Released', 'Paid'].includes(log.new_status)
+          ? { ...log, remarks: null }
+          : log,
+      ),
       attachments: attachments.data || [],
     });
   }

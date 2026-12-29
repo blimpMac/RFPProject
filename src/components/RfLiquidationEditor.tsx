@@ -69,6 +69,7 @@ export function normalizeRfDraft(draft: RfLiquidationDraft): RfLiquidation {
     cashOnHandAsOf: draft.cashOnHandAsOf,
     expenses: draft.expenses.filter(rfRowHasAnyValue).map((row) => ({
       date: row.date,
+      sofNumber: row.sofNumber?.trim().toUpperCase() || undefined,
       invoiceOrNo: row.invoiceOrNo.trim(),
       name: row.name.trim(),
       itemDescription: row.itemDescription.trim(),
@@ -152,6 +153,7 @@ const expenseFields: Field<RfExpenseDraftRow>[] = [
     min: 2,
     max: 280,
   },
+  { key: 'sofNumber', label: 'SOF #', hint: 'SOF-12345', min: 0, max: 160 },
   { key: 'account', label: 'Purpose', hint: 'Expense purpose', max: 120 },
   { key: 'amount', label: 'Amount (PHP)', type: 'number', hint: '0.00' },
 ];
@@ -311,7 +313,7 @@ function EntryPanel<T extends RfExpenseDraftRow | RfAdvanceDraftRow>({
                       <input
                         className="input"
                         type={type ?? 'text'}
-                        value={String(row[key])}
+                        value={String(row[key] ?? '')}
                         placeholder={hint}
                         minLength={min}
                         maxLength={max}
@@ -421,6 +423,7 @@ function EntryPanel<T extends RfExpenseDraftRow | RfAdvanceDraftRow>({
               {'itemDescription' in item ? (
                 <>
                   <span>{item.itemDescription}</span>
+                  {item.sofNumber && <span>SOF # {item.sofNumber}</span>}
                   {review && <span>{item.account}</span>}
                 </>
               ) : (

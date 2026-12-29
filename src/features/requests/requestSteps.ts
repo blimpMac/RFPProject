@@ -7,7 +7,7 @@ export const fields = {
   requestorEmail: 'Requestor email',
   company: 'Company',
   department: 'Department',
-  projectClass: 'SOF #',
+  projectClass: 'PRF / SOF #',
   rfpType: 'Payment type',
   requestType: 'Type of request',
   supplierPayee: 'Supplier / Payee',
@@ -84,8 +84,7 @@ export function validateStep(
         'No active approving head is assigned to this department. Ask an administrator to configure approval routing.';
   }
   if (step === 'payment') {
-    if (!isValidSofNumber(f.projectClass))
-      issues.projectClass = 'Enter SOF followed by digits, such as SOF10248.';
+    if (!isValidSofNumber(f.projectClass)) issues.projectClass = 'Enter PRF-12345 or SOF-12345.';
     if (!f.rfpType) issues.rfpType = 'Choose a payment type.';
     if (!f.requestType) issues.requestType = 'Choose Regular or Emergency.';
     if (!f.supplierPayee.trim()) issues.supplierPayee = 'Enter the supplier or payee.';
@@ -115,7 +114,8 @@ export function validateStep(
         'Add at least one expense and complete the date, description and positive amount for each item.';
   }
   if (step === 'files') {
-    if (files.some((x) => !x.size || x.name.length > 180))
+    if (!files.length) issues.files = 'Attach at least one external document before continuing.';
+    else if (files.some((x) => !x.size || x.name.length > 180))
       issues.files = 'Choose nonempty files with names up to 180 characters.';
     // Signed upload slots are matched by file name.
     else if (new Set(files.map((x) => x.name)).size !== files.length)

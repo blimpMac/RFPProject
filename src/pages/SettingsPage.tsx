@@ -10,7 +10,7 @@ import { FinanceEmailChecklist } from '../features/accounts/FinanceEmailChecklis
 import { AccountForm, AccountRow } from '../features/accounts/AccountManagementForms';
 import { useAccountDirectory } from '../features/accounts/useAccountDirectory';
 import { financeEmailTypes } from '../../shared/constants/finance-email-types';
-import { del } from '../lib/api';
+import { del, post } from '../lib/api';
 
 type AccessFilter = 'all' | 'approver' | 'staff' | 'unassigned';
 const PAGE_SIZE = 6;
@@ -71,6 +71,21 @@ export function SettingsPage() {
   const firstVisible = (currentPage - 1) * PAGE_SIZE;
   const paginatedUsers = filteredUsers.slice(firstVisible, firstVisible + PAGE_SIZE);
 
+  async function sendLink(user: StaffUser, invite: boolean) {
+    const label = invite ? 'invitation' : 'password reset link';
+    if (!window.confirm('Send a new ' + label + ' to ' + user.email + '?')) return;
+    setBusyId(user.id);
+    setError('');
+    setNotice('');
+    try {
+      await post(invite ? 'staff-users/invite' : 'staff-users/reset-password', { userId: user.id });
+      setNotice((invite ? 'Invitation' : 'Password reset link') + ' sent to ' + user.email + '.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not send the link.');
+    } finally {
+      setBusyId('');
+    }
+  }
   async function removeUser(user: StaffUser) {
     if (!window.confirm(`Delete ${user.fullName || 'this account'}? This cannot be undone.`))
       return;
@@ -215,6 +230,7 @@ export function SettingsPage() {
               busy={busyId === user.id}
               onEdit={() => setAccount(user)}
               onNotifications={() => setNotificationAccount(user)}
+              onLink={(invite) => void sendLink(user, invite)}
               onRemove={() => void removeUser(user)}
             />
           ))}
@@ -239,10 +255,10 @@ export function SettingsPage() {
           departments={departments}
           financeDepartment={financeDepartment}
           onClose={() => setAccount(undefined)}
-          onSaved={async () => {
+          onSaved={async (message) => {
             const added = account === 'new';
             setAccount(undefined);
-            setNotice(added ? 'Account invitation sent.' : 'Account updated.');
+            setNotice(message || (added ? 'Account invitation sent.' : 'Account updated.'));
             await load();
           }}
         />

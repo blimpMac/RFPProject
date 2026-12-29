@@ -1,3 +1,5 @@
+import { financeReviewTarget } from '../lib/finance-review-target.js';
+import { isWithinManilaBusinessDaySla } from '../../shared/utils/finance-review-sla.js';
 import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
 import { resolveReviewProfile } from './department-review-routing.js';
 import { HttpError } from '../lib/http.js';
@@ -147,6 +149,11 @@ export async function performFinanceStageAction(
           400,
           'Record the original documents received date and mark document verification Complete before approving.',
         );
+      }
+      const handoff = asText(request.department_approval_at);
+      if (handoff && !isWithinManilaBusinessDaySla(handoff, now, await financeReviewTarget(db))) {
+        requireRemarks(input.remarks, 'An overdue Finance review');
+        nextWorkflow.review_delay_explanation = input.remarks.trim();
       }
       const { schedule, dates } = await processingCalendar(db, now);
       nextWorkflow.processing_holidays = dates;

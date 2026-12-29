@@ -93,7 +93,7 @@ export function renderEmail(
       subject: `${request.rfp_number} was submitted`,
       html: brandedShell(
         `${rfp} received`,
-        `<p>Your payment request was submitted successfully and is now waiting for department approval.</p>${summary(request)}${trackingUrl ? `<p style="margin-top:24px">${button('View live request status', trackingUrl, '#315c93')}</p>` : ''}<p style="font-size:12px;color:#667085;line-height:1.5">Keep your private tracking link secure. It can be used to view updates and respond to correction requests.</p>`,
+        `<p>Your payment request was received. Save this email to check its progress through payment.</p>${summary(request)}${trackingUrl ? `<p style="margin-top:24px">${button('View live request status', trackingUrl, '#315c93')}</p>` : ''}<p style="font-size:12px;color:#667085;line-height:1.5">The private page refreshes every 15 seconds and records each payment update in Manila time. Keep this link private. You will not receive a new email for each status change.</p>`,
         `Request ${request.rfp_number} was received`,
       ),
     };

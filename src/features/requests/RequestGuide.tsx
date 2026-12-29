@@ -45,8 +45,9 @@ export function RequestGuide({
             <div>
               <h3>Payment</h3>
               <p>
-                Enter your SOF number (e.g. <b>SOF10248</b>). Select a payment type and choose
-                Regular or Emergency. Add the payee, peso amount, date needed and purpose.
+                Enter your PRF or SOF number (e.g. <b>PRF-10248</b> or <b>SOF-10248</b>). Select a
+                payment type and choose Regular or Emergency. Add the payee, peso amount, date
+                needed and purpose.
               </p>
             </div>
           </li>
@@ -55,9 +56,9 @@ export function RequestGuide({
             <div>
               <h3>Files</h3>
               <p>
-                Follow the document list for your payment type. Attach up to {limits.maxFiles} PDFs
-                or images, up to {limits.maxSizeMb}&nbsp;MB each. Check if original hard copies are
-                required.
+                Follow the document list for your payment type. Attach at least one external
+                document. Choose up to {limits.maxFiles} PDFs or images, up to {limits.maxSizeMb}
+                &nbsp;MB each. Check if original hard copies are required.
               </p>
             </div>
           </li>

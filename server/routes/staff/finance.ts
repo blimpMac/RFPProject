@@ -1,3 +1,10 @@
+import { z } from 'zod';
+import {
+  paymentStages,
+  isReleaseStage,
+  readyToRelease,
+  recordStage,
+} from '../../../shared/domain/payment-progress.js';
 import { requireAssignedRequest } from '../../lib/finance-assignments.js';
 import { financeActionRoles } from '../../domain/access.js';
 import { flushEmailQueueForRequest } from '../../email/service.js';
@@ -11,19 +18,74 @@ import {
 import type { RouteHandler } from '../context.js';
 
 export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) => {
+  if (route === 'finance/progress') {
+    ensureMethod(event, 'POST');
+    const staff = await requireStaff(event, financeActionRoles);
+    const input = z
+      .object({
+        requestId: z.uuid(),
+        expectedVersion: z.number().int().positive(),
+        stage: z.enum(paymentStages),
+        explanation: z.string().trim().max(1500).default(''),
+      })
+      .parse(readJson(event));
+    await requireAssignedRequest(db, staff, input.requestId);
+    const { data: row, error } = await db
+      .from('rfp_requests')
+      .select('rfp_number,raw_record,final_status,version')
+      .eq('id', input.requestId)
+      .single();
+    if (error || !row || row.version !== input.expectedVersion || !isReleaseStage(row.final_status))
+      throw new HttpError(409, 'Refresh before updating this payment.');
+    const raw = row.raw_record || {};
+    const history = raw.payment_events || [];
+    let events;
+    try {
+      events = recordStage(
+        history,
+        input.stage,
+        staff.user.email || staff.user.id,
+        new Date().toISOString(),
+        raw.finance_workflow?.processing_due_at,
+        input.explanation,
+      );
+    } catch (cause) {
+      throw new HttpError(400, cause instanceof Error ? cause.message : 'Invalid payment status.');
+    }
+    const result = await db.rpc('apply_finance_update', {
+      p_request_id: input.requestId,
+      p_actor_user_id: staff.user.id,
+      p_expected_version: input.expectedVersion,
+      p_changes: { raw_record: { ...raw, payment_events: events }, last_action: input.stage },
+    });
+    if (result.error)
+      throw new HttpError(409, 'Payment status was not saved. Refresh and try again.');
+    return json(200, { ok: true, request: result.data });
+  }
   if (route === 'finance/action') {
     ensureMethod(event, 'POST');
     const staff = await requireStaff(event, financeActionRoles);
-    if (staff.roles.includes('super_administrator')) {
-      throw new HttpError(
-        403,
-        'Finance Head accounts can monitor requests but cannot perform Finance workflow actions.',
-      );
-    }
     const input = financeSchema.parse(readJson(event));
     await requireAssignedRequest(db, staff, input.requestId);
     if (input.action === 'confirm_check_release') {
+      if (staff.roles.includes('super_administrator'))
+        throw new HttpError(
+          403,
+          'An assigned Finance Member must confirm the actual check release.',
+        );
       if (!input.expectedVersion) throw new HttpError(409, 'Refresh before confirming release.');
+      const payment = await db
+        .from('rfp_requests')
+        .select('raw_record,final_status,version')
+        .eq('id', input.requestId)
+        .single();
+      if (payment.error || payment.data.version !== input.expectedVersion)
+        throw new HttpError(409, 'Refresh before confirming release.');
+      const raw = payment.data.raw_record || {};
+      if (isReleaseStage(payment.data.final_status) && !readyToRelease(raw.payment_events || []))
+        throw new HttpError(409, 'Record Deposited or Collected before confirming payment.');
+      if (Date.parse(raw.finance_workflow?.processing_due_at) < Date.now() && !input.remarks.trim())
+        throw new HttpError(400, 'An overdue payment requires a delay explanation.');
       const result = await db.rpc('confirm_check_release', {
         p_request_id: input.requestId,
         p_expected_version: input.expectedVersion,
@@ -85,12 +147,6 @@ export const handleFinanceRoutes: RouteHandler = async ({ event, route, db }) =>
   if (route === 'finance/update') {
     ensureMethod(event, 'POST');
     const staff = await requireStaff(event, financeActionRoles);
-    if (staff.roles.includes('super_administrator')) {
-      throw new HttpError(
-        403,
-        'Finance Head accounts can monitor requests but cannot perform Finance workflow actions.',
-      );
-    }
     const input = financeUpdateSchema.parse(readJson(event));
     await requireAssignedRequest(db, staff, input.requestId);
     let current = await db.from('rfp_requests').select('*').eq('id', input.requestId).single();

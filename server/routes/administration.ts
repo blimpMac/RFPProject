@@ -115,6 +115,39 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
     throw new HttpError(405, 'Method not allowed.');
   }
 
+  if (route === 'department/resend-review') {
+    ensureMethod(event, 'POST');
+    await requireStaff(event, ['super_administrator']);
+    const { requestId } = z.object({ requestId: z.uuid() }).strict().parse(readJson(event));
+    if (!isEmailDeliveryConfigured()) throw new HttpError(503, 'Email delivery is not configured.');
+    const request = await db
+      .from('rfp_requests')
+      .select('normalized_department')
+      .eq('id', requestId)
+      .eq('final_status', 'Pending Department Approval')
+      .maybeSingle();
+    if (request.error || !request.data)
+      throw new HttpError(409, 'Only pending department reviews can be reissued.');
+    const issued = await refreshPendingDepartmentReviews(
+      db,
+      [request.data.normalized_department],
+      config.REVIEW_TOKEN_HOURS,
+      [requestId],
+    );
+    if (!issued.includes(requestId))
+      throw new HttpError(409, 'This request is not available for review.');
+    const job = await db
+      .from('email_notifications')
+      .select('id')
+      .eq('request_id', requestId)
+      .eq('template_key', 'supervisor_review')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+    if (job.error) throw new HttpError(409, 'Could not locate the new notification.');
+    const result = await processEmailQueue({ requestId, notificationId: job.data.id, limit: 1 });
+    return json(200, { ok: true, status: result[0]?.status || 'queued' });
+  }
   if (route === 'email-queue') {
     const operator = await requireStaff(event, ['it_administrator']);
     const validateRfp = z.string().regex(/^(?:(?:RFP|CA|RF)-\d{4}-\d{4,}|(?:RFP|CA|RF)-\d{4,})$/i);

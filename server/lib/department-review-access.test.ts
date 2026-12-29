@@ -36,3 +36,13 @@ test('rejects stale links after deactivation, transfer, or workflow completion',
     false,
   );
 });
+
+test('Finance Head links require the current assignment and active profile', () => {
+  const head = { ...currentHead, roles: ['super_administrator'] };
+  assert.equal(reviewerIsCurrentDepartmentHead(head), true);
+  assert.equal(reviewerIsCurrentDepartmentHead({ ...head, assignedDepartments: [] }), false);
+  assert.equal(
+    reviewerIsCurrentDepartmentHead({ ...head, profile: { ...head.profile, active: false } }),
+    false,
+  );
+});

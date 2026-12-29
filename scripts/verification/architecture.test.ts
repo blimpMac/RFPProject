@@ -172,11 +172,11 @@ test('password recovery uses RFP branding and retains secure Supabase reset link
   assert.equal(recoverySmoke.includes('resetPasswordForEmail'), false);
   assert.equal(page.includes('supabase.auth.resetPasswordForEmail'), false);
   assert.ok(page.includes('supabase.auth.updateUser'));
-  assert.ok(page.includes('function verifyRecoveryToken(tokenHash: string)'));
-  assert.ok(page.includes(".verifyOtp({ token_hash: tokenHash, type: 'recovery' })"));
+  assert.ok(page.includes('function verifyRecoveryToken('));
+  assert.ok(page.includes('.verifyOtp({ token_hash: tokenHash, type })'));
   assert.ok(page.includes('token_hash: tokenHash'));
-  assert.ok(page.includes("type: 'recovery'"));
-  assert.ok(page.includes('void verifyRecoveryToken(tokenHash).then'));
+  assert.ok(page.includes("type === 'invite'"));
+  assert.ok(page.includes('void verifyRecoveryToken(tokenHash, type).then'));
   assert.equal(page.includes('awaiting-confirmation'), false);
   assert.equal(page.includes('Verify recovery link'), false);
   assert.ok(page.includes("navigate('/admin/login?password-reset=success'"));
@@ -278,11 +278,11 @@ test('requestor resubmission links resolve directly on Vercel', () => {
   );
 });
 
-test('Finance Head remains view-only and is excluded from Finance Member SLA', () => {
+test('Finance Head can process requests and is excluded from Finance Member SLA', () => {
   const access = read('server/domain/access.ts');
   const monitoring = read('server/routes/staff/monitoring.ts');
   const approvals = read('src/pages/ApprovalsPage.tsx');
-  assert.match(access, /financeActionRoles: string\[\] = \['finance_reviewer'\]/);
+  assert.ok(access.includes('financeActionRoles: string[] = [...financeRoles]'));
   assert.match(
     access,
     /financeOversightRoles: string\[\] = \['super_administrator', 'finance_head'\]/,
@@ -290,11 +290,8 @@ test('Finance Head remains view-only and is excluded from Finance Member SLA', (
   assert.ok(monitoring.includes('financeOversightRoles'));
   assert.ok(monitoring.includes('oversightIds.has(log.actor_user_id)'));
   assert.ok(monitoring.includes('oversightEmails.has(actorEmail)'));
-  assert.ok(
-    approvals.includes(
-      "roles.includes('finance_reviewer') && !roles.includes('super_administrator')",
-    ),
-  );
+  assert.ok(approvals.includes("const financeHead = roles.includes('super_administrator')"));
+  assert.ok(approvals.includes("option.value !== 'confirm_check_release'"));
 });
 
 test('monthly RFP PDF export is placed in the Active requests data toolbar', () => {
@@ -319,9 +316,7 @@ test('RFP Monitor month/year selectors filter the live request list and all-page
   assert.ok(page.includes("query.set('month', String(requestPeriod.month))"));
   assert.ok(page.includes("query.set('year', String(requestPeriod.year))"));
   assert.ok(page.includes('loadRequestExportRows'));
-  assert.ok(
-    page.includes("loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}"),
-  );
+  assert.ok(page.includes('loadExportRows={loadRequestExportRows}'));
   assert.ok(page.includes('setRequestPeriod({ month, year })'));
   assert.ok(report.includes('onPeriodChange(Number(event.target.value), year)'));
   assert.ok(report.includes('onPeriodChange(month, Number(event.target.value))'));
@@ -605,9 +600,7 @@ test('monitoring renders empty periods without substituting sample requests or a
     /presentationRows|exampleRequests|buildSlaPresentation|RFP-P-/u,
   );
   assert.ok(page.includes('report?.tab === tab'));
-  assert.ok(
-    page.includes("loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}"),
-  );
+  assert.ok(page.includes('loadExportRows={loadRequestExportRows}'));
   assert.ok(sla.includes('No completed Finance member approvals'));
   assert.ok(sla.includes('There are no Finance approval records to display.'));
   assert.equal(page.includes('setSlaSource'), false);

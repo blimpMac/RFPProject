@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardList, Clock3, Database, RefreshCw } from 'lucide-react';
+import { RecordFilters, emptyFilters, filterQuery } from '../features/monitoring/RecordFilters';
 import { DataTable } from '../components/DataTable';
 import { Button, Spinner } from '../components/ui';
 import { get } from '../lib/api';
@@ -16,6 +17,10 @@ const tabs = [
 const defaults: Record<string, string[]> = {
   requests: [
     'rfp_number',
+    'rfp_type',
+    'ca_reference',
+    'payment_status',
+    'status_date',
     'submitted_at',
     'requestor_name',
     'company',
@@ -26,12 +31,13 @@ const defaults: Record<string, string[]> = {
   ],
   forms: [
     'source_timestamp',
+    'rfp_type',
+    'ca_reference',
     'requestor_email',
     'requestor_name',
     'company',
     'department',
     'project_class',
-    'rfp_type',
     'supplier_payee',
     'amount',
     'match_status',
@@ -56,8 +62,17 @@ export function MonitoringPage() {
     return true;
   });
   const [tab, setTab] = useState(available[0]?.[0] || 'requests');
+  const [filters, setFilters] = useState(emptyFilters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const allMonths = !!filters.search && !filters.limitToMonth;
+  const applyFilters = useCallback(
+    (next: typeof emptyFilters) => {
+      setFilters(next);
+      setPage(1);
+    },
+    [setFilters, setPage],
+  );
   const [requestPeriod, setRequestPeriod] = useState(() => currentManilaMonthYear());
   const loadSequence = useRef(0);
   // A tab changes one render before its fetch effect starts. Never feed rows
@@ -75,7 +90,8 @@ export function MonitoringPage() {
       page: String(page),
       pageSize: String(pageSize),
     });
-    if (tab === 'requests') {
+    filterQuery(filters).forEach((value, key) => query.set(key, value));
+    if (tab === 'requests' && !allMonths) {
       query.set('month', String(requestPeriod.month));
       query.set('year', String(requestPeriod.year));
     }
@@ -91,7 +107,7 @@ export function MonitoringPage() {
       .finally(() => {
         if (sequence === loadSequence.current) setLoading(false);
       });
-  }, [page, pageSize, requestPeriod.month, requestPeriod.year, tab]);
+  }, [allMonths, filters, page, pageSize, requestPeriod.month, requestPeriod.year, tab]);
   useEffect(() => {
     void load();
     return () => {
@@ -104,14 +120,15 @@ export function MonitoringPage() {
     const exportPageSize = 200;
     for (let exportPage = 1; ; exportPage += 1) {
       const result = await get<Result>(
-        `monitoring/requests?page=${exportPage}&pageSize=${exportPageSize}&month=${requestPeriod.month}&year=${requestPeriod.year}`,
+        `monitoring/${tab}?page=${exportPage}&pageSize=${exportPageSize}&${filterQuery(filters)}${tab === 'requests' && !allMonths ? '&month=' + requestPeriod.month + '&year=' + requestPeriod.year : ''}`,
       );
       rows.push(...result.rows);
       if (rows.length >= result.count || result.rows.length < exportPageSize) break;
     }
     return rows;
-  }, [requestPeriod.month, requestPeriod.year]);
+  }, [allMonths, filters, tab, requestPeriod.month, requestPeriod.year]);
   const change = (key: string) => {
+    setFilters(emptyFilters);
     setTab(key as typeof tab);
     setPage(1);
   };
@@ -158,6 +175,9 @@ export function MonitoringPage() {
           ))}
         </div>
       </div>
+      {tab !== 'finance-sla' && (
+        <RecordFilters key={tab} forms={tab === 'forms'} filter={filters} onChange={applyFilters} />
+      )}
       {loading || (!data && !error) ? (
         <div className="card p-10 text-center">
           <Spinner />
@@ -184,17 +204,19 @@ export function MonitoringPage() {
             }}
             defaultKeys={defaults[tab]}
             title={tabs.find(([key]) => key === tab)?.[1] || tab}
-            loadExportRows={tab === 'requests' ? loadRequestExportRows : undefined}
+            loadExportRows={loadRequestExportRows}
             toolbarActions={
               tab === 'requests' ? (
-                <MonthlyRfpReportDownload
-                  month={requestPeriod.month}
-                  year={requestPeriod.year}
-                  onPeriodChange={(month, year) => {
-                    setRequestPeriod({ month, year });
-                    setPage(1);
-                  }}
-                />
+                allMonths ? undefined : (
+                  <MonthlyRfpReportDownload
+                    month={requestPeriod.month}
+                    year={requestPeriod.year}
+                    onPeriodChange={(month, year) => {
+                      setRequestPeriod({ month, year });
+                      setPage(1);
+                    }}
+                  />
+                )
               ) : undefined
             }
           />

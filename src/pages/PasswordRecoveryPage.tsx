@@ -4,18 +4,22 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } 
 import { Button, Spinner } from '../components/ui';
 import { invitationUserId, supabase } from '../lib/supabase';
 
-type RecoveryVerificationResult = { ok: true } | { ok: false; message: string };
+type RecoveryVerificationResult = { ok: true; userId: string } | { ok: false; message: string };
 
 // Share an in-flight verification across React StrictMode's development
 // remount so the one-time token is never submitted twice by the same page.
 const recoveryVerificationRequests = new Map<string, Promise<RecoveryVerificationResult>>();
 
-function verifyRecoveryToken(tokenHash: string): Promise<RecoveryVerificationResult> {
-  const existing = recoveryVerificationRequests.get(tokenHash);
+function verifyRecoveryToken(
+  tokenHash: string,
+  type: 'invite' | 'recovery',
+): Promise<RecoveryVerificationResult> {
+  const key = type + tokenHash;
+  const existing = recoveryVerificationRequests.get(key);
   if (existing) return existing;
 
   const request = supabase.auth
-    .verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+    .verifyOtp({ token_hash: tokenHash, type })
     .then(({ data, error }) => {
       if (error) return { ok: false as const, message: error.message };
       if (!data.session) {
@@ -24,7 +28,7 @@ function verifyRecoveryToken(tokenHash: string): Promise<RecoveryVerificationRes
           message: 'The recovery link could not be verified. Request a new reset email.',
         };
       }
-      return { ok: true as const };
+      return { ok: true as const, userId: data.session.user.id };
     })
     .catch((cause: unknown) => ({
       ok: false as const,
@@ -34,7 +38,7 @@ function verifyRecoveryToken(tokenHash: string): Promise<RecoveryVerificationRes
           : 'The recovery link could not be verified. Request a new reset email.',
     }));
 
-  recoveryVerificationRequests.set(tokenHash, request);
+  recoveryVerificationRequests.set(key, request);
   return request;
 }
 
@@ -239,6 +243,7 @@ export function PasswordResetPage() {
     'checking',
   );
   const [verificationError, setVerificationError] = useState('');
+  const verifiedUser = useRef('');
   const recoveryEventSeen = useRef(false);
 
   useEffect(() => {
@@ -250,11 +255,13 @@ export function PasswordResetPage() {
     // The email link already represents the user's explicit action. Verify the
     // fragment token immediately so the password form appears without another
     // confirmation button. The token stays out of the HTTP request URL.
-    if (hash.get('type') === 'recovery' && tokenHash) {
+    const type = hash.get('type');
+    if ((type === 'recovery' || type === 'invite') && tokenHash) {
       setRecoveryStatus('checking');
-      void verifyRecoveryToken(tokenHash).then((result) => {
+      void verifyRecoveryToken(tokenHash, type).then((result) => {
         if (!active) return;
         if (result.ok) {
+          verifiedUser.current = result.userId;
           setRecoveryStatus('ready');
           window.history.replaceState({}, document.title, '/reset-password');
         } else {
@@ -335,8 +342,8 @@ export function PasswordResetPage() {
     setBusy(true);
     setError('');
     try {
-      if (invitationUserId) {
-        const expected = await invitationUserId;
+      if (invitationUserId || verifiedUser.current) {
+        const expected = verifiedUser.current || (await invitationUserId);
         const { data, error } = await supabase.auth.getSession();
         if (error || !expected || data.session?.user.id !== expected) {
           setRecoveryStatus('invalid');

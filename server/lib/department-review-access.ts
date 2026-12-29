@@ -11,7 +11,8 @@ export function reviewerIsCurrentDepartmentHead(input: {
     input.requestStatus === 'Pending Department Approval' &&
     input.profile?.active &&
     input.profile.email?.trim().toLowerCase() === email &&
-    input.roles?.includes('department_approver') &&
+    (input.roles?.includes('department_approver') ||
+      input.roles?.includes('super_administrator')) &&
     input.assignedDepartments?.includes(input.requestDepartment),
   );
 }

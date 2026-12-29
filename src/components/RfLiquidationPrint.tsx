@@ -70,6 +70,7 @@ export function RfLiquidationPrint({
           <col className="rf-col-invoice" />
           <col className="rf-col-name" />
           <col className="rf-col-description" />
+          <col className="rf-col-sof" />
           <col className="rf-col-account" />
           <col className="rf-col-amount" />
         </colgroup>
@@ -79,6 +80,7 @@ export function RfLiquidationPrint({
             <th scope="col">Invoice/OR No.</th>
             <th scope="col">Name</th>
             <th scope="col">Item Description</th>
+            <th scope="col">SOF #</th>
             <th scope="col">Purpose</th>
             <th scope="col">Amount</th>
           </tr>
@@ -92,6 +94,7 @@ export function RfLiquidationPrint({
                 <td>{entry?.invoiceOrNo || '\u00a0'}</td>
                 <td>{entry?.name || '\u00a0'}</td>
                 <td>{entry?.itemDescription || '\u00a0'}</td>
+                <td>{entry?.sofNumber || '\u00a0'}</td>
                 <td>{entry?.account || '\u00a0'}</td>
                 <td className="rf-workbook-money">{entry ? amount(entry.amount) : '\u00a0'}</td>
               </tr>
@@ -100,7 +103,7 @@ export function RfLiquidationPrint({
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colSpan={5}>
+            <th scope="row" colSpan={6}>
               TOTAL
             </th>
             <td className="rf-workbook-money">{amount(totals.expenses)}</td>

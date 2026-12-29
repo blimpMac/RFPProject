@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import type { User } from '@supabase/supabase-js';
+import { buildRecoveryUrl } from './recovery-template.js';
 import { config } from '../lib/config.js';
 import { HttpError } from '../lib/http.js';
 import { adminClient } from '../lib/supabase.js';
@@ -130,6 +131,9 @@ async function sendBrandedInvitation(input: StaffInvitationEmailInput) {
     port: c.SMTP_PORT,
     secure: c.SMTP_SECURE,
     auth: { user: c.SMTP_USER, pass: c.SMTP_PASSWORD },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
   });
   const rendered = renderStaffInvitationEmail(input);
   try {
@@ -149,6 +153,7 @@ async function sendBrandedInvitation(input: StaffInvitationEmailInput) {
 export async function inviteStaffUser(
   db: DatabaseClient,
   input: StaffInvitationInput,
+  existingId?: string,
 ): Promise<User> {
   const c = config();
   const redirectTo = `${c.SITE_URL}/reset-password`;
@@ -159,6 +164,7 @@ export async function inviteStaffUser(
   };
 
   if (!isEmailDeliveryConfigured()) {
+    if (existingId) throw new HttpError(503, 'Staff invitation delivery is not configured.');
     const invited = await db.auth.admin.inviteUserByEmail(input.email, {
       redirectTo,
       data: metadata,
@@ -174,18 +180,20 @@ export async function inviteStaffUser(
     email: input.email,
     options: { redirectTo, data: metadata },
   });
-  if (generated.error || !generated.data.user || !generated.data.properties?.action_link) {
+  if (generated.error || !generated.data.user || !generated.data.properties?.hashed_token) {
     throw new HttpError(409, generated.error?.message || 'Unable to create the invitation link.');
   }
 
+  if (existingId && generated.data.user.id !== existingId)
+    throw new HttpError(409, 'The account changed. Refresh before sending another invitation.');
   try {
     await sendBrandedInvitation({
       ...input,
-      inviteUrl: generated.data.properties.action_link,
+      inviteUrl: buildRecoveryUrl(generated.data.properties.hashed_token, 'invite'),
       siteUrl: c.SITE_URL,
     });
   } catch (cause) {
-    await db.auth.admin.deleteUser(generated.data.user.id);
+    if (!existingId) await db.auth.admin.deleteUser(generated.data.user.id);
     console.error('Branded staff invitation delivery failed.', cause);
     throw new HttpError(
       503,

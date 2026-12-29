@@ -7,6 +7,10 @@ import { flushEmailQueueForRequest } from '../../email/service.js';
 import { inviteStaffUser } from '../../email/staff-invitation.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json, readJson } from '../../lib/http.js';
+import { clientHash } from '../../lib/crypto.js';
+import { ensureEmailAvailable } from '../staff/profile.js';
+import { handleRecoveryRoutes } from '../recovery.js';
+import { getAssignedDepartments } from '../../services/approving-heads.js';
 import { accessRole } from '../../lib/staff-access.js';
 import {
   assignDepartmentHead,
@@ -57,8 +61,149 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
   db,
   config,
 }) => {
-  if (route === 'staff-users/reset-password') {
-    throw new HttpError(403, 'Password reset is now restricted to the IT Administrator workspace.');
+  if (
+    route === 'staff-users/reset-password' ||
+    route === 'staff-users/invite' ||
+    route === 'staff-users/email'
+  ) {
+    const changing = route === 'staff-users/email';
+    ensureMethod(event, changing ? 'PATCH' : 'POST');
+    const staff = await requireStaff(event, ['super_administrator']);
+    const body = readJson(event);
+    const { userId } = z.object({ userId: z.uuid() }).parse(body);
+    if (userId === staff.user.id)
+      throw new HttpError(403, 'Use your own profile to manage this account.');
+    await assertNotITAccount(db, userId);
+    const [account, profile, roles] = await Promise.all([
+      db.auth.admin.getUserById(userId),
+      db
+        .from('profiles')
+        .select('active,email,full_name,protected_account,department')
+        .eq('id', userId)
+        .single(),
+      db.from('user_roles').select('role').eq('user_id', userId),
+    ]);
+    const user = account.data.user;
+    if (account.error || !user?.email || profile.error || !profile.data || roles.error)
+      throw new HttpError(409, 'Account details could not be verified. Reload Account Management.');
+    const previous = user.email.trim().toLowerCase();
+    const memberRoles = roles.data.map((row) => row.role);
+    if (
+      profile.data.protected_account ||
+      isLegacyProtectedStaffEmail(previous) ||
+      memberRoles.includes('super_administrator')
+    )
+      throw new HttpError(403, 'Protected accounts cannot be managed here.');
+    if (changing) {
+      const { email, previousEmail } = z
+        .object({
+          email: z.string().trim().toLowerCase().pipe(z.email().max(160)),
+          previousEmail: z.email(),
+        })
+        .parse(body);
+      if (
+        previousEmail.toLowerCase() !== previous ||
+        profile.data.email?.toLowerCase() !== previous
+      )
+        throw new HttpError(409, 'The work email changed. Reload the directory before editing.');
+      if (email === previous) return json(200, { ok: true });
+      await ensureEmailAvailable(db, userId, email);
+      const departments = await getAssignedDepartments(db, userId);
+      const updated = await db.auth.admin.updateUserById(userId, {
+        email,
+        email_confirm: Boolean(user.email_confirmed_at),
+      });
+      if (updated.error || updated.data.user?.email?.toLowerCase() !== email)
+        throw new HttpError(
+          409,
+          'Could not change the login email. Check that the new address is valid and unused.',
+        );
+      const synced = await db.rpc('sync_managed_staff_email', {
+        p_actor: staff.user.id,
+        p_user: userId,
+        p_previous: previous,
+        p_email: email,
+      });
+      if (synced.error) {
+        const current = await db.from('profiles').select('email').eq('id', userId).single();
+        if (current.data?.email === previous) {
+          const restored = await db.auth.admin.updateUserById(userId, {
+            email: previous,
+            email_confirm: Boolean(user.email_confirmed_at),
+          });
+          if (!restored.error)
+            throw new HttpError(
+              409,
+              'The directory could not be updated. The original login was restored.',
+            );
+        }
+        if (current.data?.email !== email)
+          throw new HttpError(
+            503,
+            'Could not confirm the login and directory match. Contact IT before retrying.',
+          );
+      }
+      try {
+        const pending = await db
+          .from('rfp_requests')
+          .select('id')
+          .eq('final_status', 'Pending Department Approval')
+          .eq('approver_email', previous);
+        if (pending.error) throw pending.error;
+        if (pending.data.length && departments.length)
+          await refreshDepartmentReviewers(
+            await refreshPendingDepartmentReviews(
+              db,
+              departments,
+              config.REVIEW_TOKEN_HOURS,
+              pending.data.map((row) => row.id),
+            ),
+          );
+      } catch {
+        return json(200, {
+          ok: true,
+          warning: 'Email updated. Reissue outstanding review links from the approval queue.',
+        });
+      }
+      return json(200, { ok: true });
+    }
+    if (
+      !profile.data.active ||
+      !memberRoles.some((role) => ['department_approver', 'finance_reviewer'].includes(role))
+    )
+      throw new HttpError(409, 'Activate the account and assign access before sending a link.');
+    // The caller may only request delivery to the current Auth mailbox.
+    if (route === 'staff-users/reset-password') {
+      return handleRecoveryRoutes({
+        event: { ...event, body: JSON.stringify({ email: previous }) },
+        route: 'auth/recover',
+        db,
+        config,
+      });
+    }
+    if (user.email_confirmed_at)
+      throw new HttpError(
+        409,
+        'This invitation has already been accepted. Send a reset link instead.',
+      );
+    const limit = await db.rpc('record_submission_attempt', {
+      p_client_hash: clientHash('staff-invite:' + userId),
+      p_window_minutes: 60,
+      p_max_attempts: 6,
+    });
+    if (limit.error || !limit.data)
+      throw new HttpError(429, 'Please wait before sending another invitation.');
+    await inviteStaffUser(
+      db,
+      {
+        email: previous,
+        fullName: profile.data.full_name || 'Staff',
+        department: profile.data.department || 'Finance',
+        accessLevel: memberRoles.includes('department_approver') ? 'approver' : 'staff',
+      },
+      userId,
+    );
+    return json(200, { ok: true });
   }
 
   if (route === 'staff-users/email-preferences') {
@@ -122,13 +267,6 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
     return json(200, { ok: true, allowedTypes: input.allowedTypes });
   }
 
-  if (route === 'staff-users/email') {
-    throw new HttpError(
-      403,
-      'Work email changes are not available from Account Management. Use the employee recovery flow or the Department Head Edit Profile verification flow.',
-    );
-  }
-
   if (route === 'staff-users') {
     const staff = await requireStaff(event, ['super_administrator']);
     if (event.httpMethod === 'GET') {
@@ -142,6 +280,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
         email?: string | null;
         created_at: string;
         last_sign_in_at?: string | null;
+        email_confirmed_at?: string | null;
       }>;
 
       const [roleResult, profileResult, headResult, itResult, preferenceResult] = await Promise.all(
@@ -191,6 +330,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
             id: user.id,
             email: user.email || '',
             createdAt: user.created_at,
+            invitationPending: !user.email_confirmed_at,
             lastSignInAt: user.last_sign_in_at || null,
             roles,
             fullName: profile?.full_name || null,
@@ -227,6 +367,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
               input.logisticsPosition,
             )
           : await financeDepartmentName(db);
+      await ensureEmailAvailable(db, '00000000-0000-0000-0000-000000000000', email);
       const invitedUser = await inviteStaffUser(db, {
         email,
         fullName: input.fullName,
@@ -385,10 +526,34 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       if (targetRoles.data?.some((row) => row.role === 'super_administrator')) {
         throw new HttpError(409, 'The Super Administrator account cannot be removed here.');
       }
-      const departments = await clearDepartmentHeadAssignments(db, input.userId);
-      await refreshPendingDepartmentReviews(db, departments, config.REVIEW_TOKEN_HOURS);
+      const departments = await getAssignedDepartments(db, input.userId);
+      // Auth cascades the profile and assignments. Never remove a head first:
+      // a failed deletion used to strand an active account without its route.
       const removed = await db.auth.admin.deleteUser(input.userId);
-      if (removed.error) throw removed.error;
+      if (removed.error) {
+        throw new HttpError(
+          409,
+          'Deletion was blocked by the account service. No assignments were removed. Use Edit to deactivate the account while retaining its records.',
+        );
+      }
+      for (const key of departments) {
+        const remaining = await db
+          .from('department_approving_heads')
+          .select('id')
+          .eq('normalized_department', key)
+          .limit(1);
+        if (remaining.error) throw remaining.error;
+        if (!remaining.data.length) {
+          const retired = await db
+            .from('approvers')
+            .update({ active: false })
+            .eq('normalized_department', key);
+          if (retired.error) throw retired.error;
+        }
+      }
+      await refreshDepartmentReviewers(
+        await refreshPendingDepartmentReviews(db, departments, config.REVIEW_TOKEN_HOURS),
+      );
       return json(200, { ok: true });
     }
 

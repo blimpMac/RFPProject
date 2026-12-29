@@ -17,12 +17,14 @@ export function AccountRow({
   onEdit,
   onNotifications,
   onRemove,
+  onLink,
 }: {
   user: StaffUser;
   busy: boolean;
   onEdit: () => void;
   onNotifications: () => void;
   onRemove: () => void;
+  onLink: (invite: boolean) => void;
 }) {
   const isSuperAdministrator = user.roles.includes('super_administrator');
   const accessLabel = user.roles.includes('super_administrator')
@@ -79,6 +81,18 @@ export function AccountRow({
                 : 'Assign access'}
           </Button>
         )}
+        {user.active && user.accessLevel && !user.protected && !isSuperAdministrator && (
+          <>
+            {user.invitationPending && (
+              <Button variant="secondary" disabled={busy} onClick={() => onLink(true)}>
+                Resend invitation
+              </Button>
+            )}
+            <Button variant="secondary" disabled={busy} onClick={() => onLink(false)}>
+              Send reset link
+            </Button>
+          </>
+        )}
         {!user.protected && !user.roles.includes('super_administrator') && (
           <Button variant="danger" disabled={busy} onClick={onRemove}>
             <Trash2 size={16} />
@@ -103,7 +117,7 @@ export function AccountForm({
   departments: string[];
   financeDepartment: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (message?: string) => void;
 }) {
   const isFinance = (label: string) =>
     normalizeDepartment(label) === normalizeDepartment(financeDepartment);
@@ -136,6 +150,26 @@ export function AccountForm({
   const headDepartments = departments.filter((item) => !isFinance(item));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    const nextEmail = email.trim().toLowerCase();
+    if (editing && nextEmail !== value.email.toLowerCase()) {
+      if (!window.confirm('Change the login and future notifications to ' + nextEmail + '?'))
+        return;
+      setBusy(true);
+      setError('');
+      try {
+        const result = await patch<{ warning?: string }>('staff-users/email', {
+          userId: value.id,
+          previousEmail: value.email,
+          email: nextEmail,
+        });
+        onSaved(result.warning || 'Work email updated. Use the new address to sign in.');
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Could not change the email.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!accessLevel) {
       setError('Select the access role to assign to this account.');
       return;
@@ -158,100 +192,123 @@ export function AccountForm({
       setBusy(false);
     }
   };
+  const emailChanged = editing && email.trim().toLowerCase() !== value.email.toLowerCase();
+  const detailsChanged =
+    editing &&
+    (fullName !== (value.fullName || '') ||
+      active !== value.active ||
+      accessLevel !== (value.accessLevel || '') ||
+      department !== (value.department || '') ||
+      logisticsPosition !== (value.logisticsPosition || ''));
   return (
     <Modal title={editing ? 'Edit account' : 'Add account'} onClose={onClose} size="compact">
       <form onSubmit={submit} className="space-y-4">
-        <Text label="Full name" value={fullName} onChange={setFullName} />
         <Text
           label="Work email"
           type="email"
           value={email}
           onChange={setEmail}
-          disabled={editing}
+          disabled={busy || detailsChanged}
         />
-        <div className="field">
-          <label htmlFor="account-access-level">Account type</label>
-          <select
-            id="account-access-level"
-            className="input"
-            value={accessLevel}
-            onChange={(event) => {
-              const next = event.target.value as AccessLevel | '';
-              setAccessLevel(next);
-              if (next === 'staff') setDepartment(financeDepartment);
-              else if (next === 'approver' && isFinance(department)) setDepartment('');
-            }}
-          >
-            <option value="">Select access to assign</option>
-            <option value="staff">Finance Member</option>
-            <option value="approver">Department Head</option>
-          </select>
-        </div>
-        {accessLevel === 'approver' && (
+        {emailChanged && (
+          <p role="status" className="text-sm">
+            Saving changes the staff login and notification address. Roles and assignments stay the
+            same.
+          </p>
+        )}
+        {detailsChanged && (
+          <p className="text-sm">Save account details before changing the work email.</p>
+        )}
+        <fieldset disabled={emailChanged || busy} className="space-y-4">
+          <Text label="Full name" value={fullName} onChange={setFullName} />
           <div className="field">
-            <label htmlFor="account-department">Department</label>
+            <label htmlFor="account-access-level">Account type</label>
             <select
+              id="account-access-level"
               className="input"
-              id="account-department"
-              required
-              value={department}
+              value={accessLevel}
               onChange={(event) => {
-                setDepartment(event.target.value);
-                setLogisticsPosition('');
+                const next = event.target.value as AccessLevel | '';
+                setAccessLevel(next);
+                if (next === 'staff') setDepartment(financeDepartment);
+                else if (next === 'approver' && isFinance(department)) setDepartment('');
               }}
             >
-              <option value="">Select department</option>
-              {headDepartments.map((item) => {
-                const occupied =
-                  !isLogisticsDepartment(item) &&
-                  occupiedDepartments.has(normalizeDepartment(item));
-                return (
-                  <option key={item} value={item} disabled={occupied}>
-                    {item}
-                    {occupied ? ' — Department Head already assigned' : ''}
-                  </option>
-                );
-              })}
+              <option value="">Select access to assign</option>
+              <option value="staff">Finance Member</option>
+              <option value="approver">Department Head</option>
             </select>
-            <p className="mt-1 text-xs text-slate-500">
-              Departments have one head, except Logistics which has two explicit amount tiers.
-            </p>
           </div>
+          {accessLevel === 'approver' && (
+            <div className="field">
+              <label htmlFor="account-department">Department</label>
+              <select
+                className="input"
+                id="account-department"
+                required
+                value={department}
+                onChange={(event) => {
+                  setDepartment(event.target.value);
+                  setLogisticsPosition('');
+                }}
+              >
+                <option value="">Select department</option>
+                {headDepartments.map((item) => {
+                  const occupied =
+                    !isLogisticsDepartment(item) &&
+                    occupiedDepartments.has(normalizeDepartment(item));
+                  return (
+                    <option key={item} value={item} disabled={occupied}>
+                      {item}
+                      {occupied ? ' — Department Head already assigned' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Departments have one head, except Logistics which has two explicit amount tiers.
+              </p>
+            </div>
+          )}
+          {accessLevel === 'approver' && logistics && (
+            <div className="field">
+              <label htmlFor="logistics-tier">Logistics approval tier</label>
+              <select
+                id="logistics-tier"
+                className="input"
+                required
+                value={logisticsPosition}
+                onChange={(event) =>
+                  setLogisticsPosition(
+                    event.target.value ? (Number(event.target.value) as 1 | 2) : '',
+                  )
+                }
+              >
+                <option value="">Choose the approved authority limit</option>
+                <option value="1">Up to PHP 30,000 (inclusive)</option>
+                <option value="2">Above PHP 30,000</option>
+              </select>
+              <p className="text-xs text-slate-500">
+                Confirm the authorized tier before saving. The other tier is not replaced.
+              </p>
+            </div>
+          )}
+          {editing && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={active}
+                onChange={(event) => setActive(event.target.checked)}
+              />
+              Active
+            </label>
+          )}
+        </fieldset>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
         )}
-        {accessLevel === 'approver' && logistics && (
-          <div className="field">
-            <label htmlFor="logistics-tier">Logistics approval tier</label>
-            <select
-              id="logistics-tier"
-              className="input"
-              required
-              value={logisticsPosition}
-              onChange={(event) =>
-                setLogisticsPosition(
-                  event.target.value ? (Number(event.target.value) as 1 | 2) : '',
-                )
-              }
-            >
-              <option value="">Choose the approved authority limit</option>
-              <option value="1">Up to PHP 30,000 (inclusive)</option>
-              <option value="2">Above PHP 30,000</option>
-            </select>
-            <p className="text-xs text-slate-500">
-              Confirm the authorized tier before saving. The other tier is not replaced.
-            </p>
-          </div>
-        )}
-        {editing && (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={active}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            Active
-          </label>
-        )}
-        {error && <p className="error">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
@@ -259,13 +316,23 @@ export function AccountForm({
           <Button
             disabled={
               busy ||
-              !accessLevel ||
-              !fullName ||
-              !email ||
-              (accessLevel === 'approver' && (!department || (logistics && !logisticsPosition)))
+              !email.trim() ||
+              (!emailChanged &&
+                (!accessLevel ||
+                  !fullName ||
+                  (accessLevel === 'approver' &&
+                    (!department || (logistics && !logisticsPosition)))))
             }
           >
-            {busy ? <Spinner /> : editing ? 'Save changes' : 'Send invite'}
+            {busy ? (
+              <Spinner />
+            ) : emailChanged ? (
+              'Save email'
+            ) : editing ? (
+              'Save changes'
+            ) : (
+              'Send invite'
+            )}
           </Button>
         </div>
       </form>
