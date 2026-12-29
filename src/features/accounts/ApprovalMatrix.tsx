@@ -118,13 +118,23 @@ function Editor({
         }
       : null;
   };
-  const candidates = users.filter(
+  // Both the saved roster and unsaved edits reserve approvers. Sharing across
+  // companies is an explicit action, separate from a new assignment.
+  const assigned = new Set(snapshot.heads.map((head) => head.uid));
+  for (const id of rules.flat()) if (id) assigned.add(id);
+  const eligible = users.filter(
     (u) =>
       u.active &&
+      u.invitationPending === false &&
       (u.roles.includes('department_approver') ||
         (u.roles.includes('super_administrator') && deptName === finance)),
   );
+  const candidates = eligible.filter((u) => !assigned.has(u.id) && !u.assignedDepartments.length);
+  const canShare = (id: string | null) => eligible.some((u) => u.id === id);
   const [row, col] = cell;
+  const otherId = rules[row]?.[1 - col];
+  const shared =
+    otherId && otherId !== rules[row]?.[col] && canShare(otherId) ? person(otherId) : null;
   const both = rules.every((r) => !!r[0] && r[0] === r[1]);
   const nextCent = (n: number) => (Math.round(n * 100) + 1) / 100;
   const tier = (i: number) => (limit ? (i ? 'Above ₱' : 'Up to ₱') + format(limit) : 'All amounts');
@@ -155,7 +165,7 @@ function Editor({
   }
   function edit(i: number, c: number) {
     setCell([i, c]);
-    choose(rules[i][c] || rules[i][1 - c] || '');
+    choose('');
     show('edit');
   }
   function change(value: string) {
@@ -362,7 +372,7 @@ function Editor({
               {!both &&
                 companies.map(
                   (c, i) =>
-                    rules.every((r) => r[i]) && (
+                    rules.every((r) => canShare(r[i])) && (
                       <button
                         key={c}
                         className="mx-btn"
@@ -645,30 +655,30 @@ function Editor({
             {dialog === 'edit' && (
               <>
                 <h3>{tier(row)}</h3>
-                {rules[row][1 - col] && (
-                  <button className="mx-same" onClick={() => choose(rules[row][1 - col] || '')}>
-                    Use {companies[1 - col]} approver · {person(rules[row][1 - col])?.name}
-                  </button>
-                )}
                 <label>
                   Assigned approver
-                  <select value={choice} onChange={(e) => choose(e.target.value)}>
-                    <option value="">Unassigned</option>
+                  <select
+                    value={choice}
+                    disabled={!candidates.length}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="" disabled>
+                      {candidates.length ? 'Choose an approver' : 'No available approvers'}
+                    </option>
                     {candidates.map((u) => (
                       <option value={u.id} key={u.id}>
                         {u.fullName || u.email} · {u.protected ? 'Finance Head' : u.email}
-                        {u.invitationPending ? ' · Pending invitation' : ''}
                       </option>
                     ))}
                   </select>
                 </label>
-                <p>
-                  {choice ? person(choice)?.email : 'New requests in this range will be blocked.'}
-                </p>
-                {choice && person(choice)?.pending && (
-                  <p className="mx-warn">
-                    Invitation pending. Confirm the account before using amount-based approvals.
-                  </p>
+                {!candidates.length && (
+                  <p>Only confirmed approvers without an assignment are listed.</p>
+                )}
+                {otherId && shared && (
+                  <button className="mx-same" onClick={() => change(otherId)}>
+                    Use {companies[1 - col]} approver · {shared.name}
+                  </button>
                 )}
                 <div className="mx-actions">
                   {rules[row][col] && (
@@ -679,7 +689,11 @@ function Editor({
                   <button className="mx-btn" onClick={close}>
                     Cancel
                   </button>
-                  <button className="mx-btn solid" onClick={() => change(choice)}>
+                  <button
+                    className="mx-btn solid"
+                    disabled={!choice}
+                    onClick={() => change(choice)}
+                  >
                     Apply
                   </button>
                 </div>
