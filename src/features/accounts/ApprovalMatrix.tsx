@@ -449,11 +449,11 @@ function Editor({
           </section>
           <section className="mx-box mx-test">
             <h3>
-              <CornerDownRight size={18} /> Approval routing <small> / {deptName}</small>
+              <CornerDownRight size={18} aria-hidden="true" /> Who will review this request?
             </h3>
             <div className={logistics ? 'mx-grid' : 'mx-grid mx-company-only'}>
               <div>
-                <span className="mx-label">Requesting company</span>
+                <span className="mx-label">Company</span>
                 <div className="mx-select">
                   {companies.map((c, i) => (
                     <button
@@ -497,7 +497,9 @@ function Editor({
                 </div>
               )}
               <div aria-live="polite">
-                <span className="mx-label">Routes to</span>
+                <span className="mx-label">
+                  {previewRows.length > 1 ? 'Approvers by amount' : 'Assigned approver'}
+                </span>
                 {!previewRows.length && (
                   <div className="mx-out mx-warn">
                     <AlertCircle size={17} />
@@ -537,27 +539,22 @@ function Editor({
                 })}
               </div>
             </div>
-            <small>Preview only. No request or email is sent.</small>
           </section>
-          <div className="mx-savebar">
-            <p className={blocked ? 'mx-warn' : ''}>
-              {blocked
-                ? 'Choose different people for the two ranges in each company.'
-                : dirty
-                  ? 'Unsaved changes apply to this department only.'
-                  : 'No unsaved changes.'}
-            </p>
-            <button className="mx-btn" disabled={!dirty} onClick={() => openDept(selected!)}>
-              Discard
-            </button>
-            <button
-              className="mx-btn solid"
-              disabled={!dirty || blocked}
-              onClick={() => show('save')}
-            >
-              Review changes
-            </button>
-          </div>
+          {dirty && (
+            <div className="mx-savebar">
+              <p className={blocked ? 'mx-warn' : ''}>
+                {blocked
+                  ? 'Choose different people for the two ranges in each company.'
+                  : 'Unsaved changes for ' + deptName}
+              </p>
+              <button className="mx-btn" onClick={() => openDept(selected!)}>
+                Discard
+              </button>
+              <button className="mx-btn solid" disabled={blocked} onClick={() => show('save')}>
+                Review changes
+              </button>
+            </div>
+          )}
         </>
       )}
       {dialog && (
