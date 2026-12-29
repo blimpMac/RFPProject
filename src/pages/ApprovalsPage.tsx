@@ -1,4 +1,3 @@
-import { isLogisticsDepartment } from '../../shared/domain/logistics-approval';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Pencil, Printer, RefreshCw } from 'lucide-react';
 import { Button, Modal, Spinner, StatusBadge } from '../components/ui';
@@ -314,7 +313,7 @@ export function ApprovalsPage() {
   const departmentPending = selected?.final_status === 'Pending Department Approval';
   const departmentStage = departmentPending || departmentReturn;
   const choices = selected
-    ? departmentStage && department && !(financeHead && isLogisticsDepartment(selected.department))
+    ? departmentStage && department && selected.can_decide_department !== false
       ? [
           {
             value: 'department_approve',

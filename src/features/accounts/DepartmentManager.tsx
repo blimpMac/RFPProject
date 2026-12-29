@@ -70,7 +70,7 @@ export function DepartmentManager({ departments, financeDepartment, users, onSav
         saved.departments.join(' and ') +
           (editing ? ' updated.' : ' added.') +
           (saved.departments.length > 1 || !editing
-            ? ' Assign each unassigned Department Head using Add account or Edit / Transfer.'
+            ? ' Use All departments to assign approvers.'
             : ''),
       );
     } catch (e) {

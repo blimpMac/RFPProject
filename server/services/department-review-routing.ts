@@ -1,18 +1,17 @@
-import {
-  isLogisticsDepartment,
-  logisticsApprovalPosition,
-} from '../../shared/domain/logistics-approval.js';
+import { cutoff, position } from '../../shared/domain/approval-matrix.js';
+import { readLimits } from './approval-matrix.js';
 import { adminClient } from '../lib/supabase.js';
 
 type DatabaseClient = ReturnType<typeof adminClient>;
 
 export async function resolveReviewProfile(db: DatabaseClient, department: string, amount: number) {
-  const logistics = isLogisticsDepartment(department);
+  const rule = cutoff(await readLimits(db), department);
+  const requiresConfirmation = !!rule;
   let query = db
     .from('department_approving_heads')
     .select('user_id')
     .eq('normalized_department', department);
-  if (logistics) query = query.eq('position', logisticsApprovalPosition(amount));
+  query = query.eq('position', position(rule, amount));
   const assignment = await query.order('position').limit(1).maybeSingle();
   if (assignment.error) throw assignment.error;
   if (!assignment.data) return null;
@@ -27,18 +26,17 @@ export async function resolveReviewProfile(db: DatabaseClient, department: strin
       .from('user_roles')
       .select('role')
       .eq('user_id', assignment.data.user_id)
-      .in(
-        'role',
-        logistics ? ['department_approver'] : ['department_approver', 'super_administrator'],
-      )
+      .in('role', ['department_approver', 'super_administrator'])
       .limit(1)
       .maybeSingle(),
-    logistics ? db.auth.admin.getUserById(assignment.data.user_id) : Promise.resolve(null),
+    requiresConfirmation
+      ? db.auth.admin.getUserById(assignment.data.user_id)
+      : Promise.resolve(null),
   ]);
   if (profile.error || role.error || auth?.error) throw profile.error || role.error || auth?.error;
   if (!profile.data?.email || !role.data) return null;
   if (
-    logistics &&
+    requiresConfirmation &&
     (!auth?.data.user?.email_confirmed_at ||
       auth.data.user.email?.toLowerCase() !== profile.data.email.toLowerCase())
   )

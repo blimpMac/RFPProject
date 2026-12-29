@@ -44,6 +44,7 @@ import { Button, Spinner } from '../components/ui';
 import { get, post } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import type { PublicOptions } from '../types';
+import { position } from '../../shared/domain/approval-matrix';
 import { departmentMatchesCompany } from '../../shared/domain/departments';
 import { companies } from '../../shared/constants/companies';
 import {
@@ -84,7 +85,14 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   const [rfDraft, setRfDraft] = useState(emptyRfLiquidationDraft);
   const [liquidationExpenses, setLiquidationExpenses] = useState<CaLiquidationExpense[]>([]);
   const [options, setOptions] = useState<PublicOptions>({ departments: [], requestTypes: [] });
-  const [approvers, setApprovers] = useState<{ department: string; approver_name: string }[]>([]);
+  const [approvers, setApprovers] = useState<
+    {
+      department: string;
+      approver_name: string;
+      names?: (string | null)[];
+      limit?: number | null;
+    }[]
+  >([]);
   const [limits, setLimits] = useState({ maxFiles: 10, maxSizeMb: 10 });
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>('requestor');
@@ -123,7 +131,12 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     get<{
       options: PublicOptions;
-      approvers: { department: string; approver_name: string }[];
+      approvers: {
+        department: string;
+        approver_name: string;
+        names?: (string | null)[];
+        limit?: number | null;
+      }[];
       limits: { maxFiles: number; maxSizeMb: number };
     }>('public-config')
       .then((r) => {
@@ -133,15 +146,16 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
       })
       .catch((e) => setError(e.message));
   }, []);
-  const selectedApprover = useMemo(
-    () =>
-      approvers.find(
-        (a) =>
-          a.department.replace(/^[- ]+/, '').toLowerCase() ===
-          form.department.replace(/^[- ]+/, '').toLowerCase(),
-      ),
-    [approvers, form.department],
-  );
+  const selectedApprover = useMemo(() => {
+    const head = approvers.find(
+      (a) =>
+        a.department.replace(/^[- ]+/, '').toLowerCase() ===
+        form.department.replace(/^[- ]+/, '').toLowerCase(),
+    );
+    if (!head?.limit || !head.names || !(Number(requestAmount) > 0)) return head;
+    const name = head.names[position(head.limit, Number(requestAmount)) - 1];
+    return name ? { ...head, approver_name: name } : undefined;
+  }, [approvers, form.department, requestAmount]);
   useEffect(() => {
     setForm((f) => ({ ...f, approvingHead: selectedApprover?.approver_name || '' }));
   }, [selectedApprover]);
@@ -198,8 +212,8 @@ export function RequestPage({ embedded = false }: { embedded?: boolean }) {
     const label = rfAmount ? 'Replenishment (PHP)' : fields[key];
     const problem =
       issues[key] ||
-      (key === 'department' && form.department && !selectedApprover
-        ? 'This department has no active approving head. Ask an administrator to configure its approval routing.'
+      ((key === 'department' || key === 'amount') && form.department && !selectedApprover
+        ? 'No approver is assigned for this company, department and amount. Contact Finance.'
         : '');
     const choices =
       key === 'company'

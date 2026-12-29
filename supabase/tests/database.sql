@@ -1,5 +1,9 @@
 begin;
-select plan(38);
+select plan(42);
+select ok(not has_function_privilege('authenticated','public.save_department_matrix(uuid,text,numeric,jsonb,jsonb)','EXECUTE'),'matrix writes require the authenticated server route');
+select ok(not has_function_privilege('anon','public.department_matrix_snapshot()','EXECUTE'),'public visitors cannot inspect the roster');
+select is(private.logistics_approval_position('Logistics - GEMCOR',30000),1::smallint,'lower tier includes cutoff');
+select is(private.logistics_approval_position('Logistics - GEMCOR',30000.01),2::smallint,'upper tier starts with next cent');
 select has_table('public','rfp_requests','rfp_requests exists');
 select has_table('public','form_responses','form_responses exists');
 select has_table('public','migration_source_snapshots','immutable snapshots exist');

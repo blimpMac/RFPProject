@@ -1,8 +1,9 @@
 import { financeScope } from '../../lib/finance-assignments.js';
 import { requireStaff } from '../../lib/auth.js';
-import { ensureMethod, HttpError, json } from '../../lib/http.js';
+import { ensureMethod, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
 import { getAssignedDepartments } from '../../services/approving-heads.js';
+import { departmentPredicate } from '../../services/approval-matrix.js';
 import { controlledUatRfpFilter } from '../../domain/uat-reporting.js';
 import type { RouteHandler } from '../context.js';
 
@@ -26,14 +27,11 @@ export const handleDashboardRoute: RouteHandler = async ({ event, route, db }) =
     const scope = await financeScope(db, staff);
     if (scope) requestQuery = requestQuery.in('finance_category', scope);
     const departmentOnly = isDepartmentOnly(staff.roles);
-    let assignedDepartments: string[] = [];
-    if (departmentOnly) {
-      assignedDepartments = await getAssignedDepartments(db, staff.user.id);
-      if (!assignedDepartments.length) {
-        throw new HttpError(403, 'Your approver account has no department assignment.');
-      }
-      requestQuery = requestQuery.in('normalized_department', assignedDepartments);
-    }
+    const assignedDepartments = departmentOnly
+      ? await getAssignedDepartments(db, staff.user.id)
+      : [];
+    if (departmentOnly)
+      requestQuery = requestQuery.or(await departmentPredicate(db, staff.user.id));
     const [metrics, requests, submissionOptions, completionLogs] = await Promise.all([
       db.from('dashboard_metrics').select('*').single(),
       requestQuery,

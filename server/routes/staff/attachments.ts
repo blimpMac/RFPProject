@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json, readJson } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
-import { getAssignedDepartments } from '../../services/approving-heads.js';
+import { assignedTo } from '../../services/approval-matrix.js';
 import type { RouteHandler } from '../context.js';
 
 export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db }) => {
@@ -28,8 +28,16 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
     if (request.error || !request.data) throw new HttpError(404, 'Request not found.');
     if (attachments.error) throw attachments.error;
     if (isDepartmentOnly(staff.roles)) {
-      const departments = await getAssignedDepartments(db, staff.user.id);
-      if (!departments.includes(normalizeDepartment(request.data.department))) {
+      if (
+        !(
+          await assignedTo(
+            db,
+            staff.user.id,
+            normalizeDepartment(request.data.department),
+            Number(request.data.amount),
+          )
+        ).assigned
+      ) {
         throw new HttpError(403, 'This request belongs to a department you are not assigned to.');
       }
     }
@@ -47,13 +55,21 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
     await requireAssignedRequest(db, staff, requestId);
     const request = await db
       .from('rfp_requests')
-      .select('normalized_department')
+      .select('normalized_department,amount')
       .eq('id', requestId)
       .single();
     if (request.error || !request.data) throw new HttpError(404, 'Request not found.');
     if (isDepartmentOnly(staff.roles)) {
-      const departments = await getAssignedDepartments(db, staff.user.id);
-      if (!departments.includes(request.data.normalized_department)) {
+      if (
+        !(
+          await assignedTo(
+            db,
+            staff.user.id,
+            request.data.normalized_department,
+            Number(request.data.amount),
+          )
+        ).assigned
+      ) {
         throw new HttpError(403, 'This request belongs to a department you are not assigned to.');
       }
     }
@@ -115,14 +131,21 @@ export const handleAttachmentRoutes: RouteHandler = async ({ event, route, db })
   if (isDepartmentOnly(staff.roles)) {
     const request = await db
       .from('rfp_requests')
-      .select('normalized_department')
+      .select('normalized_department,amount')
       .eq('id', item.data.request_id)
       .single();
-    const departments = await getAssignedDepartments(db, staff.user.id);
+
     if (
       request.error ||
       !request.data ||
-      !departments.includes(request.data.normalized_department)
+      !(
+        await assignedTo(
+          db,
+          staff.user.id,
+          request.data.normalized_department,
+          Number(request.data.amount),
+        )
+      ).assigned
     ) {
       throw new HttpError(403, 'This document belongs to a department you are not assigned to.');
     }

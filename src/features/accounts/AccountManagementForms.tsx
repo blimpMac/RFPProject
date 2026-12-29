@@ -41,6 +41,7 @@ export function AccountRow({
           <p className="font-semibold">{user.fullName || 'Account'}</p>
           <StatusBadge>{accessLabel}</StatusBadge>
           <StatusBadge>{user.active ? 'Active' : 'Inactive'}</StatusBadge>
+          {user.invitationPending && <StatusBadge>Invitation pending</StatusBadge>}
           {user.protected && <StatusBadge>Protected</StatusBadge>}
         </div>
         <p className="mt-1 truncate text-xs text-slate-500">
@@ -105,6 +106,8 @@ export function AccountRow({
 }
 
 export function AccountForm({
+  newApprover,
+  managed,
   value,
   users,
   departments,
@@ -112,6 +115,8 @@ export function AccountForm({
   onClose,
   onSaved,
 }: {
+  newApprover: boolean;
+  managed: string[];
   value: StaffUser | 'new';
   users: StaffUser[];
   departments: string[];
@@ -126,9 +131,21 @@ export function AccountForm({
   const [email, setEmail] = useState(editing ? value.email : '');
   const [fullName, setFullName] = useState(editing ? value.fullName || '' : '');
   const [accessLevel, setAccessLevel] = useState<AccessLevel | ''>(
-    editing ? value.accessLevel || '' : 'staff',
+    editing ? value.accessLevel || '' : newApprover ? 'approver' : 'staff',
   );
-  const [department, setDepartment] = useState(editing ? value.department || '' : '');
+  const matrixAccount =
+    editing &&
+    value.accessLevel === 'approver' &&
+    (!value.assignedDepartments.length ||
+      value.assignedDepartments.some((d) => managed.includes(normalizeDepartment(d))));
+  const initialDepartment = matrixAccount
+    ? '__matrix__'
+    : editing
+      ? value.department || ''
+      : newApprover
+        ? '__matrix__'
+        : '';
+  const [department, setDepartment] = useState(initialDepartment);
   const [logisticsPosition, setLogisticsPosition] = useState<1 | 2 | ''>(
     editing ? value.logisticsPosition || '' : '',
   );
@@ -147,7 +164,9 @@ export function AccountForm({
       )
       .map((user) => normalizeDepartment(user.department)),
   );
-  const headDepartments = departments.filter((item) => !isFinance(item));
+  const headDepartments = departments.filter(
+    (item) => !isFinance(item) && !managed.includes(normalizeDepartment(item)),
+  );
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const nextEmail = email.trim().toLowerCase();
@@ -198,7 +217,7 @@ export function AccountForm({
     (fullName !== (value.fullName || '') ||
       active !== value.active ||
       accessLevel !== (value.accessLevel || '') ||
-      department !== (value.department || '') ||
+      department !== initialDepartment ||
       logisticsPosition !== (value.logisticsPosition || ''));
   return (
     <Modal title={editing ? 'Edit account' : 'Add account'} onClose={onClose} size="compact">
@@ -245,6 +264,7 @@ export function AccountForm({
               <select
                 className="input"
                 id="account-department"
+                disabled={matrixAccount}
                 required
                 value={department}
                 onChange={(event) => {
@@ -253,6 +273,11 @@ export function AccountForm({
                 }}
               >
                 <option value="">Select department</option>
+                {(!editing || matrixAccount) && (
+                  <option value="__matrix__">
+                    {editing ? 'Managed in approval matrix' : 'Assign later in approval matrix'}
+                  </option>
+                )}
                 {headDepartments.map((item) => {
                   const occupied =
                     !isLogisticsDepartment(item) &&
@@ -266,7 +291,8 @@ export function AccountForm({
                 })}
               </select>
               <p className="mt-1 text-xs text-slate-500">
-                Departments have one head, except Logistics which has two explicit amount tiers.
+                Use the approval matrix for shared heads and custom limits. Assign later creates an
+                account without review access.
               </p>
             </div>
           )}

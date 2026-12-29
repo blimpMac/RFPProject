@@ -9,6 +9,7 @@ import { get } from '../../lib/api';
 export function useAccountDirectory(enabled: boolean) {
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
+  const [managed, setManaged] = useState<string[]>([]);
   const [financeDepartment, setFinanceDepartment] = useState('Finance');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -22,6 +23,11 @@ export function useAccountDirectory(enabled: boolean) {
         get<SettingsResponse>('settings'),
       ]);
       setUsers(accountResult.users);
+      setManaged(
+        Object.keys(
+          settingsResult.settings.find((s) => s.key === 'department_cutoffs')?.value || {},
+        ),
+      );
       const submission = settingsResult.settings.find(
         (setting) => setting.key === 'submission_options',
       );
@@ -46,5 +52,5 @@ export function useAccountDirectory(enabled: boolean) {
     if (enabled) void load();
   }, [enabled, load]);
 
-  return { users, departments, financeDepartment, loading, error, setError, load };
+  return { users, managed, departments, financeDepartment, loading, error, setError, load };
 }

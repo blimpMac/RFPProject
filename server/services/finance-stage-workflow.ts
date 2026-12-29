@@ -1,6 +1,8 @@
 import { financeReviewTarget } from '../lib/finance-review-target.js';
 import { isWithinManilaBusinessDaySla } from '../../shared/utils/finance-review-sla.js';
-import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
+import { cutoff } from '../../shared/domain/approval-matrix.js';
+import { readLimits } from './approval-matrix.js';
+
 import { resolveReviewProfile } from './department-review-routing.js';
 import { HttpError } from '../lib/http.js';
 import { processingCalendar } from './custom-holidays.js';
@@ -57,7 +59,7 @@ export function isFinanceStageAction(action: string) {
 
 async function departmentHeadEmails(db: DatabaseClient, request: RequestRow) {
   const normalizedDepartment = asText(request.normalized_department);
-  if (isLogisticsDepartment(normalizedDepartment)) {
+  if (cutoff(await readLimits(db), normalizedDepartment) !== null) {
     const profile = await resolveReviewProfile(db, normalizedDepartment, Number(request.amount));
     return profile ? uniqueEmails([profile.email]) : [];
   }

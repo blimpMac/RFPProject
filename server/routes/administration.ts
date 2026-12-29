@@ -1,3 +1,4 @@
+import { matrixRoute, readLimits } from '../services/approval-matrix.js';
 import {
   companyLabels,
   departmentLabels,
@@ -22,6 +23,7 @@ import { handleCustomHolidays } from '../services/custom-holidays.js';
 import type { RouteHandler } from './context.js';
 
 export const handleAdministrationRoutes: RouteHandler = async ({ event, route, db, config }) => {
+  if (route === 'department-matrix') return matrixRoute({ event, db, route, config });
   if (route === 'custom-holidays') return handleCustomHolidays({ event, route, db, config });
   if (route === 'approving-heads') {
     if (event.httpMethod === 'GET') {
@@ -62,6 +64,15 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
       splitDepartment(name.replace(/\s+/gu, ' ')).company
     )
       throw new HttpError(400, 'Enter the department name without the company suffix.');
+    if (
+      original &&
+      Object.hasOwn(await readLimits(db), original.toLowerCase()) &&
+      original !== name + ' - ' + scope
+    )
+      throw new HttpError(
+        409,
+        'This department uses the approval matrix. Manage company assignments there.',
+      );
     const oldScope = splitDepartment(original || '').company;
     if (scope === 'shared' && (!original || oldScope))
       throw new HttpError(400, 'Select a company or create two separate departments.');
@@ -103,6 +114,22 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
           value: z.record(z.string(), z.unknown()),
         })
         .parse(readJson(event));
+      if (input.key === 'submission_options') {
+        if (!settingsStaff.roles.includes('super_administrator'))
+          throw new HttpError(403, 'Only the Finance Head can change submission options.');
+        const current = await db
+          .from('system_settings')
+          .select('value')
+          .eq('key', 'submission_options')
+          .single();
+        if (current.error) throw current.error;
+        if (
+          JSON.stringify(input.value.departments) !==
+            JSON.stringify(current.data.value.departments) ||
+          input.value.financeDepartment !== current.data.value.financeDepartment
+        )
+          throw new HttpError(409, 'Use Account Management to edit departments.');
+      }
       const setting = await db
         .from('system_settings')
         .update({ value: input.value, updated_by: settingsStaff.user.id })

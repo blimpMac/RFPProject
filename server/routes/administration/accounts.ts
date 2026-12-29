@@ -11,6 +11,7 @@ import { clientHash } from '../../lib/crypto.js';
 import { ensureEmailAvailable } from '../staff/profile.js';
 import { handleRecoveryRoutes } from '../recovery.js';
 import { getAssignedDepartments } from '../../services/approving-heads.js';
+import { readLimits } from '../../services/approval-matrix.js';
 import { accessRole } from '../../lib/staff-access.js';
 import {
   assignDepartmentHead,
@@ -360,12 +361,14 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
       const email = input.email.toLowerCase();
       const department =
         input.accessLevel === 'approver'
-          ? await resolveDepartmentHeadTarget(
-              db,
-              input.department,
-              undefined,
-              input.logisticsPosition,
-            )
+          ? input.department === '__matrix__'
+            ? 'Unassigned'
+            : await resolveDepartmentHeadTarget(
+                db,
+                input.department,
+                undefined,
+                input.logisticsPosition,
+              )
           : await financeDepartmentName(db);
       await ensureEmailAvailable(db, '00000000-0000-0000-0000-000000000000', email);
       const invitedUser = await inviteStaffUser(db, {
@@ -392,7 +395,7 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
         throw assigned.error;
       }
       try {
-        if (input.accessLevel === 'approver') {
+        if (input.accessLevel === 'approver' && input.department !== '__matrix__') {
           const departments = await assignDepartmentHead(
             db,
             staff.user.id,
@@ -453,6 +456,23 @@ export const handleAccountAdministrationRoutes: RouteHandler = async ({
           403,
           'The Super Administrator account cannot be converted or transferred here.',
         );
+      }
+      const [limits, assigned] = await Promise.all([
+        readLimits(db),
+        getAssignedDepartments(db, input.userId),
+      ]);
+      if (
+        input.active &&
+        input.accessLevel === 'approver' &&
+        existing.data?.some((r) => r.role === 'department_approver') &&
+        (assigned.some((d) => Object.hasOwn(limits, d)) || input.department === '__matrix__')
+      ) {
+        const result = await db
+          .from('profiles')
+          .update({ full_name: input.fullName, active: true })
+          .eq('id', input.userId);
+        if (result.error) throw result.error;
+        return json(200, { ok: true });
       }
       const department =
         input.accessLevel === 'approver'

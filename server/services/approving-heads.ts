@@ -1,3 +1,5 @@
+import { readLimits } from './approval-matrix.js';
+import { cutoff } from '../../shared/domain/approval-matrix.js';
 import { approvingHeadTeamSchema } from '../domain/approving-team.js';
 import { isLegacyProtectedStaffEmail } from '../domain/access.js';
 import { HttpError } from '../lib/http.js';
@@ -34,6 +36,7 @@ export async function getPublicApprovers(db: DatabaseClient) {
     active: boolean;
   }>;
   const profileMap = new Map(profileRows.map((profile) => [profile.id, profile]));
+  const limits = await readLimits(db);
   const rosters = new Map<string, { department: string; names: string[] }>();
   for (const row of headRows || []) {
     const profile = profileMap.get(row.user_id);
@@ -43,13 +46,18 @@ export async function getPublicApprovers(db: DatabaseClient) {
       department: row.department,
       names: [],
     };
-    roster.names.push(profile.full_name?.trim() || 'Approving Head');
+    roster.names[row.position - 1] = profile.full_name?.trim() || 'Approving Head';
     rosters.set(key, roster);
   }
 
   return [...rosters.values()]
     .filter((roster) => roster.names.length >= 1 && roster.names.length <= 2)
-    .map((roster) => ({ department: roster.department, approver_name: roster.names.join(', ') }));
+    .map((roster) => ({
+      department: roster.department,
+      approver_name: roster.names.filter(Boolean).join(', '),
+      names: roster.names,
+      limit: cutoff(limits, roster.department),
+    }));
 }
 
 export async function getApprovingHeadOverview(db: DatabaseClient) {

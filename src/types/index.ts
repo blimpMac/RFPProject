@@ -5,6 +5,7 @@ export type Role =
   | 'finance_reviewer'
   | 'it_administrator';
 export type RfpRequest = {
+  can_decide_department?: boolean;
   version?: number;
   id: string;
   rfp_number: string;

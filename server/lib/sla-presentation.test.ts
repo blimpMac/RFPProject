@@ -45,3 +45,46 @@ test('the exclusion list does not hide adjacent or unrelated request numbers', (
     assert.equal(isControlledUatRfp(number), false);
   }
 });
+
+import { cutoff, groups, position } from '../../shared/domain/approval-matrix.js';
+import { departmentMatchesCompany } from '../../shared/domain/departments.js';
+test('company approval matrix keeps qualified rosters separate and legacy Logistics on GEMCOR', () => {
+  const labels = [
+    'Finance',
+    'Logistics',
+    'Inventory - Greenlight',
+    'Inventory - GEMCOR',
+    'Production - GEMCOR',
+  ];
+  const matrix = groups({
+    labels,
+    limits: { 'inventory - gemcor': 15500.75, 'inventory - greenlight': 15500.75 },
+    heads: labels.map((department, i) => ({ department, uid: String(i), position: 1 })),
+  });
+  assert.equal(matrix.length, 4);
+  assert.deepEqual(matrix.find((m) => m.name === 'Finance')?.rows, [['0', '0']]);
+  assert.deepEqual(matrix.find((m) => m.name === 'Logistics')?.rows, [
+    ['1', null],
+    [null, null],
+  ]);
+  assert.deepEqual(matrix.find((m) => m.name === 'Inventory')?.rows, [
+    ['3', '2'],
+    [null, null],
+  ]);
+  assert.equal(matrix.find((m) => m.name === 'Inventory')?.limit, 15500.75);
+  assert.deepEqual(matrix.find((m) => m.name === 'Production')?.rows, [['4', null]]);
+  assert.equal(departmentMatchesCompany('Logistics', 'Greenlight Power Inc.'), false);
+  assert.equal(departmentMatchesCompany('Logistics - Greenlight', 'Greenlight Power Inc.'), true);
+  assert.equal(
+    departmentMatchesCompany('Inventory - Greenlight', 'Greenmetal Electric Manufacturing Corp.'),
+    false,
+  );
+});
+test('configured cutoffs are inclusive and zero overrides default tiers', () => {
+  assert.equal(position(15500.75, 15500.75), 1);
+  assert.equal(position(15500.75, 15500.76), 2);
+  assert.equal(cutoff({}, 'Logistics - GEMCOR'), 30000);
+  assert.equal(cutoff({ 'logistics - gemcor': 0 }, 'Logistics - GEMCOR'), 0);
+  assert.equal(position(0, 30001), 1);
+  assert.equal(cutoff({}, 'Sales'), null);
+});

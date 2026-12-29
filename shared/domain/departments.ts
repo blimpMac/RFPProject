@@ -11,6 +11,7 @@ export function splitDepartment(label: string) {
 }
 
 export function departmentMatchesCompany(label: string, company: string) {
+  if (label.trim().toLowerCase() === 'logistics') return company === companies[1];
   const scope = splitDepartment(label).company;
   return !scope || (scope === 'Greenlight' ? company === companies[0] : company === companies[1]);
 }

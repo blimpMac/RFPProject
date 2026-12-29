@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, UserPlus } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
+import { ApprovalMatrix } from '../features/accounts/ApprovalMatrix';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import type { StaffUser } from '../../shared/contracts/accounts';
 import { useAuth } from '../components/AuthProvider';
 import { Button, Spinner } from '../components/ui';
@@ -15,10 +16,13 @@ import { del, post } from '../lib/api';
 type AccessFilter = 'all' | 'approver' | 'staff' | 'unassigned';
 const PAGE_SIZE = 6;
 export function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const matrix = params.get('view') === 'departments';
+  const [newApprover, setNewApprover] = useState(false);
   const { roles, session } = useAuth();
   const isSuper = roles.includes('super_administrator');
   const currentUserId = session?.user.id;
-  const { users, departments, financeDepartment, loading, error, setError, load } =
+  const { users, managed, departments, financeDepartment, loading, error, setError, load } =
     useAccountDirectory(isSuper);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -105,6 +109,23 @@ export function SettingsPage() {
 
   if (!isSuper) return <Navigate to="/admin" replace />;
   if (loading) return <Spinner label="Loading accounts" />;
+  if (matrix && !error && !account)
+    return (
+      <ApprovalMatrix
+        users={users}
+        finance={financeDepartment}
+        onClose={() => setParams({})}
+        onAdd={() => {
+          setNewApprover(true);
+          setAccount('new');
+        }}
+        onSaved={(message) => {
+          setNotice(message);
+          setParams({});
+          void load();
+        }}
+      />
+    );
   return (
     <div className="space-y-4">
       <section className="account-page-hero">
@@ -115,6 +136,14 @@ export function SettingsPage() {
             <p>Manage staff access, department ownership, and Finance assignments.</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                setError('');
+                setParams({ view: 'departments' });
+              }}
+            >
+              All departments
+            </Button>
             <DepartmentManager
               departments={departments}
               users={users}
@@ -124,7 +153,12 @@ export function SettingsPage() {
                 void load();
               }}
             />
-            <Button onClick={() => setAccount('new')}>
+            <Button
+              onClick={() => {
+                setNewApprover(false);
+                setAccount('new');
+              }}
+            >
               <UserPlus size={16} />
               Add account
             </Button>
@@ -250,6 +284,8 @@ export function SettingsPage() {
       </section>
       {account && (
         <AccountForm
+          newApprover={newApprover}
+          managed={managed}
           value={account}
           users={users.filter((user) => user.id !== currentUserId)}
           departments={departments}

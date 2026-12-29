@@ -4,6 +4,7 @@ export type Assignment = {
   id: string;
   department: string;
   position: number;
+  cutoff?: number | null;
   finance: boolean;
   includesOther: boolean;
   reviews: number;
@@ -29,15 +30,18 @@ export type TransferInvite = Omit<Assignment, 'reviews'> & {
   needsSetup: boolean;
 };
 export function transferScope(
-  a: Pick<Assignment, 'department' | 'position' | 'finance' | 'includesOther'>,
+  a: Pick<Assignment, 'department' | 'position' | 'cutoff' | 'finance' | 'includesOther'>,
 ) {
   if (a.finance)
     return a.includesOther
       ? 'Finance and Other · Finance administration across all departments'
       : 'Finance administration across all departments';
-  if (isLogisticsDepartment(a.department))
+  const amount = a.cutoff ?? (isLogisticsDepartment(a.department) ? 30000 : 0);
+  if (amount)
     return (
-      a.department + (a.position === 1 ? ' · Up to and including ₱30,000' : ' · Above ₱30,000')
+      a.department +
+      (a.position === 1 ? ' · Up to and including ₱' : ' · Above ₱') +
+      amount.toLocaleString('en-PH')
     );
   return a.department;
 }

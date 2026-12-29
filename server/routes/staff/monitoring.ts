@@ -1,12 +1,13 @@
 import { financeReviewTarget } from '../../lib/finance-review-target.js';
 import { financeScope } from '../../lib/finance-assignments.js';
 import { z } from 'zod';
-import { isLogisticsDepartment } from '../../../shared/domain/logistics-approval.js';
+import { departmentPredicate, readLimits } from '../../services/approval-matrix.js';
+import { cutoff } from '../../../shared/domain/approval-matrix.js';
 import { administrativeRoles, financeOversightRoles, financeRoles } from '../../domain/access.js';
 import { requireStaff } from '../../lib/auth.js';
 import { ensureMethod, HttpError, json } from '../../lib/http.js';
 import { isDepartmentOnly, normalizeDepartment } from '../../lib/staff-access.js';
-import { getAssignedDepartments } from '../../services/approving-heads.js';
+
 import {
   controlledUatRfpFilter,
   controlledUatRfpNumbers,
@@ -24,6 +25,8 @@ import { manilaMonthRange } from '../../../shared/utils/manila-month.js';
 import type { DatabaseClient, RouteHandler } from '../context.js';
 
 type MonitoredRequest = {
+  normalized_department: string;
+  approver_email: string;
   final_status: string;
   updated_at: string;
   raw_record?: {
@@ -280,14 +283,9 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       .parse(event.queryStringParameters || {});
     const range = manilaMonthRange(input.year, input.month);
     const scope = await financeScope(db, staff);
-    let departments: string[] | undefined;
-    if (isDepartmentOnly(staff.roles)) {
-      departments = await getAssignedDepartments(db, staff.user.id);
-      if (!departments.length) {
-        throw new HttpError(403, 'Your approver account has no department assignment.');
-      }
-    }
-
+    const visibility = isDepartmentOnly(staff.roles)
+      ? await departmentPredicate(db, staff.user.id)
+      : null;
     type MonthlyRequestRow = {
       rfp_number: string | null;
       submitted_at: string;
@@ -316,7 +314,7 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
         .order('rfp_number', { ascending: true })
         .range(offset, offset + batchSize - 1);
       if (scope) query = query.in('finance_category', scope);
-      if (departments) query = query.in('normalized_department', departments);
+      if (visibility) query = query.or(visibility);
       const result = await query;
       if (result.error) throw result.error;
       const batch = (result.data || []) as MonthlyRequestRow[];
@@ -435,44 +433,14 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
       query = query.or('request_id.not.is.null,rfp_number.not.in.' + detachedUatLogFilter);
     }
     if (key === 'requests' && isDepartmentOnly(staff.roles)) {
-      const departments = await getAssignedDepartments(db, staff.user.id);
-      if (!departments.length) {
-        throw new HttpError(403, 'Your approver account has no department assignment.');
-      }
-      query = query.in('normalized_department', departments);
-      const logistics = await db
-        .from('department_approving_heads')
-        .select('normalized_department,position')
-        .eq('user_id', staff.user.id);
-      if (logistics.error) throw logistics.error;
-      const tierFilters = (logistics.data || [])
-        .filter((row) => isLogisticsDepartment(row.normalized_department))
-        .map((row) => {
-          const department = row.normalized_department.replace(/"/gu, '');
-          const operator = row.position === 1 ? 'lte' : 'gt';
-          return `and(normalized_department.eq."${department}",amount.${operator}.30000)`;
-        });
-      const ordinary = departments.filter((item) => !isLogisticsDepartment(item));
-      if (tierFilters.length) {
-        if (ordinary.length) {
-          tierFilters.push(
-            `normalized_department.in.(${ordinary.map((item) => JSON.stringify(item)).join(',')})`,
-          );
-        }
-        query = query.or(tierFilters.join(','));
-      } else if (!ordinary.length) {
-        query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-      }
+      query = query.or(await departmentPredicate(db, staff.user.id));
     }
     if (key === 'logs' && isDepartmentOnly(staff.roles)) {
-      const departments = await getAssignedDepartments(db, staff.user.id);
-      if (!departments.length) {
-        throw new HttpError(403, 'Your approver account has no department assignment.');
-      }
       const assigned = await db
         .from('rfp_requests')
         .select('id')
-        .in('normalized_department', departments);
+        .or(await departmentPredicate(db, staff.user.id));
+      if (assigned.error) throw assigned.error;
       const ids = (assigned.data || []).map((request) => request.id);
       query = ids.length
         ? query.in('request_id', ids)
@@ -480,6 +448,10 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
     }
     const result = await query;
     if (result.error) throw result.error;
+    const limits =
+      key === 'requests' && staff.roles.includes('super_administrator')
+        ? await readLimits(db)
+        : null;
     return json(200, {
       ok: true,
       financeReviewDays:
@@ -491,6 +463,10 @@ export const handleMonitoringRoutes: RouteHandler = async ({ event, route, db })
               const last = history.at(-1);
               return {
                 ...row,
+                can_decide_department:
+                  !limits ||
+                  cutoff(limits, row.normalized_department) === null ||
+                  row.approver_email?.toLowerCase() === staff.user.email?.toLowerCase(),
                 payment_status:
                   row.final_status === 'Paid' ? 'Paid' : last?.stage || row.final_status,
                 status_date:

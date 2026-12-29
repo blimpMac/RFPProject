@@ -8,7 +8,6 @@ import {
   maskEmailAddress,
 } from '../../lib/email-change-otp.js';
 import { ensureMethod, HttpError, json, readJson } from '../../lib/http.js';
-import { normalizeDepartment } from '../../lib/staff-access.js';
 import {
   sendFinanceEmailChangeNotice,
   sendProfileEmailChangeOtp,
@@ -132,11 +131,11 @@ export const handleProfileRoutes: RouteHandler = async ({ event, route, db }) =>
     });
     if (authUpdate.error) throw new HttpError(409, authUpdate.error.message);
 
-    if (staff.roles.includes('department_approver') && profile.data.department) {
+    if (staff.roles.includes('department_approver') && staff.user.email) {
       const legacy = await db
         .from('approvers')
         .update({ approver_name: fullName, updated_at: new Date().toISOString() })
-        .eq('normalized_department', normalizeDepartment(profile.data.department))
+        .eq('approver_email', staff.user.email.toLowerCase())
         .eq('active', true);
       if (legacy.error) throw legacy.error;
     }

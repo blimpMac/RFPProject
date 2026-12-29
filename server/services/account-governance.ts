@@ -1,3 +1,4 @@
+import { readLimits } from './approval-matrix.js';
 import { isLogisticsDepartment } from '../../shared/domain/logistics-approval.js';
 import { HttpError } from '../lib/http.js';
 import { normalizeDepartment } from '../lib/staff-access.js';
@@ -39,6 +40,11 @@ export async function resolveDepartmentHeadTarget(
     : [];
   const targetKey = normalizeDepartment(department);
   const configured = departments.find((item) => normalizeDepartment(item) === targetKey);
+  if (Object.hasOwn(await readLimits(db), targetKey))
+    throw new HttpError(
+      409,
+      'Use the approval matrix to assign this department. For new accounts choose Assign later.',
+    );
   if (!configured) throw new HttpError(400, 'Choose a configured department.');
   if (
     isFinanceDepartment(configured) ||
@@ -142,18 +148,15 @@ export async function clearDepartmentHeadAssignments(db: DatabaseClient, userId:
       .from('department_approving_heads')
       .delete()
       .eq('normalized_department', departmentKey);
-    const logistics = isLogisticsDepartment(departmentKey);
-    const removed = await (logistics ? removal.eq('user_id', userId) : removal);
+    const removed = await removal.eq('user_id', userId);
     if (removed.error) throw removed.error;
-    if (logistics) {
-      const remaining = await db
-        .from('department_approving_heads')
-        .select('id')
-        .eq('normalized_department', departmentKey)
-        .limit(1);
-      if (remaining.error) throw remaining.error;
-      if (remaining.data?.length) continue;
-    }
+    const remaining = await db
+      .from('department_approving_heads')
+      .select('id')
+      .eq('normalized_department', departmentKey)
+      .limit(1);
+    if (remaining.error) throw remaining.error;
+    if (remaining.data?.length) continue;
     await deactivateLegacyApprover(db, departmentKey);
   }
   return departments;
@@ -173,13 +176,6 @@ export async function assignDepartmentHead(
     throw new HttpError(400, 'Select the Logistics approval tier.');
   const previousDepartments = await clearDepartmentHeadAssignments(db, userId);
   const departmentKey = normalizeDepartment(department);
-  if (!logistics) {
-    const cleared = await db
-      .from('department_approving_heads')
-      .delete()
-      .eq('normalized_department', departmentKey);
-    if (cleared.error) throw cleared.error;
-  }
   const inserted = await db.from('department_approving_heads').insert({
     department,
     user_id: userId,

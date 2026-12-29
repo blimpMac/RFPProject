@@ -1,8 +1,6 @@
 import { isControlledUatRfp } from '../domain/uat-reporting.js';
-import {
-  isLogisticsDepartment,
-  logisticsApprovalPosition,
-} from '../../shared/domain/logistics-approval.js';
+import { cutoff, position } from '../../shared/domain/approval-matrix.js';
+import { readLimits } from './approval-matrix.js';
 import { resolveReviewProfile } from './department-review-routing.js';
 import { randomToken, seal, sha256 } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
@@ -106,6 +104,7 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
   if (isControlledUatRfp(request.data?.rfp_number)) {
     throw new HttpError(410, 'This review link is no longer active.');
   }
+  const rule = cutoff(await readLimits(db), request.data?.normalized_department || '');
   const eligible = reviewerIsCurrentDepartmentHead({
     reviewerEmail: token.reviewer_email,
     requestStatus: request.data?.final_status || '',
@@ -113,16 +112,12 @@ export async function assertCurrentDepartmentReviewToken(db: DatabaseClient, tok
     profile: profile.data,
     roles: (roleRows.data || []).map((row) => row.role),
     assignedDepartments: (assignments.data || [])
-      .filter(
-        (row) =>
-          !isLogisticsDepartment(request.data?.normalized_department || '') ||
-          row.position === logisticsApprovalPosition(Number(request.data?.amount)),
-      )
+      .filter((row) => row.position === position(rule, Number(request.data?.amount)))
       .map((row) => row.normalized_department),
   });
   if (
     !eligible ||
-    (isLogisticsDepartment(request.data?.normalized_department || '') &&
+    (rule !== null &&
       request.data?.approver_email?.toLowerCase() !== token.reviewer_email.toLowerCase())
   ) {
     await db
