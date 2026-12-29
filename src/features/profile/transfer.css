@@ -1,0 +1,381 @@
+.tr-wrap,
+.tr-confirm {
+  --ink: #152f48;
+  --hint: #52667a;
+  --line: #dbe4eb;
+  --soft: #f4f8fb;
+  --green: #086449;
+  --mint: #e8f7f0;
+  --tile: #fff;
+  --warn: #834908;
+  --cream: #fff4db;
+}
+.dark .tr-wrap,
+.dark .tr-confirm {
+  --ink: #ecf5fd;
+  --hint: #abbed0;
+  --line: #31465c;
+  --soft: #122337;
+  --green: #86e4bd;
+  --mint: #103831;
+  --tile: #101e30;
+  --warn: #ffdc91;
+  --cream: #473318;
+}
+.tr-wrap,
+.tr-confirm {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.tr-wrap {
+  max-width: 1100px;
+  margin: auto;
+  display: grid;
+  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-wrap .card {
+  margin: 0;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 5px #173b5c05;
+  background: var(--tile);
+  padding: 26px;
+}
+.tr-wrap :is(p, small),
+.tr-confirm small {
+  color: var(--hint);
+  display: block;
+}
+.tr-wrap small,
+.tr-confirm small {
+  font-size: 13px;
+}
+.tr-wrap h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.tr-wrap svg {
+  flex: none;
+}
+.tr-buttons,
+.tr-status,
+.tr-role,
+.tr-history h2,
+.tr-who,
+.tr-event {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tr-status svg,
+.tr-role svg {
+  width: 16px;
+  height: 16px;
+}
+.tr-grid {
+  display: grid;
+  grid-template-columns: minmax(255px, 0.86fr) minmax(0, 1.7fr);
+  gap: 22px;
+  align-items: start;
+}
+.tr-person,
+.tr-form,
+.tr-history,
+.tr-stack,
+.tr-summary,
+.tr-wait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 21px;
+}
+.tr-person .tr-who {
+  gap: 14px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.tr-avatar,
+.tr-icon {
+  display: grid;
+  place-items: center;
+  background: var(--mint);
+  color: var(--green);
+  height: 46px;
+  width: 46px;
+  border-radius: 13px;
+  flex: none;
+}
+.tr-avatar {
+  background: #143a57;
+  color: white;
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  font-size: 19px;
+}
+.tr-role,
+.tr-status {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+  gap: 5px;
+  color: var(--green);
+  background: var(--mint);
+  padding: 5px 9px;
+  border-radius: 20px;
+  width: fit-content;
+}
+.tr-role {
+  margin-top: 6px;
+}
+.tr-role svg {
+  width: 14px;
+  height: 14px;
+}
+.tr-status.Pending {
+  background: var(--cream);
+  color: var(--warn);
+}
+.tr-status:is(.Declined, .Cancelled, .Replaced, .Expired) {
+  background: var(--soft);
+  color: var(--hint);
+}
+.tr-block,
+.tr-info,
+.tr-form header,
+.tr-outcome {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+.tr-block svg,
+.tr-info svg,
+.tr-outcome svg {
+  width: 19px;
+  height: 19px;
+  color: var(--hint);
+  margin-top: 2px;
+}
+.tr-block b,
+.tr-wait b {
+  display: block;
+  font-size: 14px;
+  margin-top: 2px;
+}
+.tr-block span {
+  font-size: 13px;
+  color: var(--hint);
+}
+.tr-queue {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.tr-queue svg:last-child {
+  margin-left: auto;
+  align-self: center;
+}
+.tr-queue:hover {
+  color: var(--green);
+}
+.tr-form header {
+  padding-bottom: 21px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 15px;
+}
+.tr-form header p {
+  margin-top: 4px;
+}
+.tr-email {
+  position: relative;
+}
+.tr-email svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  width: 18px;
+  color: var(--hint);
+}
+.tr-email .input {
+  padding-left: 43px !important;
+  min-height: 48px !important;
+  font-size: 16px !important;
+}
+.tr-wrap [role='alert'] {
+  color: #be303e;
+}
+.dark .tr-wrap [role='alert'] {
+  color: #ffb5b5;
+}
+.tr-info,
+.tr-outcome,
+.tr-wait,
+.tr-summary {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 11px;
+  gap: 11px;
+  font-size: 13px;
+}
+.tr-info p,
+.tr-outcome p {
+  margin-top: 3px;
+}
+.tr-outcome {
+  color: var(--green);
+  background: var(--mint);
+}
+.tr-info svg,
+.tr-outcome svg {
+  color: var(--green);
+}
+.tr-wrap .btn,
+.tr-confirm .btn {
+  min-height: 44px !important;
+  font-size: 14px !important;
+  gap: 8px !important;
+}
+.tr-buttons {
+  flex-wrap: wrap;
+}
+.tr-end {
+  justify-content: flex-end;
+}
+.tr-history {
+  gap: 14px;
+}
+.tr-history h2 {
+  font-size: 16px;
+}
+.tr-history h2 svg {
+  width: 19px;
+  color: var(--hint);
+}
+.tr-history > p {
+  font-size: 14px;
+}
+.tr-event {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.tr-confirm label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.tr-confirm input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: #126349;
+}
+.tr-summary {
+  gap: 3px;
+  font-size: 14px;
+}
+.tr-summary small:not(:first-child) {
+  margin-top: 9px;
+}
+@media (max-width: 880px) {
+  .tr-wrap .card {
+    padding: 19px;
+  }
+  .tr-grid {
+    gap: 14px;
+    grid-template-columns: minmax(212px, 0.78fr) minmax(0, 1.45fr);
+  }
+  .tr-person .tr-who {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 735px) {
+  .tr-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .tr-grid .card {
+    width: 100%;
+  }
+  .tr-wrap {
+    gap: 15px;
+  }
+  .tr-person {
+    gap: 10px;
+  }
+  .tr-person .tr-who {
+    padding-bottom: 12px;
+  }
+  .tr-person .tr-queue {
+    padding-top: 10px;
+  }
+  .tr-wrap .card {
+    padding: 16px;
+  }
+  .tr-avatar {
+    width: 45px;
+    height: 45px;
+    font-size: 16px;
+  }
+  .tr-who h2 {
+    font-size: 17px;
+  }
+  .tr-role {
+    padding: 3px 8px;
+    margin-top: 4px;
+  }
+  .tr-block small,
+  .tr-block span {
+    font-size: 12px;
+  }
+  .tr-block b {
+    margin-top: 0;
+  }
+  .tr-form header {
+    align-items: flex-start;
+    padding-bottom: 15px;
+    gap: 11px;
+  }
+  .tr-icon {
+    height: 36px;
+    width: 36px;
+  }
+  .tr-icon svg {
+    width: 19px;
+  }
+  .tr-form h2 {
+    font-size: 17px;
+  }
+  .tr-stack,
+  .tr-form {
+    gap: 16px;
+  }
+  .tr-buttons .btn {
+    flex: auto;
+  }
+  .tr-form header p {
+    font-size: 13px;
+  }
+  .tr-info {
+    padding: 12px;
+  }
+  .tr-grid .tr-form {
+    order: -1;
+  }
+}
+.tr-wrap .btn,
+.tr-confirm .btn {
+  transform: none !important;
+  translate: none !important;
+}

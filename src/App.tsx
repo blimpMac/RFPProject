@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthProvider';
 import { Spinner } from './components/ui';
 
+const TransferPage = lazy(() => import('./features/profile/TransferPage'));
+const TransferInvitation = lazy(() => import('./features/profile/TransferInvitation'));
 const AdminLayout = lazy(() =>
   import('./layouts/AdminLayout').then((m) => ({ default: m.AdminLayout })),
 );
@@ -91,6 +93,7 @@ export default function App() {
             <Route path="/track/:token" element={<TrackPage />} />
             <Route path="/resubmit" element={<ResubmissionPage />} />
             <Route path="/review/:token" element={<ReviewPage />} />
+            <Route path="/admin/head-transfer" element={<TransferInvitation />} />
             <Route path="/admin/login" element={<LoginPage />} />
             <Route path="/admin/forgot-password" element={<PasswordRecoveryPage />} />
             <Route path="/admin/recover-account" element={<AccountRecoveryPage />} />
@@ -99,6 +102,7 @@ export default function App() {
             <Route path="/admin/rfp/:id/print" element={<DigitalRfpPrintPage />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<RoleHome />} />
+              <Route path="profile" element={<TransferPage />} />
               <Route path="it" element={<ITDashboardPage />} />
               <Route path="new-request" element={<RequestPage embedded />} />
               <Route path="monitoring" element={<MonitoringPage />} />

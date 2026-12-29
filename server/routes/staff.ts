@@ -1,3 +1,4 @@
+import { handleHeadTransfer } from './staff/head-transfer.js';
 import { requireStaff } from '../lib/auth.js';
 import { ensureMethod, json } from '../lib/http.js';
 import { handleAttachmentRoutes } from './staff/attachments.js';
@@ -9,6 +10,7 @@ import { handleProfileRoutes } from './staff/profile.js';
 import type { RouteHandler } from './context.js';
 
 const staffRouteHandlers: RouteHandler[] = [
+  handleHeadTransfer,
   handleDashboardRoute,
   handleProfileRoutes,
   handleAttachmentRoutes,

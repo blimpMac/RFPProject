@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Pencil,
+  ArrowRightLeft,
   ChevronDown,
   Table2,
   Users,
@@ -307,11 +308,13 @@ export function AdminLayout() {
       ) || availableItems[0];
   const primaryRole = roles[0];
   const pageTitle =
-    location.pathname === '/admin/manual'
-      ? isIT
-        ? 'IT Technical Manual'
-        : 'User Manual'
-      : currentItem?.label || 'RFP workspace';
+    location.pathname === '/admin/profile'
+      ? 'Account profile'
+      : location.pathname === '/admin/manual'
+        ? isIT
+          ? 'IT Technical Manual'
+          : 'User Manual'
+        : currentItem?.label || 'RFP workspace';
 
   if (loading)
     return (
@@ -609,6 +612,19 @@ export function AdminLayout() {
                       <Pencil size={17} />
                       Edit profile
                     </button>
+                    {!isIT &&
+                      roles.some(
+                        (r) => r === 'department_approver' || r === 'super_administrator',
+                      ) && (
+                        <Link
+                          className="admin-account-action"
+                          to="/admin/profile"
+                          onClick={() => setProfileMenuOpen(false)}
+                        >
+                          <ArrowRightLeft size={17} />
+                          Transfer role
+                        </Link>
+                      )}
                     <button
                       type="button"
                       className="admin-account-action admin-account-signout"
