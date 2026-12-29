@@ -395,12 +395,57 @@ try {
   ]);
   const notices = await db
     .from('email_notifications')
-    .select('template_key,status')
+    .select('template_key,status,recipient_email,payload')
     .eq('request_id', created.requestId)
-    .eq('recipient_email', requestor.email)
     .neq('status', 'cancelled');
   assert.ifError(notices.error);
-  assert.deepEqual(notices.data, [{ template_key: 'submission_received', status: 'sent' }]);
+  const messages = notices.data || [];
+  assert.deepEqual(
+    messages
+      .filter((m) => m.recipient_email === requestor.email)
+      .map((m) => m.template_key)
+      .sort(),
+    ['department_approved', 'payment_progress', 'payment_progress', 'submission_received'],
+  );
+  const recipients = (key: string, stage?: string) =>
+    messages
+      .filter((m) => m.template_key === key && (!stage || m.payload.stage === stage))
+      .map((m) => [m.recipient_email, m.status])
+      .sort();
+  assert.deepEqual(recipients('department_approved'), [[requestor.email, 'sent']]);
+  assert.deepEqual(recipients('processing_started'), [[finance.email, 'sent']]);
+  const printNotice = await receiveMail(
+    requestor.email,
+    (subject) =>
+      subject.includes(created.rfpNumber) && subject.includes('approved by Department Head'),
+  );
+  assert.ok(
+    printNotice.HTML.includes('/track/' + created.trackingToken),
+    'Approval must include the original tracking link',
+  );
+  assert.match(printNotice.HTML, /Print your RFP and submit the hard copy to Finance/i);
+  await saveMail(printNotice, 'workflow-approval-print');
+  await receiveMail(finance.email, (subject) => subject === created.rfpNumber + ' is processing');
+  for (const stage of ['For Deposit', 'Deposited']) {
+    assert.deepEqual(
+      recipients('payment_progress', stage),
+      [
+        [department.email, 'sent'],
+        [requestor.email, 'sent'],
+      ].sort(),
+    );
+    for (const person of [requestor, department]) {
+      const message = await receiveMail(
+        person.email,
+        (subject) => subject.includes(created.rfpNumber) && subject.endsWith(stage),
+      );
+      assert.match(message.HTML, /Manila time/);
+      assert.ok(
+        !message.HTML.includes(created.trackingToken),
+        'Payment updates must not share the private link',
+      );
+    }
+  }
   assert.match(receipt.HTML, /View live request status/);
   const latest = await api<{
     request: { final_status: string };
@@ -412,7 +457,9 @@ try {
     ['For Deposit', 'Deposited'],
   );
   assert.ok(latest.paymentEvents.every((e) => Number.isFinite(Date.parse(e.at))));
-  pass('The original tracking email covers payment updates through Paid');
+  pass(
+    'Separate approval, processing and milestone emails reach only their intended recipients and tracking continues through Paid',
+  );
 
   const returned = await createRequest();
   const returnReview = await reviewLink(returned, 'workflow-return-review');
