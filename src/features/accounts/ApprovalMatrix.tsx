@@ -23,9 +23,15 @@ import {
   type Ranges,
 } from '../../../shared/domain/approval-matrix';
 import type { StaffUser } from '../../../shared/contracts/accounts';
+import {
+  isLogisticsDepartment,
+  LOGISTICS_APPROVAL_CEILING,
+} from '../../../shared/domain/logistics-approval';
 import './approval-matrix.css';
 const gem = '/brands/gemcor.png';
 const gpi = '/brands/greenlight-power.png';
+const previewDefault = (name: string, limit: number) =>
+  isLogisticsDepartment(name) ? format(limit || LOGISTICS_APPROVAL_CEILING) : '';
 const format = (v: number) =>
   v.toLocaleString('en-PH', {
     minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
@@ -91,7 +97,7 @@ function Editor({
   const [rules, setRules] = useState<Ranges>([[null, null]]);
   const [limit, setLimit] = useState(0);
   const [company, setCompany] = useState(0),
-    [amount, setAmount] = useState('30,000');
+    [amount, setAmount] = useState('');
   const [dialog, show] = useState<'rules' | 'edit' | 'copy' | 'save' | null>(null);
   const [cell, setCell] = useState([0, 0]),
     [choice, choose] = useState('');
@@ -123,9 +129,10 @@ function Editor({
   const both = rules.every((r) => !!r[0] && r[0] === r[1]);
   const nextCent = (n: number) => (Math.round(n * 100) + 1) / 100;
   const tier = (i: number) => (limit ? (i ? 'Above ₱' : 'Up to ₱') + format(limit) : 'All amounts');
-  const amountPHP = parsePHP(amount),
-    index = position(limit, amountPHP) - 1;
-  const approver = amountPHP ? person(rules[index][company]) : null;
+  const logistics = isLogisticsDepartment(deptName);
+  const amountPHP = logistics ? parsePHP(amount) : null;
+  const previewRows =
+    amountPHP === null ? rules.map((_, i) => i) : amountPHP ? [position(limit, amountPHP) - 1] : [];
   const dirty =
     original &&
     (limit !== original.limit || JSON.stringify(rules) !== JSON.stringify(original.rows));
@@ -144,7 +151,7 @@ function Editor({
     setRules(d.rows);
     setLimit(d.limit);
     setCompany(0);
-    setAmount(format(d.limit || 30000));
+    setAmount(previewDefault(d.name, d.limit));
     window.scrollTo(0, 0);
   }
   function edit(i: number, c: number) {
@@ -168,7 +175,7 @@ function Editor({
     }
     setRules(split ? [rules[0], rules[1] || [null, null]] : [rules[0]]);
     setLimit(n);
-    setAmount(format(n || 30000));
+    setAmount(previewDefault(deptName, n));
     close();
   }
   async function save() {
@@ -347,7 +354,7 @@ function Editor({
                 className="mx-btn"
                 onClick={() => {
                   setSplit(!!limit);
-                  setDraft(format(limit || 30000));
+                  setDraft(limit ? format(limit) : previewDefault(deptName, limit));
                   show('rules');
                 }}
               >
@@ -453,7 +460,7 @@ function Editor({
             <h3>
               <CornerDownRight size={18} /> Test routing <small> / {deptName}</small>
             </h3>
-            <div className="mx-grid">
+            <div className={logistics ? 'mx-grid' : 'mx-grid mx-company-only'}>
               <div>
                 <span className="mx-label">Requesting company</span>
                 <div className="mx-select">
@@ -470,63 +477,73 @@ function Editor({
                   ))}
                 </div>
               </div>
-              <div>
-                <label>
-                  Request amount (PHP)
-                  <input
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(e) => {
-                      setAmount(e.target.value);
-                    }}
-                  />
-                </label>
-                {limit > 0 && (
-                  <div className="mx-quick">
-                    {[format(limit), format(nextCent(limit))].map((v) => (
-                      <button
-                        key={v}
-                        onClick={() => {
-                          setAmount(v);
-                        }}
-                      >
-                        ₱{v}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {logistics && (
+                <div>
+                  <label>
+                    Request amount (PHP)
+                    <input
+                      inputMode="decimal"
+                      value={amount}
+                      onChange={(e) => {
+                        setAmount(e.target.value);
+                      }}
+                    />
+                  </label>
+                  {limit > 0 && (
+                    <div className="mx-quick">
+                      {[format(limit), format(nextCent(limit))].map((v) => (
+                        <button
+                          key={v}
+                          onClick={() => {
+                            setAmount(v);
+                          }}
+                        >
+                          ₱{v}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div aria-live="polite">
                 <span className="mx-label">Routes to</span>
-                {approver && !(limit && approver.pending) ? (
-                  <div className="mx-out">
-                    <CheckCircle2 size={17} />
-                    <span>
-                      <strong>{approver.name}</strong>
-                      <small>{approver.email}</small>
-                    </span>
-                  </div>
-                ) : (
+                {!previewRows.length && (
                   <div className="mx-out mx-warn">
                     <AlertCircle size={17} />
                     <span>
-                      <strong>
-                        {approver?.pending
-                          ? 'Invitation pending'
-                          : amountPHP
-                            ? 'No approver assigned'
-                            : 'Invalid amount'}
-                      </strong>
-                      <small>
-                        {approver?.pending
-                          ? 'Confirmation required before approval.'
-                          : amountPHP
-                            ? 'Assign ' + companies[company] + ' · ' + tier(index)
-                            : 'Enter a positive amount with up to 2 decimals.'}
-                      </small>
+                      <strong>Invalid amount</strong>
+                      <small>Enter a positive amount with up to 2 decimals.</small>
                     </span>
                   </div>
                 )}
+                {previewRows.map((index) => {
+                  const approver = person(rules[index][company]);
+                  const available = approver && !(limit && approver.pending);
+                  return (
+                    <div key={index} className={available ? 'mx-out' : 'mx-out mx-warn'}>
+                      {available ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
+                      <span>
+                        {previewRows.length > 1 && <small>{tier(index)}</small>}
+                        <strong>
+                          {available
+                            ? approver.name
+                            : approver?.pending
+                              ? 'Invitation pending'
+                              : 'No approver assigned'}
+                        </strong>
+                        <small>
+                          {available
+                            ? approver.email
+                            : approver?.pending
+                              ? 'Confirmation required before approval.'
+                              : 'Assign ' +
+                                companies[company] +
+                                (previewRows.length > 1 ? '' : ' · ' + tier(index))}
+                        </small>
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <small>Preview only. No request or email is sent.</small>

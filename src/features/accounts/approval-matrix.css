@@ -722,6 +722,11 @@
 .mx .mx-grid {
   grid-template-columns: 1fr 1fr 1fr;
 }
+@media (min-width: 711px) {
+  .mx .mx-company-only {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
 .mx .mx-btn:disabled {
   cursor: not-allowed;
 }
