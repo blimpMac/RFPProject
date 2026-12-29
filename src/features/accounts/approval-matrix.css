@@ -85,7 +85,6 @@
 .mx-msg,
 .mx-person,
 .mx-line > div,
-.mx-foot p,
 .mx-test h3,
 .mx-out,
 .mx-actions,
@@ -173,6 +172,9 @@
   grid-template-columns: 24% 38% 38%;
   border-bottom: 1px solid var(--line);
 }
+.mx-line:last-child {
+  border-bottom: 0;
+}
 .mx-line > div {
   padding: 17px 21px;
 }
@@ -258,19 +260,6 @@
 .mx-avatar.mx-blue {
   background: #e5edff;
   color: #295389;
-}
-.mx-foot {
-  padding: 13px 21px;
-  background: var(--soft);
-  font-size: 12.5px;
-}
-.mx-foot p {
-  flex: 1 1 280px;
-  display: flex;
-}
-.mx-foot .mx-btn {
-  font-size: 13px;
-  height: 38px;
 }
 .mx-test {
   padding: 19px 21px;
@@ -481,12 +470,10 @@
   .mx-person:not(.mx-empty) {
     width: calc(100% + 10px);
   }
-  .mx-foot,
   .mx-test,
   .mx-row {
     padding: 14px;
   }
-  .mx-foot .mx-btn,
   .mx-tools {
     width: 100%;
   }
@@ -589,7 +576,7 @@
   gap: 8px;
   font-weight: 600;
   font-size: 13px;
-  flex: 1;
+  flex: 1 1 180px;
 }
 .mx-rules button {
   height: 36px;
@@ -714,7 +701,7 @@
   .mx .mx-tools {
     width: 100%;
   }
-  .mx-foot .mx-btn {
+  .mx-rules .mx-btn:has(svg) {
     width: 100%;
   }
 }

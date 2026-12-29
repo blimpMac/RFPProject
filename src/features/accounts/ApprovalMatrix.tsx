@@ -10,7 +10,6 @@ import {
   ArrowRightLeft,
   Plus,
   Pencil,
-  Info,
   UserPlus,
 } from 'lucide-react';
 import { Modal, Spinner } from '../../components/ui';
@@ -360,6 +359,24 @@ function Editor({
               >
                 Edit rules
               </button>
+              {!both &&
+                companies.map(
+                  (c, i) =>
+                    rules.every((r) => r[i]) && (
+                      <button
+                        key={c}
+                        className="mx-btn"
+                        onClick={() => {
+                          setSource(i);
+                          show('copy');
+                        }}
+                      >
+                        <ArrowRightLeft size={16} />
+                        Use {rules.length === 2 ? 'both ' : ''}
+                        {c} {rules.length === 2 ? 'approvers' : 'approver'}
+                      </button>
+                    ),
+                )}
             </div>
             <div className="mx-line mx-header">
               <div>Request amount</div>
@@ -429,36 +446,10 @@ function Editor({
                 })}
               </div>
             ))}
-            <div className="mx-flex mx-foot">
-              <p>
-                <Info size={16} />
-                {both
-                  ? 'Both companies use the same approvers. You can edit each assignment separately.'
-                  : 'Unassigned requests are blocked. Each company’s assignments are independent.'}
-              </p>
-              {!both &&
-                companies.map(
-                  (c, i) =>
-                    rules.every((r) => r[i]) && (
-                      <button
-                        key={c}
-                        className="mx-btn"
-                        onClick={() => {
-                          setSource(i);
-                          show('copy');
-                        }}
-                      >
-                        <ArrowRightLeft size={16} />
-                        Use {rules.length === 2 ? 'both ' : ''}
-                        {c} {rules.length === 2 ? 'approvers' : 'approver'}
-                      </button>
-                    ),
-                )}
-            </div>
           </section>
           <section className="mx-box mx-test">
             <h3>
-              <CornerDownRight size={18} /> Test routing <small> / {deptName}</small>
+              <CornerDownRight size={18} /> Approval routing <small> / {deptName}</small>
             </h3>
             <div className={logistics ? 'mx-grid' : 'mx-grid mx-company-only'}>
               <div>
