@@ -1,3 +1,4 @@
+import { paymentStages } from '../../shared/domain/payment-progress.js';
 import { matrixRoute, readLimits } from '../services/approval-matrix.js';
 import {
   companyLabels,
@@ -320,27 +321,31 @@ export const handleAdministrationRoutes: RouteHandler = async ({ event, route, d
   if (route !== 'email-preview') return undefined;
 
   const staff = await requireStaff(event, ['it_administrator']);
-  const templateSchema = z.enum(emailTemplateKeys);
+  const previewSchema = z.object({
+    template: z.enum(emailTemplateKeys),
+    stage: z.enum(paymentStages).optional(),
+  });
   if (event.httpMethod === 'GET') {
-    const template = templateSchema.parse(
-      event.queryStringParameters?.template || 'supervisor_review',
-    );
+    const { template, stage } = previewSchema.parse({
+      template: event.queryStringParameters?.template || 'supervisor_review',
+      stage: event.queryStringParameters?.stage,
+    });
     const deliveryConfigured = Boolean(
       config.SMTP_HOST && config.SMTP_USER && config.SMTP_PASSWORD && config.SMTP_FROM_EMAIL,
     );
     return json(200, {
       ok: true,
-      ...renderEmailPreview(template, config.SITE_URL),
+      ...renderEmailPreview(template, config.SITE_URL, stage),
       recipientLabel: protectedAccountLabel(staff.user.email),
       deliveryConfigured,
     });
   }
   if (event.httpMethod === 'POST') {
-    const input = z.object({ template: templateSchema }).parse(readJson(event));
+    const input = previewSchema.parse(readJson(event));
     if (!staff.user.email) {
       throw new HttpError(409, 'Your staff account does not have an email address.');
     }
-    const messageId = await sendEmailPreview(input.template, staff.user.email);
+    const messageId = await sendEmailPreview(input.template, staff.user.email, input.stage);
     return json(200, {
       ok: true,
       recipientLabel: protectedAccountLabel(staff.user.email),

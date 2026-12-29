@@ -1,3 +1,4 @@
+import type { PaymentStage } from '../../shared/domain/payment-progress.js';
 import { coveredByTrackingEmail, directNotice } from './tracking-policy.js';
 import nodemailer from 'nodemailer';
 import { financeMemberNotificationTemplates } from '../../shared/constants/finance-email-types.js';
@@ -198,9 +199,13 @@ async function shouldSkipForFinancePreference(
   return !check.data;
 }
 
-export async function sendEmailPreview(template: EmailTemplateKey, recipient: string) {
+export async function sendEmailPreview(
+  template: EmailTemplateKey,
+  recipient: string,
+  stage?: PaymentStage,
+) {
   const { c, transport } = smtpTransport();
-  const rendered = renderEmailPreview(template, c.SITE_URL);
+  const rendered = renderEmailPreview(template, c.SITE_URL, stage);
   const result = await transport.sendMail({
     from: c.SMTP_FROM_EMAIL,
     to: recipient,

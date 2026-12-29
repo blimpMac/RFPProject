@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { paymentStages, type PaymentStage } from '../../shared/domain/payment-progress';
+import { useEffect, useState } from 'react';
 import { Mail, RefreshCw, Send } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { Button, Spinner } from './ui';
@@ -32,28 +33,42 @@ export function EmailPreviewPanel() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setPreview(await get<Preview>(`email-preview?template=${encodeURIComponent(template)}`));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load the email preview.');
-    } finally {
-      setLoading(false);
-    }
-  }, [template]);
+  const [stage, setStage] = useState<PaymentStage>('For Deposit');
+  const [refresh, setRefresh] = useState(0);
+  const paymentStage = template === 'payment_progress' ? stage : undefined;
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    setLoading(true);
+    setPreview(undefined);
+    setError('');
+    setNotice('');
+    const params = new URLSearchParams({ template });
+    if (paymentStage) params.set('stage', paymentStage);
+    void get<Preview>(`email-preview?${params}`)
+      .then((sample) => {
+        if (active) setPreview(sample);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load the email preview.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [template, paymentStage, refresh]);
   const send = async () => {
     setSending(true);
     setError('');
     setNotice('');
     try {
-      const result = await post<{ recipientLabel: string }>('email-preview', { template });
+      const result = await post<{ recipientLabel: string }>('email-preview', {
+        template,
+        stage: paymentStage,
+      });
       setNotice(
-        `Preview sent to the ${result.recipientLabel.toLowerCase()}. Check the inbox and spam folder.`,
+        `Sent “[PREVIEW] ${preview?.subject}” to your ${result.recipientLabel.toLowerCase()}.`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send the preview email.');
@@ -71,11 +86,16 @@ export function EmailPreviewPanel() {
           </div>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
             Preview the exact responsive template used by the live workflow, then send a safe sample
-            to your signed-in email address.
+            to your signed-in email address. Samples use fictional data and cannot approve or pay a
+            request.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => void load()} disabled={loading}>
+          <Button
+            variant="secondary"
+            onClick={() => setRefresh((value) => value + 1)}
+            disabled={loading || sending}
+          >
             <RefreshCw size={16} />
             Refresh
           </Button>
@@ -98,6 +118,8 @@ export function EmailPreviewPanel() {
               <button
                 key={key}
                 className={`rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${template === key ? 'bg-[#173f6b] text-white shadow-sm' : 'hover:bg-slate-100'}`}
+                aria-pressed={template === key}
+                disabled={sending}
                 onClick={() => setTemplate(key)}
               >
                 {label}
@@ -106,6 +128,21 @@ export function EmailPreviewPanel() {
           </div>
         </aside>
         <div className="min-w-0 p-4 sm:p-5">
+          {template === 'payment_progress' && (
+            <label className="mb-4 block text-sm font-semibold">
+              Payment status
+              <select
+                className="input mt-1 w-full"
+                value={stage}
+                disabled={sending}
+                onChange={(event) => setStage(event.target.value as PaymentStage)}
+              >
+                {paymentStages.map((status) => (
+                  <option key={status}>{status}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {error && (
             <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
               {error}

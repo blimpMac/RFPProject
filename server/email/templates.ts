@@ -1,3 +1,4 @@
+import type { PaymentStage } from '../../shared/domain/payment-progress.js';
 type RequestRecord = Record<string, unknown>;
 export type EmailAttachmentLink = { name: string; url?: string; cid?: string };
 export const emailTemplateKeys = [
@@ -309,7 +310,11 @@ export function renderEmail(
   };
 }
 
-export function renderEmailPreview(template: EmailTemplateKey, siteUrl: string) {
+export function renderEmailPreview(
+  template: EmailTemplateKey,
+  siteUrl: string,
+  stage: PaymentStage = 'For Deposit',
+) {
   const request = {
     rfp_number: 'RFP-0248',
     requestor_name: 'Juan Dela Cruz',
@@ -327,8 +332,8 @@ export function renderEmailPreview(template: EmailTemplateKey, siteUrl: string) 
     trackingToken: 'preview-only-not-valid',
     reviewToken: 'preview-only-not-valid',
     previewOnly: true,
-    stage: 'For Deposit',
-    at: '2026-10-29T02:30:00Z',
+    stage,
+    at: new Date().toISOString(),
     remarks: 'Please review the attached supporting documents.',
     plannedCheckDate: '2026-10-30',
   };

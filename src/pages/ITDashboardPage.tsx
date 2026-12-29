@@ -8,6 +8,7 @@ import {
   History,
   LockKeyhole,
   Mail,
+  MailCheck,
   RefreshCw,
   Server,
   Settings2,
@@ -18,6 +19,7 @@ import {
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../components/AuthProvider';
 import { Button, Spinner } from '../components/ui';
+import { EmailPreviewPanel } from '../components/EmailPreviewPanel';
 import { EmailQueueDiagnostics } from '../components/EmailQueueDiagnostics';
 import { get, post } from '../lib/api';
 
@@ -65,12 +67,13 @@ type Overview = {
   securityEvents: SecurityEvent[];
 };
 type SmtpStatus = { ready: boolean; checked: boolean; keys: string[] };
-type TabId = 'users' | 'services' | 'logins' | 'smtp' | 'passwords';
+type TabId = 'users' | 'services' | 'logins' | 'smtp' | 'preview' | 'passwords';
 const items: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'users', label: 'Users', icon: Users },
   { id: 'services', label: 'Services', icon: Server },
   { id: 'logins', label: 'Login monitoring', icon: Activity },
   { id: 'smtp', label: 'SMTP sender', icon: Mail },
+  { id: 'preview', label: 'Email preview', icon: MailCheck },
   { id: 'passwords', label: 'Password reset', icon: LockKeyhole },
 ];
 const localTime = (input: string | null | undefined) =>
@@ -480,6 +483,7 @@ export function ITDashboardPage() {
               </p>
             </section>
           )}
+          {tab === 'preview' && <EmailPreviewPanel />}
           {tab === 'smtp' && (
             <section className="card p-5">
               <h2 className="flex items-center gap-2 text-lg font-semibold">

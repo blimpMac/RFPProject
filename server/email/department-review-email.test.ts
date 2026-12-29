@@ -1,3 +1,4 @@
+import { paymentStages } from '../../shared/domain/payment-progress.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { emailTemplateKeys, renderEmail, renderEmailPreview } from './templates.ts';
@@ -230,5 +231,16 @@ test('every payment milestone uses the event time in Manila and excludes private
     assert.ok(mail.html.includes(stage));
     assert.match(mail.html, /1:06:08\s*PM.*Manila/i);
     assert.doesNotMatch(mail.html, /secret|internal note|\/track\/|\/review\//);
+  }
+});
+
+test('IT previews render every payment stage with Manila time and default to For Deposit', () => {
+  assert.equal(renderEmailPreview('payment_progress', url).subject, 'RFP-0248 · For Deposit');
+  for (const stage of paymentStages) {
+    const sample = renderEmailPreview('payment_progress', url, stage);
+    assert.equal(sample.subject, `RFP-0248 · ${stage}`);
+    assert.ok(sample.html.includes(`<strong>${stage}</strong>`));
+    assert.match(sample.html, /Manila time/);
+    assert.doesNotMatch(sample.html, /preview-only-not-valid/);
   }
 });
